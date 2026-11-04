@@ -463,3 +463,50 @@
     z-index: 199;
   }
 }
+
+/* ===== Pavor: troca do esquema de cores da ficha ===== */
+@property --primary { syntax: '<color>'; inherits: true; initial-value: #FF1744; }
+@property --secondary { syntax: '<color>'; inherits: true; initial-value: #8B0000; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #FF1744; }
+@property --border { syntax: '<color>'; inherits: true; initial-value: #FF1744; }
+@property --ring { syntax: '<color>'; inherits: true; initial-value: #FF1744; }
+@property --background { syntax: '<color>'; inherits: true; initial-value: #000000; }
+@property --card { syntax: '<color>'; inherits: true; initial-value: #0A0A0A; }
+
+/* A troca não transita no :root (isso fazia a ficha inteira piscar): cada
+   elemento recebe a transição com atraso pela posição, em utils/pavorWave.ts. */
+
+/* Sem pavor: fundos translúcidos para o shader gradient (vermelho) aparecer */
+:root,
+:root.dark {
+  --background: rgba(4, 2, 3, 0.5);
+  --card: rgba(12, 6, 8, 0.8);
+}
+
+:root.pavor-mode,
+:root.pavor-mode.dark {
+  --primary: #8d7dca;
+  --secondary: #606080;
+  --accent: #8d7dca;
+  --border: #8d7dca;
+  --ring: #8d7dca;
+  /* Fundos translúcidos para o shader gradient transparecer */
+  --background: rgba(8, 7, 14, 0.45);
+  --card: rgba(12, 11, 20, 0.78);
+}
+
+/* Só o <html> é opaco: body e #root são sempre transparentes para o shader
+   gradient do Pavor (atrás da ficha) aparecer pelos fundos translúcidos sem
+   que a estrutura da página mude quando o pavor é ativado. */
+:root { background-color: #000000; }
+body,
+#root { background-color: transparent !important; }
+
+/* Pavor: os laranjas do painel de Insanidade viram tons de cinza-azulado */
+:root.pavor-mode .insanity-panel {
+  --color-orange-200: #d4d4e0;
+  --color-orange-300: #b8b8c8;
+  --color-orange-400: #9a9ab4;
+  --color-orange-500: #74748c;
+  --color-orange-950: #16161e;
+}

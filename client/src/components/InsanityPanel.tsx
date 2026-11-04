@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronLeft, Trash2, Plus, Minus } from 'lucide-react';
+import { ChevronLeft, Trash2, Plus, Minus, Skull } from 'lucide-react';
 import anime from 'animejs';
 import TextMorph from './TextMorph';
 import HoloDie from './HoloDie';
-import { ATTRIBUTE_DICE } from '@/utils/dice';
+import { ATTRIBUTE_DICE, INSANITY_DIE_FONT } from '@/utils/dice';
 
 interface Insanity {
   id: string;
@@ -13,193 +13,21 @@ interface Insanity {
   compulsoes?: number;
 }
 
-interface ActiveFearTag {
-  id: string;
-  effectResult: string;
-  effectName: string;
-  effectDescription: string;
-  effectNarrative: string;
-  rollTotal: number;
-  bonusApplied: number;
-  sourceInsanityId: string;
-  sourceInsanityName: string;
-}
-
-type TraumaType = 'motor' | 'estrutural' | 'sensorial' | 'visceral';
-
-interface Trauma {
-  id: string;
-  type: TraumaType | null;
-}
-
-const TRAUMA_TYPES: { key: TraumaType; label: string; image: string; description: string }[] = [
-  {
-    key: 'motor',
-    label: 'Trauma Motor',
-    image: '/traumas/Trauma%20Motor.png',
-    description: 'Pernas, joelhos e locomoção. A falha resulta em tropeços, lentidão ou em ficar ancorado.',
-  },
-  {
-    key: 'estrutural',
-    label: 'Trauma Estrutural',
-    image: '/traumas/Trauma%20Estrutural.png',
-    description: 'Tronco, costelas, braços. A falha resulta em soltar objetos pesados, asfixia ou perda de postura defensiva.',
-  },
-  {
-    key: 'sensorial',
-    label: 'Trauma Sensorial',
-    image: '/traumas/Trauma%20Sensorial.png',
-    description: 'Cabeça, visão, audição. A falha resulta em vertigem, desorientação e perda de reflexos rápidos.',
-  },
-  {
-    key: 'visceral',
-    label: 'Trauma Visceral',
-    image: '/traumas/Trauma%20Visceral.png',
-    description: 'Órgãos e sangue. A falha resulta em náusea incapacitante, hemorragia visível e exaustão extrema.',
-  },
-];
-
-const TRAUMA_INFO: Record<TraumaType, typeof TRAUMA_TYPES[number]> = TRAUMA_TYPES.reduce(
-  (acc, t) => ({ ...acc, [t.key]: t }),
-  {} as Record<TraumaType, typeof TRAUMA_TYPES[number]>
-);
-
-const RISK_MARGIN_LABELS = [
-  'Ileso — consequência ruim apenas no 1.',
-  '1 Trauma — consequência ruim entre 1 e 5.',
-  '2 Traumas — consequência ruim entre 1 e 10.',
-  '3 Traumas — consequência ruim entre 1 e 15.',
-];
-
 interface InsanityPanelProps {
   isOpen: boolean;
   showToggle: boolean;
   onToggle: () => void;
   insanities: Insanity[];
-  activeFearTags: ActiveFearTag[];
   onInsanityAdd: (insanity: Insanity) => void;
   onInsanityRemove: (id: string) => void;
   onInsanityUpdate: (id: string, insanity: Insanity) => void;
   onInsanityInvoke?: (insanity: Insanity, action?: 'fobia-mestre' | 'fobia-jogador' | 'mania-complicacao' | 'mania-influencia') => void;
   sanityDie: number; // faces do dado de Sanidade (4-20)
   onSanityDieChange: (steps: number) => void;
-  onRemoveFearTag: (id: string) => void;
-  onOpenFearTagDetails: (id: string) => void;
-  traumas: Trauma[];
-  onTraumaAdd: (type?: TraumaType) => void;
-  onTraumaSetType: (id: string, type: TraumaType) => void;
-  onTraumaRemove: (id: string) => void;
-}
-
-function DraggableFearTag({ tag, onOpen, index, onDragMove, isOpen }: { tag: ActiveFearTag; onOpen: (id: string) => void; index: number; onDragMove?: (x: number, y: number) => void; isOpen?: boolean }) {
-  const elRef = useRef<HTMLDivElement>(null);
-  const innerRef = useRef<HTMLDivElement>(null);
-  const pos = useRef({ x: 0, y: 0 });
-  const isDragging = useRef(false);
-  const startPos = useRef({ x: 0, y: 0 });
-  const mouseStart = useRef({ x: 0, y: 0 });
-  const hasMoved = useRef(false);
-
-  useEffect(() => {
-    if (elRef.current) {
-      const col = index % 2;
-      const row = Math.floor(index / 2);
-      pos.current = { x: col * 105 + 10, y: row * 60 + 10 };
-      elRef.current.style.transform = `translate(${pos.current.x}px, ${pos.current.y}px)`;
-    }
-  }, [index]);
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    isDragging.current = true;
-    hasMoved.current = false;
-    mouseStart.current = { x: e.clientX, y: e.clientY };
-    startPos.current = { ...pos.current };
-
-    if (elRef.current) {
-      elRef.current.setPointerCapture(e.pointerId);
-      elRef.current.style.zIndex = '60';
-      elRef.current.style.cursor = 'grabbing';
-    }
-
-    if (innerRef.current) {
-      innerRef.current.style.transform = 'scale(1.1) skewX(-5deg)';
-      innerRef.current.style.filter = 'hue-rotate(90deg)';
-    }
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging.current) return;
-    const dx = e.clientX - mouseStart.current.x;
-    const dy = e.clientY - mouseStart.current.y;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasMoved.current = true;
-
-    let newX = startPos.current.x + dx;
-    let newY = startPos.current.y + dy;
-
-    if (elRef.current && elRef.current.parentElement) {
-      const parent = elRef.current.parentElement;
-      const maxX = parent.clientWidth - elRef.current.clientWidth;
-      const maxY = parent.clientHeight - elRef.current.clientHeight;
-      newX = Math.max(0, Math.min(newX, maxX));
-      newY = Math.max(0, Math.min(newY, maxY));
-    }
-
-    pos.current = { x: newX, y: newY };
-
-    if (elRef.current) {
-      elRef.current.style.transform = `translate(${pos.current.x}px, ${pos.current.y}px)`;
-    }
-
-    if (onDragMove) onDragMove(pos.current.x, pos.current.y);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    isDragging.current = false;
-    if (elRef.current) {
-      elRef.current.releasePointerCapture(e.pointerId);
-      elRef.current.style.zIndex = '10';
-      elRef.current.style.cursor = 'grab';
-    }
-
-    if (innerRef.current) {
-      innerRef.current.style.transform = 'scale(1) skewX(0deg)';
-      innerRef.current.style.filter = 'none';
-    }
-
-    if (!hasMoved.current) {
-      onOpen(tag.id);
-    }
-  };
-
-  return (
-    <div
-      ref={elRef}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      style={{ cursor: 'grab', touchAction: 'none' }}
-      className="fear-tag-item absolute z-10 w-[140px] h-[45px]"
-    >
-      <div
-        ref={innerRef}
-        className="relative w-full h-full flex flex-col items-center justify-center select-none transition-transform duration-75"
-      >
-        <div 
-          className="relative z-10 w-full h-full flex items-center justify-center"
-          title={tag.effectName || (tag as any).label || ''}
-          style={{ textShadow: '1px 1px 2px rgba(0,0,0,0.8)' }}
-        >
-            <TextMorph 
-              key={isOpen ? 'open' : 'closed'}
-              words={((tag.effectName || (tag as any).label || '').replace(/^(\d+º?|dm[12]|[\s-:])+/gi, '').trim())}
-              color="#f4f4f5" 
-              font={{ fontFamily: "HomeVideo, sans-serif", fontSize: '13px', fontWeight: 'normal', textAlign: 'center', letterSpacing: '0.05em', textTransform: 'uppercase' }}
-            />
-        </div>
-      </div>
-    </div>
-  );
+  pavorDie: number | null; // Dado de Pavor ativo (null = sem pavor)
+  onActivatePavor: () => void;
+  onEndPavor: () => void;
+  pavorSource: 'fobia' | 'insanidade';
 }
 
 export default function InsanityPanel({
@@ -207,49 +35,21 @@ export default function InsanityPanel({
   showToggle,
   onToggle,
   insanities,
-  activeFearTags,
   onInsanityAdd,
   onInsanityRemove,
   onInsanityUpdate,
   onInsanityInvoke,
   sanityDie,
   onSanityDieChange,
-  onRemoveFearTag,
-  onOpenFearTagDetails,
-  traumas,
-  onTraumaAdd,
-  onTraumaSetType,
-  onTraumaRemove,
+  pavorDie,
+  onActivatePavor,
+  onEndPavor,
+  pavorSource,
 }: InsanityPanelProps) {
   const [showInsanityForm, setShowInsanityForm] = useState(false);
   const [newInsanityName, setNewInsanityName] = useState('');
   const [newInsanityDesc, setNewInsanityDesc] = useState('');
   const [newInsanityType, setNewInsanityType] = useState<Insanity['type']>('fobia');
-  const [showTraumaPopup, setShowTraumaPopup] = useState(false);
-  const [lastTriggeredTraumaId, setLastTriggeredTraumaId] = useState<string | null>(null);
-  const fearListRef = useRef<HTMLDivElement>(null);
-  const popupRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const nullTrauma = traumas.find(t => t.type === null);
-    if (nullTrauma && nullTrauma.id !== lastTriggeredTraumaId) {
-      setLastTriggeredTraumaId(nullTrauma.id);
-      setShowTraumaPopup(true);
-    }
-  }, [traumas, lastTriggeredTraumaId]);
-
-  useEffect(() => {
-    if (showTraumaPopup && popupRef.current) {
-      anime({
-        targets: popupRef.current,
-        scale: [0.9, 1],
-        opacity: [0, 1],
-        duration: 400,
-        easing: 'easeOutBack'
-      });
-    }
-  }, [showTraumaPopup]);
-
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -259,7 +59,7 @@ export default function InsanityPanel({
       // Deixando o novo vídeo mais devagar sem causar travamento extremo
       videoRef.current.playbackRate = 0.7;
     }
-  }, [isOpen, activeFearTags.length]);
+  }, [isOpen]);
 
   const autoResizeTextarea = (target: HTMLTextAreaElement) => {
     target.style.height = 'auto';
@@ -284,7 +84,7 @@ export default function InsanityPanel({
   };
 
   return (
-    <div className="fixed right-0 top-0 h-screen z-50 pointer-events-none">
+    <div className="insanity-panel fixed right-0 top-0 h-screen z-50 pointer-events-none">
       {/* Toggle Button */}
       {showToggle && (
         <button
@@ -510,8 +310,9 @@ export default function InsanityPanel({
             </div>
 
             <div
-              className="relative w-full min-h-[400px] bg-orange-950/5 border border-dashed border-orange-500/30 overflow-hidden"
-              ref={fearListRef}
+              className={`relative w-full min-h-[400px] bg-orange-950/5 border overflow-hidden transition-colors duration-500 ${
+                pavorDie ? 'border-red-900 shadow-[inset_0_0_60px_rgba(127,29,29,0.6)]' : 'border-dashed border-orange-500/30'
+              }`}
             >
               {/* Rorschach Video Background */}
               <div className="absolute inset-0 z-0 pointer-events-none opacity-50 overflow-hidden flex items-center justify-center">
@@ -530,140 +331,56 @@ export default function InsanityPanel({
               {/* Dado de Sanidade no centro do quadro (só renderiza com o painel aberto) */}
               {isOpen && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[5]">
-                  <HoloDie sides={sanityDie} color="#f97316" opacity={2.2} interactive className="w-72 h-72" />
+                  <HoloDie
+                    sides={sanityDie}
+                    color={pavorDie ? '#9a9ab4' : '#f97316'}
+                    opacity={2.2}
+                    interactive
+                    labelFontFamily={INSANITY_DIE_FONT}
+                    className="w-72 h-72"
+                  />
                 </div>
               )}
 
-              {activeFearTags.length === 0 ? (
-                <div className="absolute inset-x-0 bottom-4 flex justify-center text-xs text-orange-400/60 pointer-events-none z-10">
-                  Nenhum efeito de medo ativo.
-                </div>
-              ) : (
-                <>
-                  {activeFearTags.map((tag, index) => (
-                    <DraggableFearTag key={tag.id} tag={tag} onOpen={onOpenFearTagDetails} index={index} isOpen={isOpen} />
-                  ))}
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Traumas Section */}
-          <div>
-            <div className="flex items-center justify-between mb-3 border-b-2 border-orange-500 pb-2">
-              <h3 className="font-display text-lg text-orange-300 uppercase">Traumas Físicos</h3>
-              <button
-                onClick={() => setShowTraumaPopup(true)}
-                disabled={traumas.length >= 3}
-                className="bg-orange-500 text-black font-bold px-2 py-1 hover:bg-orange-400 transition-colors flex items-center gap-1 text-xs uppercase disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-orange-500"
-              >
-                <Plus size={14} />
-                Adicionar
-              </button>
             </div>
 
-            {traumas.length === 0 ? (
-              <div className="text-xs text-orange-400/60 italic">Nenhum trauma ativo.</div>
-            ) : (
-              <div className="flex gap-2 flex-wrap">
-                {traumas.map((trauma) => {
-                  const info = trauma.type ? TRAUMA_INFO[trauma.type] : null;
-                  return (
-                    <div key={trauma.id} className="relative group w-40 h-40 flex-shrink-0 bg-orange-950/10">
-                      {info ? (
-                        <>
-                          <img
-                            src={info.image}
-                            alt={info.label}
-                            className="w-full h-full object-cover"
-                          />
-                          <div className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                            <span className="text-orange-300 font-display font-bold uppercase text-center px-2">{info.label}</span>
-                          </div>
-                          <button
-                            onClick={() => onTraumaRemove(trauma.id)}
-                            title="Remover trauma"
-                            className="absolute top-1 right-1 bg-black/70 text-orange-300 hover:text-orange-100 p-1 opacity-0 group-hover:opacity-100 transition-opacity z-10"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </>
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center gap-1 p-2">
-                          <div className="text-orange-300 text-[10px] uppercase font-bold text-center">
-                            Escolha o tipo
-                          </div>
-                          <div className="grid grid-cols-2 gap-1 w-full">
-                            {TRAUMA_TYPES.map((t) => (
-                              <button
-                                key={t.key}
-                                onClick={() => onTraumaSetType(trauma.id, t.key)}
-                                title={t.label}
-                                className="text-[9px] px-1 py-1 border border-orange-500 text-orange-300 hover:bg-orange-500 hover:text-black uppercase leading-tight"
-                              >
-                                {t.label.replace('Trauma ', '')}
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            onClick={() => onTraumaRemove(trauma.id)}
-                            className="text-orange-400 hover:text-orange-300 text-[9px] underline"
-                          >
-                            Remover
-                          </button>
-                        </div>
-                      )}
+            {/* Pavor: faixa logo abaixo do quadro de Insanidade */}
+            {pavorDie ? (
+              <div className="mt-2 relative overflow-hidden border border-red-900 bg-gradient-to-r from-red-950 via-black to-red-950">
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_left,_rgba(220,38,38,0.25),_transparent_60%)] animate-pulse pointer-events-none" />
+                <div className="relative flex items-center gap-3 px-3 py-2">
+                  <span className="text-4xl leading-none text-red-300 drop-shadow-[0_0_8px_rgba(220,38,38,0.8)] w-12 text-center" style={{ fontFamily: INSANITY_DIE_FONT }}>
+                    d{pavorDie}
+                  </span>
+                  <div className="flex-1 min-w-0 leading-tight">
+                    <div className="font-display text-lg uppercase text-red-300 leading-none">Pavor</div>
+                    <div className="text-[10px] font-mono text-red-200/60 mt-1">
+                      {pavorSource === 'fobia' ? 'Fobia · d6 até o pavor passar' : 'Dado de Insanidade'} · anula dados menores nos testes
                     </div>
-                  );
-                })}
+                  </div>
+                  <button
+                    onClick={onEndPavor}
+                    className="shrink-0 h-8 px-3 text-[10px] font-bold uppercase tracking-widest border border-red-800 text-red-300 hover:bg-red-900/60 hover:text-red-100 transition-colors"
+                    title="O pavor passou"
+                  >
+                    Encerrar
+                  </button>
+                </div>
               </div>
+            ) : (
+              <button
+                onClick={onActivatePavor}
+                className="group mt-2 w-full flex items-center justify-center gap-2 h-10 border border-dashed border-red-900/80 text-red-400/70 hover:border-red-700 hover:text-red-300 hover:bg-red-950/40 transition-colors"
+                title={`Ativa o Dado de Pavor com o dado de Insanidade atual (d${sanityDie})`}
+              >
+                <Skull size={15} className="transition-transform group-hover:scale-110" />
+                <span className="font-display text-base uppercase tracking-wider leading-none">Ativar pavor</span>
+                <span className="text-sm leading-none" style={{ fontFamily: INSANITY_DIE_FONT }}>d{sanityDie}</span>
+              </button>
             )}
           </div>
         </div>
       </div>
-      
-      {/* Trauma Popup Overlay */}
-      {showTraumaPopup && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm pointer-events-auto" onClick={() => setShowTraumaPopup(false)}>
-          <div 
-            ref={popupRef}
-            className="bg-black border-2 border-orange-500 p-6 max-w-lg w-full relative shadow-[0_0_20px_rgba(249,115,22,0.3)]"
-            onClick={e => e.stopPropagation()}
-          >
-            <h4 className="text-orange-300 font-display text-xl uppercase mb-6 text-center tracking-widest" style={{ textShadow: '2px 2px 4px rgba(0,0,0,0.8)' }}>
-              Escolha o Trauma
-            </h4>
-            <div className="grid grid-cols-2 gap-4">
-              {TRAUMA_TYPES.map(t => (
-                <button
-                  key={t.key}
-                  onClick={() => {
-                    const nullTrauma = traumas.find(tr => tr.type === null);
-                    if (nullTrauma) {
-                      onTraumaSetType(nullTrauma.id, t.key);
-                    } else {
-                      onTraumaAdd(t.key);
-                    }
-                    setShowTraumaPopup(false);
-                  }}
-                  className="group relative h-36 border-2 border-orange-500/30 hover:border-orange-500 overflow-hidden transition-all duration-300"
-                >
-                  <img src={t.image} alt={t.label} className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent flex flex-col items-center justify-end pb-3 opacity-90 group-hover:opacity-100 transition-opacity">
-                    <span className="text-orange-300 font-display uppercase font-bold text-sm z-10 text-center px-2">{t.label}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-            <button 
-              onClick={() => setShowTraumaPopup(false)} 
-              className="absolute top-3 right-3 text-orange-500 hover:text-orange-300 transition-colors"
-            >
-              <Trash2 size={18} className="rotate-45" />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

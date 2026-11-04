@@ -8,7 +8,6 @@ import VitalStats from '@/components/VitalStats';
 import Pericias from '@/components/Pericias';
 import HopeCounter from '@/components/HopeCounter';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { TensaoOverlay } from '@/components/TensaoOverlay';
 import EvasionPanel, { type EvasionProtection } from '@/components/EvasionPanel';
 import { ActiveDefenseOverlay, type ActiveDefenseWeaponOption } from '@/components/ActiveDefenseOverlay';
 import {
@@ -24,8 +23,8 @@ import RitualsPanel from '@/components/RitualsPanel';
 import ConjurationOverlay from '@/components/ConjurationOverlay';
 import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
-import { FearRouletteOverlay } from '@/components/FearRouletteOverlay';
-import fearEffects, { type FearEffect } from '@/data/fear';
+import PavorGradient from '@/components/PavorGradient';
+import { runPavorWave } from '@/utils/pavorWave';
 import type { Card, HandGrade, SpellEffect } from '@/utils/pokerLogic';
 import {
   MAX_WOUNDS,
@@ -51,6 +50,7 @@ import {
 import type { VitalityHandlers } from '@/components/VitalityTracker';
 import WoundChoiceModal, { WOUND_COLORS } from '@/components/WoundChoiceModal';
 import {
+  INSANITY_DIE_FONT,
   getAttributeStep,
   legacyAttributeValueToDie,
   normalizePericiaDie,
@@ -142,39 +142,18 @@ interface Insanity {
   compulsoes?: number;
 }
 
-type TraumaType = 'motor' | 'estrutural' | 'sensorial' | 'visceral';
 
-interface Trauma {
-  id: string;
-  type: TraumaType | null;
+// Dado de Pavor: enquanto ativo, rola junto nos testes e anula os dados menores que ele.
+// Fobia → sempre d6; ativado manualmente → acompanha o dado de Insanidade atual.
+// Cor principal da ficha durante o Pavor (acompanha o tema em index.css)
+const PAVOR_THEME_COLOR = '#8d7dca';
+
+interface Pavor {
+  active: boolean;
+  source: 'fobia' | 'insanidade';
 }
 
 type AttributeKey = 'físico' | 'mental' | 'emoção';
-
-interface ActiveFearTag {
-  id: string;
-  effectResult: string;
-  effectName: string;
-  effectDescription: string;
-  effectNarrative: string;
-  rollTotal: number;
-  bonusApplied: number;
-  sourceInsanityId: string;
-  sourceInsanityName: string;
-  selectedAttribute?: AttributeKey;
-  secondaryAttribute?: AttributeKey;
-}
-
-interface FearRouletteState {
-  isOpen: boolean;
-  isRolling: boolean;
-  displayIndex: number;
-  finalEffect: FearEffect | null;
-  dice: [number, number] | null;
-  total: number;
-  bonus: number;
-  pendingTag: ActiveFearTag | null;
-}
 
 interface ParanormalPower {
   id: string;
@@ -252,8 +231,7 @@ interface CharacterData {
   insanities: Insanity[];
   paranormalPowers: ParanormalPower[];
   rituals: Ritual[];
-  activeFearTags: ActiveFearTag[];
-  traumas: Trauma[];
+  pavor: Pavor;
   wounds: Wounds;
   halfMarker: HalfMarker | null; // Marco de Metade (null = indisponível)
   pendingWoundChoices: number; // Ferimentos aguardando escolha de atributo
@@ -274,9 +252,11 @@ interface SkillRollRequest {
   damageDiceCount?: number;
   damageDiceSides?: number;
   modifier?: number;
-  isAnsiedadeActive?: boolean;
-  isAlucinacaoActive?: boolean;
+  pavorDie?: number | null;
   forceInterference?: 20 | 1;
+  woundDie?: number | null;
+  woundColor?: string;
+  bonusDiceSides?: number[];
 }
 
 const ATTRIBUTE_KEYS: Array<keyof CharacterData['attributes']> = [
@@ -318,17 +298,6 @@ const SKILL_DICE: Record<string, number> = {
 const GENERIC_PERICIA_ID = '0';
 const GENERIC_PERICIA_NAME = 'Teste sem treinamento';
 
-const createInitialFearRouletteState = (): FearRouletteState => ({
-  isOpen: false,
-  isRolling: false,
-  displayIndex: 0,
-  finalEffect: null,
-  dice: null,
-  total: 0,
-  bonus: 0,
-  pendingTag: null,
-});
-
 const ensureGenericPericia = (pericias: Pericia[]): Pericia[] => {
   const genericPericia: Pericia = {
     id: GENERIC_PERICIA_ID,
@@ -368,14 +337,6 @@ export default function CharacterSheet() {
     }
     | null
   >(null);
-  const [fearRouletteState, setFearRouletteState] = useState<FearRouletteState>(
-    createInitialFearRouletteState()
-  );
-  const [fearResultAttributeChoice, setFearResultAttributeChoice] = useState<AttributeKey | null>(null);
-  const [fearSecondaryAttributeChoice, setFearSecondaryAttributeChoice] = useState<AttributeKey | null>(null);
-  const [selectedFearTag, setSelectedFearTag] = useState<ActiveFearTag | null>(null);
-  const [fearTagPendingRemoval, setFearTagPendingRemoval] = useState<ActiveFearTag | null>(null);
-  const [showFearDebug, setShowFearDebug] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(() => {
     try {
@@ -394,10 +355,6 @@ export default function CharacterSheet() {
       return next;
     });
   };
-  const [debugResultTwoAttribute, setDebugResultTwoAttribute] = useState<AttributeKey>('físico');
-  const [debugDebuffAttribute, setDebugDebuffAttribute] = useState<AttributeKey>('mental');
-  const fearRouletteIntervalRef = useRef<number | null>(null);
-  const fearRouletteTimeoutRef = useRef<number | null>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const diceRollerRef = useRef<HTMLDivElement>(null);
 
@@ -459,8 +416,7 @@ export default function CharacterSheet() {
     insanities: [],
     paranormalPowers: [],
     rituals: [],
-    activeFearTags: [],
-    traumas: [],
+    pavor: { active: false, source: 'insanidade' },
     wounds: { físico: 0, mental: 0 },
     halfMarker: createHalfMarker(20),
     pendingWoundChoices: 0,
@@ -468,22 +424,8 @@ export default function CharacterSheet() {
     terminal: false,
   });
 
-  const activeFearTags = character.activeFearTags || [];
-  const setActiveFearTags = (updater: React.SetStateAction<ActiveFearTag[]>) => {
-    setCharacter((prev) => ({
-      ...prev,
-      activeFearTags: typeof updater === 'function' ? updater(prev.activeFearTags || []) : updater,
-    }));
-  };
-
   useEffect(() => {
     return () => {
-      if (fearRouletteIntervalRef.current) {
-        clearInterval(fearRouletteIntervalRef.current);
-      }
-      if (fearRouletteTimeoutRef.current) {
-        clearTimeout(fearRouletteTimeoutRef.current);
-      }
       if (autoSaveTimerRef.current) {
         clearTimeout(autoSaveTimerRef.current);
       }
@@ -541,8 +483,7 @@ export default function CharacterSheet() {
     insanities: character.insanities,
     paranormalPowers: character.paranormalPowers,
     rituals: character.rituals,
-    activeFearTags: character.activeFearTags,
-    traumas: character.traumas,
+    pavor: character.pavor,
     wounds: character.wounds,
     halfMarker: character.halfMarker,
     pendingWoundChoices: character.pendingWoundChoices,
@@ -620,9 +561,8 @@ export default function CharacterSheet() {
       insanities: [],
       paranormalPowers: [],
       rituals: [],
-      activeFearTags: [],
-      traumas: [],
-      wounds: { físico: 0, mental: 0 },
+      pavor: { active: false, source: 'insanidade' },
+        wounds: { físico: 0, mental: 0 },
       halfMarker: createHalfMarker(20),
       pendingWoundChoices: 0,
       injuryTestPending: false,
@@ -630,221 +570,36 @@ export default function CharacterSheet() {
     });
   };
 
-  const resolveFearEffect = (total: number): FearEffect => {
-    if (total >= 24) {
-      return fearEffects.find((effect) => effect.resultado === '24+') ?? fearEffects[fearEffects.length - 1];
-    }
+  const getEffectiveAttributeValue = (attribute: AttributeKey): number => character.attributes[attribute] ?? 6;
 
-    const exact = fearEffects.find((effect) => effect.resultado === String(total));
-    return exact ?? fearEffects[0];
-  };
+  // Dado de Pavor ativo (null = sem pavor)
+  const pavorDie = character.pavor?.active
+    ? character.pavor.source === 'fobia' ? 6 : (character.sanityDie ?? 6)
+    : null;
 
-  const getFearModifierForAttribute = (attribute: AttributeKey): number => {
-    return activeFearTags.reduce((sum, tag) => {
-      switch (tag.effectResult) {
-        case '2':
-          return tag.selectedAttribute === attribute ? sum + 1 : sum;
-        case '3':
-          if (tag.selectedAttribute === attribute) return sum + 1;
-          if (tag.secondaryAttribute === attribute) return sum - 1;
-          return sum;
-        case '4':
-          return attribute === 'mental' ? sum - 1 : sum;
-        case '5':
-          return attribute === 'físico' ? sum - 1 : sum;
-        case '6':
-          return attribute === 'físico' ? sum - 1 : sum;
-        case '8':
-          return attribute === 'emoção' ? sum - 1 : sum;
-        case '10':
-          return attribute === 'emoção' ? sum - 1 : sum;
-        default:
-          return sum;
-      }
-    }, 0);
-  };
-
-  const getEffectiveAttributeValue = (attribute: AttributeKey): number => {
-    const base = character.attributes[attribute] ?? 6;
-    return shiftAttributeDie(base, getFearModifierForAttribute(attribute));
-  };
-
-
-
-  const getFearAdjustedTrainingDie = (trainingDie: number, skillName: string) => {
-    const isTremor = activeFearTags.some((tag) => tag.effectResult === '7');
-
-    const normalizedName = skillName.toLowerCase();
-    const isAffectedByTremor = normalizedName.includes('furtividade') || normalizedName.includes('enganação') || normalizedName.includes('enganacao');
-
-    let stepsToReduce = 0;
-    if (isTremor && isAffectedByTremor) stepsToReduce += 1;
-
-    return shiftPericiaDie(trainingDie, -stepsToReduce);
-  };
-
-  const getFearModifierForSkillRoll = (skillName: string) => {
-    const isHisteria = activeFearTags.some((tag) => tag.effectResult === '8');
-    const normalizedName = skillName.toLowerCase();
-    const isAffectedByHisteria = normalizedName.includes('furtividade') ||
-      normalizedName.includes('enganação') ||
-      normalizedName.includes('enganacao') ||
-      normalizedName.includes('diplomacia') ||
-      normalizedName.includes('intimidação') ||
-      normalizedName.includes('intimidacao');
-
-    return isHisteria && isAffectedByHisteria ? -3 : 0;
-  };
-
-  const isFearAffectedSkill = (skillName: string): boolean => {
-    const isTremor = activeFearTags.some((tag) => tag.effectResult === '7');
-    const isHisteria = activeFearTags.some((tag) => tag.effectResult === '8');
-
-    const normalizedName = skillName.toLowerCase();
-    if (isTremor && (normalizedName.includes('furtividade') || normalizedName.includes('enganação') || normalizedName.includes('enganacao'))) return true;
-    if (isHisteria && (normalizedName.includes('furtividade') || normalizedName.includes('enganação') || normalizedName.includes('enganacao') || normalizedName.includes('diplomacia') || normalizedName.includes('intimidação') || normalizedName.includes('intimidacao'))) return true;
-
-    return false;
-  };
-
-  const isFear8Active = activeFearTags.some((tag) => tag.effectResult === '8');
-
-  const isFearAffectedAttribute = (attribute: AttributeKey): boolean => {
-    return activeFearTags.some((tag) => {
-      switch (tag.effectResult) {
-        case '2':
-          return tag.selectedAttribute === attribute;
-        case '3':
-          return tag.selectedAttribute === attribute || tag.secondaryAttribute === attribute;
-        case '4':
-          return attribute === 'mental';
-        case '5':
-          return attribute === 'físico';
-        case '6':
-          return attribute === 'físico';
-        case '8':
-          return attribute === 'emoção';
-        case '10':
-          return attribute === 'emoção';
-        default:
-          return false;
-      }
-    });
-  };
-
-  const closeFearRoulette = () => {
-    setFearRouletteState(createInitialFearRouletteState());
-    setFearResultAttributeChoice(null);
-    setFearSecondaryAttributeChoice(null);
-  };
-
-  const buildFearTag = (
-    effect: FearEffect,
-    params: {
-      rollTotal: number;
-      bonusApplied: number;
-      sourceInsanityId: string;
-      sourceInsanityName: string;
-      selectedAttribute?: AttributeKey;
-      secondaryAttribute?: AttributeKey;
-    }
-  ): ActiveFearTag => ({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    effectResult: effect.resultado,
-    effectName: effect.nome,
-    effectDescription: effect.descricaoMecanica,
-    effectNarrative: effect.descricaoNarrativa,
-    rollTotal: params.rollTotal,
-    bonusApplied: params.bonusApplied,
-    sourceInsanityId: params.sourceInsanityId,
-    sourceInsanityName: params.sourceInsanityName,
-    selectedAttribute: params.selectedAttribute,
-    secondaryAttribute: params.secondaryAttribute,
-  });
-
-  const handleOpenFearTagDetails = (id: string) => {
-    const target = activeFearTags.find((tag) => tag.id === id);
-    if (!target) return;
-    setSelectedFearTag(target);
-  };
-
-  const handleRemoveFearTag = (id: string) => {
-    setActiveFearTags((prev) => prev.filter((tag) => tag.id !== id));
-    setSelectedFearTag((prev) => (prev?.id === id ? null : prev));
-    setFearTagPendingRemoval((prev) => (prev?.id === id ? null : prev));
-  };
-
-  const toggleFearDebugCondition = (result: string) => {
-    // Para remover, checamos se existe uma tag de debug desse resultado
-    const existing = activeFearTags.find(
-      (tag) =>
-        tag.sourceInsanityId === 'debug-fear' &&
-        tag.effectResult === result
-    );
-
-    if (existing) {
-      handleRemoveFearTag(existing.id);
+  // Troca do esquema de cores do Pavor em forma de onda que pinta a ficha
+  const pavorActive = !!pavorDie;
+  const previousPavorRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = previousPavorRef.current;
+    previousPavorRef.current = pavorActive;
+    const apply = () => root.classList.toggle('pavor-mode', pavorActive);
+    // Ao abrir a ficha (ou sem mudança real) aplica direto, sem onda
+    if (previous === null || previous === pavorActive) {
+      apply();
       return;
     }
+    runPavorWave(apply, pavorActive ? 'forward' : 'backward');
+  }, [pavorActive]);
+  useEffect(() => () => document.documentElement.classList.remove('pavor-mode'), []);
 
-    const effect = fearEffects.find((item) => item.resultado === result);
-    if (!effect) return;
-
-    if (result === '2' || result === '3') {
-      // Abre a roleta no estado final para forçar a escolha
-      setFearRouletteState({
-        isOpen: true,
-        isRolling: false,
-        displayIndex: 0,
-        finalEffect: effect,
-        dice: null,
-        total: Number(result) || parseInt(result) || 0,
-        bonus: 0,
-        pendingTag: {
-          id: `debug-${Date.now()}`,
-          effectResult: effect.resultado,
-          effectName: effect.nome,
-          effectDescription: effect.descricaoMecanica,
-          effectNarrative: effect.descricaoNarrativa,
-          rollTotal: Number(result) || parseInt(result) || 0,
-          bonusApplied: 0,
-          sourceInsanityId: 'debug-fear',
-          sourceInsanityName: 'Debug',
-        }
-      });
-      return;
-    }
-
-    const debugTag = buildFearTag(effect, {
-      rollTotal: Number(result) || parseInt(result) || 0,
-      bonusApplied: 0,
-      sourceInsanityId: 'debug-fear',
-      sourceInsanityName: 'Debug',
-    });
-
-    setActiveFearTags((prev) => [...prev, debugTag]);
+  const handleActivatePavor = (source: Pavor['source']) => {
+    setCharacter((prev) => ({ ...prev, pavor: { active: true, source } }));
   };
 
-  const handleConfirmFearAttribute = () => {
-    const pending = fearRouletteState.pendingTag;
-    if (!pending) return;
-
-    if (pending.effectResult === '2') {
-      if (!fearResultAttributeChoice) return;
-      setActiveFearTags((prev) => [
-        ...prev,
-        { ...pending, selectedAttribute: fearResultAttributeChoice },
-      ]);
-    } else if (pending.effectResult === '3') {
-      // Surto de Adrenalina: Físico sobe; o jogador escolhe qual atributo mental desce
-      if (!fearSecondaryAttributeChoice) return;
-      setActiveFearTags((prev) => [
-        ...prev,
-        { ...pending, selectedAttribute: 'físico', secondaryAttribute: fearSecondaryAttributeChoice },
-      ]);
-    }
-
-    closeFearRoulette();
+  const handleEndPavor = () => {
+    setCharacter((prev) => ({ ...prev, pavor: { ...prev.pavor, active: false } }));
   };
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -979,7 +734,17 @@ export default function CharacterSheet() {
     });
   };
 
-  const handleRollPericia = (id: string, selectedAttribute: keyof CharacterData['attributes']) => {
+  // Dado de Ferimento do atributo usado no teste (Físico ← Ferimentos Físicos, Mental ← Mente)
+  const getWoundRollInfo = (attribute: AttributeKey) => {
+    if (attribute !== 'físico' && attribute !== 'mental') return { woundDie: null };
+    return { woundDie: getWoundDie(character.wounds[attribute]), woundColor: WOUND_COLORS[attribute] };
+  };
+
+  const handleRollPericia = (
+    id: string,
+    selectedAttribute: keyof CharacterData['attributes'],
+    bonusDiceSides: number[] = [],
+  ) => {
     const pericia = character.pericias.find((p) => p.id === id);
     if (!pericia) return;
 
@@ -987,12 +752,8 @@ export default function CharacterSheet() {
     const normalizedAttribute = getEffectiveAttributeValue(selectedAttributeKey);
 
     const baseTrainingDie = pericia.isGeneric ? 4 : pericia.training;
-    const trainingDie = getFearAdjustedTrainingDie(baseTrainingDie, pericia.name);
+    const trainingDie = baseTrainingDie;
     const trainingLabel = getTrainingLabelForDie(trainingDie);
-
-    const modifier = getFearModifierForSkillRoll(pericia.name);
-    const isAnsiedadeActive = activeFearTags.some((tag) => tag.effectResult === '13');
-    const isAlucinacaoActive = activeFearTags.some((tag) => tag.effectResult === '17');
 
     setPendingRoll({
       id: Date.now(),
@@ -1001,9 +762,10 @@ export default function CharacterSheet() {
       trainingLabel,
       attributeValue: normalizedAttribute,
       trainingDie,
-      modifier,
-      isAnsiedadeActive,
-      isAlucinacaoActive,
+      modifier: 0,
+      pavorDie,
+      ...getWoundRollInfo(selectedAttributeKey),
+      bonusDiceSides,
     });
   };
 
@@ -1029,8 +791,8 @@ export default function CharacterSheet() {
       damageDiceCount: weapon.damageDiceCount,
       damageDiceSides: weapon.damageDiceSides,
       modifier: 0,
-      isAnsiedadeActive: activeFearTags.some((tag) => tag.effectResult === '13'),
-      isAlucinacaoActive: activeFearTags.some((tag) => tag.effectResult === '17'),
+      pavorDie,
+      ...getWoundRollInfo(attributeKey),
     });
 
     // Minimiza/fecha o menu lateral quando fazer um ataque
@@ -1080,34 +842,6 @@ export default function CharacterSheet() {
   const handleHopeChange = (value: number) => {
     setCharacter({ ...character, hope: value });
   };
-
-  const handleAddTrauma = (type?: TraumaType) => {
-    const currentTraumas = character.traumas || [];
-    if (currentTraumas.length >= 3) {
-      alert('O personagem já possui o máximo de 3 Traumas.');
-      return;
-    }
-    setCharacter({
-      ...character,
-      traumas: [...currentTraumas, { id: Date.now().toString(), type: type || null }],
-    });
-  };
-
-  const handleSetTraumaType = (id: string, type: TraumaType) => {
-    setCharacter({
-      ...character,
-      traumas: (character.traumas || []).map((t) => (t.id === id ? { ...t, type } : t)),
-    });
-  };
-
-  const handleRemoveTrauma = (id: string) => {
-    setCharacter({
-      ...character,
-      traumas: (character.traumas || []).filter((t) => t.id !== id),
-    });
-  };
-
-
 
   const handleDefensiveChargesChange = (value: number) => {
     setCharacter((prev) => {
@@ -1579,7 +1313,7 @@ export default function CharacterSheet() {
     const attributeValue = getEffectiveAttributeValue(attributeKey);
     const pericia = character.pericias.find((p) => p.id === ritualResolveState.selectedPericiaId) ?? character.pericias[0];
     const baseTrainingDie = pericia?.isGeneric ? 4 : (pericia?.training ?? 6);
-    const trainingDie = getFearAdjustedTrainingDie(baseTrainingDie, pericia?.name || 'Ocultismo');
+    const trainingDie = baseTrainingDie;
 
     setRitualResolveState((prev) => (prev ? { ...prev, isRolling: true, difficulty } : prev));
 
@@ -1697,152 +1431,10 @@ export default function CharacterSheet() {
       setCharacter((prev) => ({ ...prev, hope: Math.min(prev.hope + gain, 3) }));
     }
 
-    // Se não for fobia, encerra (não gira a roleta de medo)
-    if (insanity.type !== 'fobia') {
-      return;
+    // Fobia ativa o Dado de Pavor d6 até o pavor passar
+    if (insanity.type === 'fobia') {
+      handleActivatePavor('fobia');
     }
-
-    const dieOne = Math.floor(Math.random() * 10) + 1;
-    const dieTwo = Math.floor(Math.random() * 10) + 1;
-    const bonus = activeFearTags.length;
-    const total = dieOne + dieTwo + bonus;
-    let finalEffect = resolveFearEffect(total);
-    let finalIndex = Math.max(
-      0,
-      fearEffects.findIndex((effect) => effect.resultado === finalEffect.resultado)
-    );
-
-    let loopCount = 0;
-    while (
-      activeFearTags.some((tag) => tag.effectResult === finalEffect.resultado) &&
-      loopCount < fearEffects.length
-    ) {
-      finalIndex = (finalIndex + 1) % fearEffects.length;
-      finalEffect = fearEffects[finalIndex];
-      loopCount++;
-    }
-
-    const pendingTag = buildFearTag(finalEffect, {
-      rollTotal: total,
-      bonusApplied: bonus,
-      sourceInsanityId: insanity.id,
-      sourceInsanityName: insanity.name,
-    });
-
-    if (fearRouletteIntervalRef.current) {
-      clearInterval(fearRouletteIntervalRef.current);
-    }
-    if (fearRouletteTimeoutRef.current) {
-      clearTimeout(fearRouletteTimeoutRef.current);
-    }
-
-    setFearResultAttributeChoice(null);
-    setFearRouletteState({
-      isOpen: true,
-      isRolling: true,
-      displayIndex: 0,
-      finalEffect: null,
-      dice: [dieOne, dieTwo],
-      total,
-      bonus,
-      pendingTag: null,
-    });
-
-    let displayIndex = 0;
-    fearRouletteIntervalRef.current = window.setInterval(() => {
-      displayIndex = (displayIndex + 1) % fearEffects.length;
-      setFearRouletteState((prev) => ({ ...prev, displayIndex }));
-    }, 85);
-
-    fearRouletteTimeoutRef.current = window.setTimeout(() => {
-      if (fearRouletteIntervalRef.current) {
-        clearInterval(fearRouletteIntervalRef.current);
-      }
-
-      setFearRouletteState((prev) => ({
-        ...prev,
-        isRolling: false,
-        displayIndex: finalIndex,
-        finalEffect,
-        pendingTag: finalEffect.resultado === '2' ? pendingTag : null,
-      }));
-
-      if (finalEffect.resultado !== '2') {
-        setActiveFearTags((prev) => [...prev, pendingTag]);
-      }
-    }, 2200);
-  };
-
-  const handleRollDirectFear = () => {
-    const dieOne = Math.floor(Math.random() * 10) + 1;
-    const dieTwo = Math.floor(Math.random() * 10) + 1;
-    const bonus = activeFearTags.length;
-    const total = dieOne + dieTwo + bonus;
-    let finalEffect = resolveFearEffect(total);
-    let finalIndex = Math.max(
-      0,
-      fearEffects.findIndex((effect) => effect.resultado === finalEffect.resultado)
-    );
-
-    let loopCount = 0;
-    while (
-      activeFearTags.some((tag) => tag.effectResult === finalEffect.resultado) &&
-      loopCount < fearEffects.length
-    ) {
-      finalIndex = (finalIndex + 1) % fearEffects.length;
-      finalEffect = fearEffects[finalIndex];
-      loopCount++;
-    }
-
-    const pendingTag = buildFearTag(finalEffect, {
-      rollTotal: total,
-      bonusApplied: bonus,
-      sourceInsanityId: 'direto',
-      sourceInsanityName: 'Sanidade',
-    });
-
-    if (fearRouletteIntervalRef.current) {
-      clearInterval(fearRouletteIntervalRef.current);
-    }
-    if (fearRouletteTimeoutRef.current) {
-      clearTimeout(fearRouletteTimeoutRef.current);
-    }
-
-    setFearResultAttributeChoice(null);
-    setFearRouletteState({
-      isOpen: true,
-      isRolling: true,
-      displayIndex: 0,
-      finalEffect: null,
-      dice: [dieOne, dieTwo],
-      total,
-      bonus,
-      pendingTag: null,
-    });
-
-    let displayIndex = 0;
-    fearRouletteIntervalRef.current = window.setInterval(() => {
-      displayIndex = (displayIndex + 1) % fearEffects.length;
-      setFearRouletteState((prev) => ({ ...prev, displayIndex }));
-    }, 85);
-
-    fearRouletteTimeoutRef.current = window.setTimeout(() => {
-      if (fearRouletteIntervalRef.current) {
-        clearInterval(fearRouletteIntervalRef.current);
-      }
-
-      setFearRouletteState((prev) => ({
-        ...prev,
-        isRolling: false,
-        displayIndex: finalIndex,
-        finalEffect,
-        pendingTag: finalEffect.resultado === '2' ? pendingTag : null,
-      }));
-
-      if (finalEffect.resultado !== '2') {
-        setActiveFearTags((prev) => [...prev, pendingTag]);
-      }
-    }, 2200);
   };
 
   const handleLoadCharacter = (
@@ -1983,17 +1575,10 @@ export default function CharacterSheet() {
           Math.min(4, Number(data.evasion?.maxDefensiveCharges ?? prev.evasion.maxDefensiveCharges))
         ),
       },
-      activeFearTags: Array.isArray((data as any).activeFearTags)
-        ? (data as any).activeFearTags
-          // Tags da antiga Degradação Mental (DM1/DM2) não existem mais
-          .filter((tag: ActiveFearTag) => !String(tag.effectResult).startsWith('DM'))
-          .map((tag: ActiveFearTag) => ({
-          ...tag,
-          selectedAttribute: normalizeAttributeKey(tag.selectedAttribute),
-          secondaryAttribute: normalizeAttributeKey(tag.secondaryAttribute),
-        }))
-        : (prev.activeFearTags || []),
-      traumas: Array.isArray((data as any).traumas) ? (data as any).traumas : (prev.traumas || []),
+      pavor: {
+        active: Boolean((data as any).pavor?.active),
+        source: (data as any).pavor?.source === 'fobia' ? 'fobia' : 'insanidade',
+      },
       ...normalizeVitality({ ...(data as any), hp: data.hp ?? prev.hp }, prev.hp.max),
     }));
 
@@ -2006,7 +1591,6 @@ export default function CharacterSheet() {
       } catch { /* ignore */ }
     }
   };
-  const isTensaoActive = activeFearTags.some(tag => ['12', '17', '14', '15', '18', '19', '20', '21', '22', '23', '24'].includes(tag.effectResult || ''));
 
   const getContainerRows = (type?: string) => {
     switch (type) {
@@ -2043,8 +1627,7 @@ export default function CharacterSheet() {
   });
 
   const overloadEvasionPenalty = isOverloaded ? 3 : 0;
-  const fearEvasionPenalty = activeFearTags.some(t => t.effectResult === '9') ? 3 : 0;
-  const totalEvasionPenalty = fearEvasionPenalty + overloadEvasionPenalty;
+  const totalEvasionPenalty = overloadEvasionPenalty;
   const totalEvasion =
     7 +
     getAttributeStep(getEffectiveAttributeValue('físico')) +
@@ -2053,13 +1636,12 @@ export default function CharacterSheet() {
 
   const protectionCategory = getProtectionCategory(character.inventory);
   const equippedMeleeWeapons = character.weapons.filter((w) => w.isActive && w.range !== 'ranged');
-  const areDefensiveChargesDisabled = activeFearTags.some((t) => t.effectResult === '11');
   const defenseEligibilityContext = {
     pericias: character.pericias,
     protectionCategory,
     weapons: character.weapons,
     defensiveCharges: character.evasion.defensiveCharges,
-    areChargesDisabled: areDefensiveChargesDisabled,
+    areChargesDisabled: false,
   };
   const defenseEligibility: Record<DefenseType, ReturnType<typeof isDefenseEligible>> = {
     bloqueio: isDefenseEligible('bloqueio', defenseEligibilityContext),
@@ -2073,29 +1655,12 @@ export default function CharacterSheet() {
     damageDiceSides: w.damageDiceSides,
   }));
 
-  useEffect(() => {
-    if (selectedFearTag) {
-      anime({
-        targets: '.fear-details-overlay',
-        opacity: [0, 1],
-        duration: 300,
-        easing: 'linear'
-      });
-      anime({
-        targets: '.fear-details-modal',
-        translateY: [20, 0],
-        scale: [0.95, 1],
-        opacity: [0, 1],
-        duration: 400,
-        easing: 'easeOutCubic'
-      });
-    }
-  }, [selectedFearTag]);
-
   return (
-    <div className="min-h-screen bg-black text-white font-mono overflow-hidden flex flex-col relative scrollbar-hide">
+    <div className="min-h-screen bg-background text-white font-mono overflow-hidden flex flex-col relative scrollbar-hide">
+      {/* Pavor ativo: shader gradient animado por trás da ficha */}
+      <PavorGradient active={!!pavorDie} />
       {/* Header */}
-      <div className="border-b-2 border-primary bg-black p-2 md:p-4 flex-shrink-0 space-y-2 md:space-y-3 overflow-y-auto max-h-screen md:max-h-none scrollbar-hide">
+      <div className="border-b-2 border-primary bg-background p-2 md:p-4 flex-shrink-0 space-y-2 md:space-y-3 overflow-y-auto max-h-screen md:max-h-none scrollbar-hide">
         <div className="flex justify-between items-center relative">
           <h1 className="font-display text-2xl md:text-4xl text-primary">ORDEM DA VERDADE</h1>
           <button
@@ -2125,42 +1690,6 @@ export default function CharacterSheet() {
                     {autoSaveEnabled ? 'ON' : 'OFF'}
                   </button>
                 </div>
-                <div className="flex items-center justify-between border border-purple-500/20 p-2">
-                  <span className="text-purple-300 font-bold uppercase text-xs">Debug de Medo</span>
-                  <button
-                    onClick={() => setShowFearDebug(prev => !prev)}
-                    className={`flex items-center justify-center w-12 h-6 border ${showFearDebug ? 'border-purple-500 bg-purple-500/20 text-purple-300' : 'border-purple-500/50 text-purple-500/50 hover:border-purple-500'} transition-all text-xs font-bold`}
-                  >
-                    {showFearDebug ? 'ON' : 'OFF'}
-                  </button>
-                </div>
-
-                {showFearDebug && (
-                  <div className="space-y-2 border border-purple-500/60 bg-purple-950/10 p-2">
-                    <div className="text-[10px] text-purple-200/80 mb-2">
-                      Ative/desative rapidamente os efeitos de medo para testar os modificadores. Se um efeito necessitar de escolha, uma janela se abrirá.
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {fearEffects.map((effect) => {
-                        const result = effect.resultado;
-                        const isActive = activeFearTags.some(
-                          (tag) =>
-                            tag.sourceInsanityId === 'debug-fear' &&
-                            tag.effectResult === result
-                        );
-                        return (
-                          <button
-                            key={result}
-                            onClick={() => toggleFearDebugCondition(result)}
-                            className={`text-[10px] py-1 uppercase border ${isActive ? 'bg-purple-500 text-black border-purple-500' : 'text-purple-200 border-purple-500 hover:bg-purple-500/20'}`}
-                          >
-                            {isActive ? 'Desativar' : 'Ativar'} {result}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="border-t border-primary/20 pt-4 space-y-2">
@@ -2269,16 +1798,6 @@ export default function CharacterSheet() {
               vitalityHandlers={vitalityHandlers}
               sanity={character.sanity}
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
-              fearTags={activeFearTags.map((tag) => {
-                const rawName = tag.effectName || (tag as any).label || '';
-                const cleanName = rawName.replace(/^(1º|2º|\d+º|[\s-])+/gi, '');
-                const prefix = `${tag.effectResult}: `;
-                return {
-                  id: tag.id,
-                  label: `${prefix}${cleanName}${tag.selectedAttribute ? ` (${ATTRIBUTE_LABELS[tag.selectedAttribute]})` : ''}`
-                };
-              })}
-              onFearTagClick={handleOpenFearTagDetails}
             />
 
           </div>
@@ -2294,8 +1813,8 @@ export default function CharacterSheet() {
                 defensiveCharges={character.evasion.defensiveCharges}
                 maxDefensiveCharges={character.evasion.maxDefensiveCharges}
                 evasionPenalty={totalEvasionPenalty}
-                isEvasionAffected={activeFearTags.some(t => t.effectResult === '9') || isOverloaded}
-                areChargesDisabled={activeFearTags.some(t => t.effectResult === '11')}
+                isEvasionAffected={isOverloaded}
+                areChargesDisabled={false}
                 onDefensiveChargesChange={handleDefensiveChargesChange}
                 onMaxDefensiveChargesChange={handleMaxDefensiveChargesChange}
                 onOpenActiveDefense={handleOpenActiveDefense}
@@ -2317,8 +1836,8 @@ export default function CharacterSheet() {
                 key={attr}
                 attribute={attr}
                 value={getEffectiveAttributeValue(attr)}
+                dieColor={pavorDie ? PAVOR_THEME_COLOR : '#ff1744'}
                 onChange={(val) => handleAttributeChange(attr, val)}
-                isFearAffected={isFearAffectedAttribute(attr)}
                 woundDie={
                   attr === 'físico' ? getWoundDie(character.wounds.físico)
                     : attr === 'mental' ? getWoundDie(character.wounds.mental)
@@ -2347,8 +1866,6 @@ export default function CharacterSheet() {
               onDeletePericia={handleDeletePericia}
               onRollPericia={handleRollPericia}
               onReorderPericias={handleReorderPericias}
-              isFearAffectedSkill={isFearAffectedSkill}
-              getFearAdjustedTrainingDie={getFearAdjustedTrainingDie}
             />
           </div>
 
@@ -2374,112 +1891,9 @@ export default function CharacterSheet() {
 
         {/* Right Column - Dice */}
         <div ref={diceRollerRef} className="flex-shrink-0 w-full md:w-56 pr-0 md:pr-4">
-          <DiceRoller rollRequest={delayedRoll} damageRollRequest={delayedDamageRoll} traumasCount={character.traumas?.length ?? 0} />
+          <DiceRoller rollRequest={delayedRoll} damageRollRequest={delayedDamageRoll} />
         </div>
       </div>
-
-      {selectedFearTag && (
-        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 fear-details-overlay opacity-0">
-          <div className="w-full max-w-3xl bg-black border border-purple-500/50 shadow-[0_0_40px_rgba(168,85,247,0.3)] flex flex-col fear-details-modal overflow-hidden relative opacity-0">
-            
-            {/* Header */}
-            <div className="relative p-6 border-b border-purple-500/30 flex items-start sm:items-center justify-between bg-purple-950/20">
-               <div className="flex items-center gap-4">
-                  {/* Space for the number */}
-                  <div className="w-12 h-12 flex-shrink-0 flex items-center justify-center bg-purple-500/10 border border-purple-500/50 rounded font-display text-2xl text-purple-300 shadow-[0_0_15px_rgba(168,85,247,0.5)]">
-                     {selectedFearTag.effectResult}
-                  </div>
-                  <div>
-                    <h3 className="font-fear text-2xl md:text-3xl text-purple-200 uppercase tracking-widest" style={{ textShadow: '0 0 10px rgba(168,85,247,0.8)' }}>
-                      {selectedFearTag.effectName}
-                    </h3>
-                    <div className="text-[10px] text-purple-400/80 uppercase font-bold tracking-wider mt-1">
-                      Origem: {selectedFearTag.sourceInsanityName} &bull; Rola: {selectedFearTag.rollTotal} (Bônus: +{selectedFearTag.bonusApplied})
-                    </div>
-                  </div>
-               </div>
-               
-               <button onClick={() => setSelectedFearTag(null)} className="text-purple-400 hover:text-purple-200 transition-colors p-2 mt-[-8px] sm:mt-0">
-                  <X size={24} />
-               </button>
-            </div>
-
-            {/* Body */}
-            <div className="flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-purple-500/20">
-               {/* Left: Narrative */}
-               <div className="flex-1 p-6 space-y-3 bg-gradient-to-br from-black to-purple-950/10">
-                  <div className="flex items-center gap-2 text-purple-400/60 font-display text-sm uppercase tracking-widest">
-                     <BookOpen size={16} />
-                     <span>Narrativa</span>
-                  </div>
-                  <p className="text-sm md:text-base text-purple-100/90 leading-relaxed font-serif italic">
-                    "{selectedFearTag.effectNarrative}"
-                  </p>
-               </div>
-               {/* Right: Mechanics */}
-               <div className="flex-1 p-6 space-y-3 bg-gradient-to-bl from-black to-purple-900/10">
-                  <div className="flex items-center gap-2 text-purple-400/60 font-display text-sm uppercase tracking-widest">
-                     <Settings2 size={16} />
-                     <span>Mecânica</span>
-                  </div>
-                  <p className="text-sm md:text-base text-purple-200 leading-relaxed">
-                    {selectedFearTag.effectDescription}
-                  </p>
-               </div>
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 bg-black/60 border-t border-purple-500/20 flex justify-end">
-               <button
-                  onClick={() => setFearTagPendingRemoval(selectedFearTag)}
-                  className="px-4 py-2 border border-red-500/50 text-red-400 hover:bg-red-500/20 hover:text-red-300 transition-colors uppercase text-xs font-bold tracking-wider flex items-center gap-2"
-                >
-                  <Trash2 size={14} />
-                  Remover Efeito
-                </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {fearTagPendingRemoval && (
-        <div className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-4">
-          <div className="w-full max-w-md border-2 border-red-500 bg-black p-4 space-y-3">
-            <h3 className="font-display text-lg text-red-300 uppercase">Remover medo ativo?</h3>
-            <p className="text-sm text-red-100/90">
-              Você tem certeza que deseja remover a tag <strong>{fearTagPendingRemoval.effectResult}: {fearTagPendingRemoval.effectName}</strong>?
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setFearTagPendingRemoval(null)}
-                className="py-2 border border-red-500 text-red-300 hover:bg-red-500/10 uppercase text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={() => {
-                  handleRemoveFearTag(fearTagPendingRemoval.id);
-                  setFearTagPendingRemoval(null);
-                }}
-                className="py-2 bg-red-500 text-black hover:bg-red-400 uppercase text-xs font-bold"
-              >
-                Confirmar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <FearRouletteOverlay
-        fearRouletteState={fearRouletteState as any}
-        fearEffects={fearEffects}
-        closeFearRoulette={closeFearRoulette}
-        fearResultAttributeChoice={fearResultAttributeChoice}
-        setFearResultAttributeChoice={(attr) => setFearResultAttributeChoice(attr as AttributeKey | null)}
-        fearSecondaryAttributeChoice={fearSecondaryAttributeChoice}
-        setFearSecondaryAttributeChoice={(attr) => setFearSecondaryAttributeChoice(attr as AttributeKey | null)}
-        handleConfirmFearAttribute={handleConfirmFearAttribute}
-      />
 
       <ActiveDefenseOverlay
         open={activeDefenseType !== null}
@@ -2546,19 +1960,22 @@ export default function CharacterSheet() {
         showToggle={openSidebar !== 'inventory' && openSidebar !== 'rituals'}
         onToggle={toggleInsanityPanel}
         insanities={character.insanities}
-        activeFearTags={activeFearTags as any}
         onInsanityAdd={handleAddInsanity}
         onInsanityRemove={handleRemoveInsanity}
         onInsanityUpdate={handleUpdateInsanity}
         onInsanityInvoke={handleInvokeInsanity}
         sanityDie={character.sanityDie ?? 6}
         onSanityDieChange={handleSanityDieChange}
-        onRemoveFearTag={handleRemoveFearTag}
-        onOpenFearTagDetails={handleOpenFearTagDetails}
-        traumas={character.traumas || []}
-        onTraumaAdd={handleAddTrauma}
-        onTraumaSetType={handleSetTraumaType}
-        onTraumaRemove={handleRemoveTrauma}
+        pavorDie={pavorDie}
+        onActivatePavor={() => {
+          handleActivatePavor('insanidade');
+          setOpenSidebar(null);
+        }}
+        onEndPavor={() => {
+          handleEndPavor();
+          setOpenSidebar(null);
+        }}
+        pavorSource={character.pavor?.source ?? 'insanidade'}
       />
 
       <RitualsPanel
@@ -2620,7 +2037,7 @@ export default function CharacterSheet() {
             const attributeValue = getEffectiveAttributeValue(attr);
             const pericia = character.pericias.find(p => p.name.toLowerCase() === 'ocultismo');
             const baseTrainingDie = pericia?.isGeneric ? 4 : (pericia?.training ?? 6);
-            const trainingDie = getFearAdjustedTrainingDie(baseTrainingDie, 'Ocultismo');
+            const trainingDie = baseTrainingDie;
             return {
               attributeValue,
               trainingDie,

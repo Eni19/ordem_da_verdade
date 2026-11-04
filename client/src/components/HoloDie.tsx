@@ -16,6 +16,12 @@ interface HoloDieProps {
   opacity?: number; // multiplica a opacidade das faces (1 = padrão)
   // Permite girar a geometria arrastando (o número continua parado); duplo clique volta ao início
   interactive?: boolean;
+  // Número mostrado no dado (padrão: o maior valor, `sides`)
+  label?: string | number;
+  // Enquanto true, o dado tomba de forma caótica; ao parar, volta suavemente à posição
+  rolling?: boolean;
+  // Fonte do número (CSS font-family); padrão Roboto Mono
+  labelFontFamily?: string;
 }
 
 // ---------- Geometria ----------
@@ -80,10 +86,15 @@ interface DieConfig {
   labelHeight: number; // altura do número em relação ao centro do sólido
   offsetY?: number; // desloca o dado inteiro na vertical dentro do quadro
   spin?: number; // velocidade do giro horizontal (rad/s)
+  // Rolagem: velocidade do tombo vertical (rad/s) e amplitude da oscilação (rad).
+  // O giro horizontal é sempre o movimento principal.
+  rollFlip?: number;
+  rollWobble?: number;
 }
 
 const DIE_CONFIG: Record<number, DieConfig> = {
-  4: { orientation: 'base', scale: 1.45, tilt: 0, labelHeight: -0.32, offsetY: 0.2 },
+  // A pirâmide gira quase só na horizontal ao rolar (tombos verticais ficam estranhos nela)
+  4: { orientation: 'base', scale: 1.45, tilt: 0, labelHeight: -0.32, offsetY: 0.2, rollFlip: 0, rollWobble: 0.18 },
   6: { orientation: 'face', scale: 1, tilt: 0.25, labelHeight: -0.1 },
   8: { orientation: 'axis', scale: 1, tilt: -0.15, labelHeight: 0.18 },
   10: { orientation: 'axis', scale: 1, tilt: -0.05, labelHeight: 0, spin: 0.2 },
@@ -255,14 +266,15 @@ const LABEL_FRAGMENT = /* glsl */ `
   }
 `;
 
-const labelFont = (text: string) => `700 ${text.length > 1 ? 165 : 200}px 'Roboto Mono', monospace`;
+const DEFAULT_LABEL_FONT = "'Roboto Mono', monospace";
+const labelFont = (text: string, family = DEFAULT_LABEL_FONT) => `700 ${text.length > 1 ? 165 : 200}px ${family}`;
 
-function drawLabel(canvas: HTMLCanvasElement, text: string) {
+function drawLabel(canvas: HTMLCanvasElement, text: string, family?: string) {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = labelFont(text);
+  ctx.font = labelFont(text, family);
   ctx.lineJoin = 'round';
   ctx.lineWidth = 28;
   ctx.strokeStyle = '#000000';
@@ -271,16 +283,16 @@ function drawLabel(canvas: HTMLCanvasElement, text: string) {
   ctx.fillText(text, 128, 140);
 }
 
-function createLabelTexture(text: string): THREE.CanvasTexture {
+function createLabelTexture(getText: () => string, family?: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
-  drawLabel(canvas, text);
+  drawLabel(canvas, getText(), family);
   const texture = new THREE.CanvasTexture(canvas);
   texture.anisotropy = 4;
   // Redesenha quando a fonte terminar de carregar (senão fica a fonte substituta)
-  document.fonts?.load(labelFont(text)).then(() => {
-    drawLabel(canvas, text);
+  document.fonts?.load(labelFont(getText(), family)).then(() => {
+    drawLabel(canvas, getText(), family);
     texture.needsUpdate = true;
   }).catch(() => {});
   return texture;
@@ -297,13 +309,35 @@ export default function HoloDie({
   className = '',
   opacity = 1,
   interactive = false,
+  label,
+  rolling = false,
+  labelFontFamily,
 }: HoloDieProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const colorRef = useRef(new THREE.Color(color));
+  // A cor caminha suavemente até a cor pedida (ex.: troca de esquema no Pavor)
+  const targetColorRef = useRef(new THREE.Color(color));
+  const labelText = String(label ?? sides);
+  const labelTextRef = useRef(labelText);
+  const labelTextureRef = useRef<THREE.CanvasTexture | null>(null);
+  const rollingRef = useRef(rolling);
 
   useEffect(() => {
-    colorRef.current.set(color);
+    targetColorRef.current.set(color);
   }, [color]);
+
+  // Troca o número sem recriar a cena
+  useEffect(() => {
+    labelTextRef.current = labelText;
+    const texture = labelTextureRef.current;
+    if (!texture) return;
+    drawLabel(texture.image as HTMLCanvasElement, labelText, labelFontFamily);
+    texture.needsUpdate = true;
+  }, [labelText, labelFontFamily]);
+
+  useEffect(() => {
+    rollingRef.current = rolling;
+  }, [rolling]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -397,7 +431,8 @@ export default function HoloDie({
     scene.add(tilt);
 
     // Número em billboard no centro do sólido: sempre de frente e em pé
-    const labelTexture = createLabelTexture(String(sides));
+    const labelTexture = createLabelTexture(() => labelTextRef.current, labelFontFamily);
+    labelTextureRef.current = labelTexture;
     const labelGeometry = new THREE.PlaneGeometry(LABEL_SIZE, LABEL_SIZE);
     const label = new THREE.Mesh(
       labelGeometry,
@@ -431,6 +466,9 @@ export default function HoloDie({
     const identity = new THREE.Quaternion();
     const axisX = new THREE.Vector3(1, 0, 0);
     const axisY = new THREE.Vector3(0, 1, 0);
+    const rollEuler = new THREE.Euler();
+    let wasRolling = false;
+    let rollTime = 0;
     const dragStep = new THREE.Quaternion();
     const dragVelocity = { x: 0, y: 0 };
     let spinAngle = 0;
@@ -507,6 +545,7 @@ export default function HoloDie({
       const glitching = t < glitchUntil;
 
       uniforms.uTime.value = t;
+      colorRef.current.lerp(targetColorRef.current, Math.min(1, dt * 0.9));
       uniforms.uGlitch.value = glitching ? glitchStrength : 0;
       uniforms.uFlicker.value = glitching
         ? 0.5 + Math.random() * 0.5
@@ -525,6 +564,25 @@ export default function HoloDie({
           userRotation.identity();
           isResetting = false;
         }
+      }
+
+      // Rolagem: giro horizontal rápido + um pouco de tombo/oscilação vertical;
+      // ao terminar, o dado volta suavemente à posição
+      if (rollingRef.current) {
+        wasRolling = true;
+        isResetting = false;
+        rollTime += dt;
+        const wobble = config.rollWobble ?? 0.45;
+        rollEuler.set(
+          rollTime * (config.rollFlip ?? 2.5) + Math.sin(rollTime * 11) * wobble,
+          0,
+          Math.cos(rollTime * 8) * wobble * 0.7,
+        );
+        userRotation.setFromEuler(rollEuler);
+        spinAngle += dt * 16;
+      } else if (wasRolling) {
+        wasRolling = false;
+        isResetting = true;
       }
 
       // O giro automático pausa enquanto o usuário segura o dado
@@ -556,6 +614,7 @@ export default function HoloDie({
       edgesGeometry.dispose();
       labelGeometry.dispose();
       labelTexture.dispose();
+      labelTextureRef.current = null;
       die.traverse((object) => {
         if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) {
           (object.material as THREE.Material).dispose();
@@ -565,7 +624,7 @@ export default function HoloDie({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [sides, interactive]);
+  }, [sides, interactive, labelFontFamily]);
 
   return (
     <div

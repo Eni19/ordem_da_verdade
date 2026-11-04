@@ -42,8 +42,6 @@ export default function VitalityTracker({
     return Math.round(((clientX - rect.left) / rect.width) * hp.max);
   };
 
-  const remainingToMarker = halfMarker?.active ? Math.max(0, hp.current - halfMarker.value) : null;
-
   return (
     <div className="space-y-1">
       {/* Título + estados */}
@@ -141,11 +139,6 @@ export default function VitalityTracker({
         <div ref={barRef} className="relative w-full bg-black border border-primary h-3">
           <div className="bg-primary h-full transition-all duration-300" style={{ width: `${percent(hp.current)}%` }} />
 
-          {/* Marco de Zero: fixo */}
-          <div className="absolute -top-4 left-0 -translate-x-1/2 flex flex-col items-center pointer-events-none" title="Marco de Zero (fixo)">
-            <span className="text-[9px] font-mono text-primary leading-none">0</span>
-          </div>
-
           {/* Marco de Metade: arrastável */}
           {halfMarker && (
             <div
@@ -184,15 +177,6 @@ export default function VitalityTracker({
           )}
         </div>
 
-        <div className="mt-1 text-[10px] font-mono text-muted-foreground min-h-[18px]">
-          {!halfMarker
-            ? 'Marco de Metade indisponível (menos de 2 PV no início do período)'
-            : halfMarker.active
-              ? remainingToMarker === 0
-                ? `No Marco de Metade (${halfMarker.value} PV)`
-                : `Faltam ${remainingToMarker} PV para o Marco de Metade (${halfMarker.value})`
-              : `Marco de Metade consumido (${halfMarker.value} PV)`}
-        </div>
       </div>
     </div>
   );

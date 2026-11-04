@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dice6 } from 'lucide-react';
 import anime from 'animejs';
+import HoloDie from '@/components/HoloDie';
+import { INSANITY_DIE_FONT } from '@/utils/dice';
 
 interface DiceResult {
   formula: string;
@@ -17,14 +19,20 @@ interface SkillRollRequest {
   attributeValue: number;
   trainingDie: number;
   modifier?: number;
-  isAnsiedadeActive?: boolean;
-  isAlucinacaoActive?: boolean;
   weaponName?: string;
   criticalThreshold?: number;
   criticalMultiplier?: number;
   damageDiceCount?: number;
   damageDiceSides?: number;
   forceInterference?: 20 | 1;
+  // Dado de Ferimento do atributo usado (d6/d8/d10). Marca 4: se algum dos dois dados
+  // tirar 4, rola-se este dado e o valor é subtraído do resultado.
+  woundDie?: number | null;
+  woundColor?: string;
+  // Dados extras escolhidos ao rolar a perícia (d4–d12), somados ao teste
+  bonusDiceSides?: number[];
+  // Dado de Pavor ativo: rola junto e anula os dados com valor menor que o dele
+  pavorDie?: number | null;
 }
 
 interface DamageRollRequest {
@@ -35,13 +43,33 @@ interface DamageRollRequest {
   modifier: number;
 }
 
+interface BonusDie {
+  id: number;
+  sides: number;
+  value: number;
+}
+
 interface DiceRollerProps {
   rollRequest: SkillRollRequest | null;
   damageRollRequest: DamageRollRequest | null;
-  traumasCount?: number;
 }
 
-export default function DiceRoller({ rollRequest, damageRollRequest, traumasCount = 0 }: DiceRollerProps) {
+// Risco diagonal sobre um dado anulado pelo Pavor
+function AnnulSlash() {
+  return (
+    <span className="pointer-events-none absolute inset-0 flex items-center justify-center z-10">
+      {/* A rotação fica no invólucro para a animação (scaleX) não sobrescrevê-la */}
+      <span className="block w-[130%] -rotate-45">
+        <span
+          className="annul-slash block h-[2px] w-full bg-red-600 shadow-[0_0_8px_rgba(220,38,38,0.9)] origin-left"
+          style={{ transform: 'scaleX(0)' }}
+        />
+      </span>
+    </span>
+  );
+}
+
+export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRollerProps) {
   const [isRolling, setIsRolling] = useState(false);
   const [history, setHistory] = useState<DiceResult[]>([]);
   const [criticalHistory, setCriticalHistory] = useState<Array<{ value: number; timestamp: string }>>([]);
@@ -60,9 +88,17 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
   const [isReRolling, setIsReRolling] = useState<'attribute' | 'training' | null>(null);
   const [isCritical, setIsCritical] = useState(false);
   const [disasterPhase, setDisasterPhase] = useState<'none' | 'building' | 'collapse'>('none');
-  const [alucinacaoGlitchDice, setAlucinacaoGlitchDice] = useState<'attribute' | 'training' | null>(null);
-  const [alucinacaoSecretRoll, setAlucinacaoSecretRoll] = useState<number | null>(null);
+  // Valor do Dado de Pavor no teste atual (null = sem pavor)
+  const [pavorValue, setPavorValue] = useState<number | null>(null);
+  const pavorValueRef = useRef<number | null>(null);
+  pavorValueRef.current = pavorValue;
   const [lastAttackWeapon, setLastAttackWeapon] = useState<SkillRollRequest | null>(null);
+  const [woundPenalty, setWoundPenalty] = useState<number | null>(null);
+  // Dados extras do teste atual (escolhidos no menu da perícia)
+  const [bonusDice, setBonusDice] = useState<BonusDie[]>([]);
+  const bonusDiceRef = useRef<BonusDie[]>([]);
+  bonusDiceRef.current = bonusDice;
+  const woundStripRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const disasterLoopRef = useRef<anime.AnimeInstance | null>(null);
 
@@ -80,6 +116,55 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
   });
 
   const rollAttributeValue = (attributeDie: number) => Math.floor(Math.random() * attributeDie) + 1;
+
+  // Pavor: um dado com valor menor que o do Dado de Pavor é anulado (vale 0)
+  const isAnnulled = (value: number, pavor: number | null = pavorValueRef.current) => pavor !== null && value < pavor;
+  const effectiveValue = (value: number, pavor: number | null = pavorValueRef.current) => (isAnnulled(value, pavor) ? 0 : value);
+
+  // Marca 4: um 4 (não anulado) no dado de Atributo ou de Perícia ativa o Dado de Ferimento do atributo
+  const rollWoundPenalty = (attributeRoll: number, trainingRoll: number): number | null => {
+    const die = rollRequest?.woundDie;
+    const fourStands = (value: number) => value === 4 && !isAnnulled(value);
+    if (!die || (!fourStands(attributeRoll) && !fourStands(trainingRoll))) return null;
+    return Math.floor(Math.random() * die) + 1;
+  };
+
+  const buildSkillResult = (
+    attributeRoll: number,
+    trainingRoll: number,
+    penalty: number | null,
+    bonus: BonusDie[] = bonusDiceRef.current,
+  ): DiceResult => {
+    const request = rollRequest!;
+    const modifier = request.modifier || 0;
+    const bonusSum = bonus.reduce((sum, die) => sum + effectiveValue(die.value), 0);
+    // Dados anulados pelo Pavor aparecem como 0
+    const rolls = [attributeRoll, trainingRoll, ...bonus.map((die) => die.value)].map((v) => effectiveValue(v));
+    if (modifier !== 0) rolls.push(modifier);
+    if (penalty !== null) rolls.push(-penalty);
+
+    const formulaParts = [
+      getAttributeRollConfig(request.attributeValue).formula,
+      `1d${request.trainingDie}`,
+      ...bonus.map((die) => `+ 1d${die.sides}`),
+    ];
+    if (modifier !== 0) {
+      formulaParts.push(modifier > 0 ? `+ ${modifier}` : `- ${Math.abs(modifier)}`);
+    }
+    if (penalty !== null) formulaParts.push(`- 1d${request.woundDie} (Ferimento)`);
+    if (pavorValueRef.current !== null) formulaParts.push(`[Pavor d${request.pavorDie}: ${pavorValueRef.current}]`);
+
+    return {
+      formula: formulaParts.join(' ').replace('+ -', '- '),
+      total: effectiveValue(attributeRoll) + effectiveValue(trainingRoll) + bonusSum + modifier - (penalty ?? 0),
+      rolls,
+      timestamp: new Date().toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
+    };
+  };
 
   const clearCriticalTimeouts = () => {
     criticalTimeoutsRef.current.forEach(timeout => clearTimeout(timeout));
@@ -101,134 +186,9 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
     clearCriticalTimeouts();
     setDisasterPhase('none');
 
-    const isAnsiedadeActive = rollRequest?.isAnsiedadeActive ?? false;
-    const isAlucinacaoActive = rollRequest?.isAlucinacaoActive ?? false;
-
-    if (isAlucinacaoActive && criticalDice % 2 !== 0 && !isReroll) {
-      setDisplayMessage('Alucinação!');
-      setDisplayFlash('fail');
-      setIsCritical(false);
-      setCriticalInterferencePhase('none');
-      setDisasterPhase('none');
-      
-      const glitchDie = firstRoll >= secondRoll ? 'attribute' : 'training';
-      setAlucinacaoGlitchDice(glitchDie);
-      
-      // Roll secretly ahead of time
-      const secretValue = glitchDie === 'attribute' 
-        ? rollAttributeValue(rollRequest!.attributeValue) 
-        : Math.floor(Math.random() * rollRequest!.trainingDie) + 1;
-      setAlucinacaoSecretRoll(secretValue);
-
-      const timeoutD = setTimeout(() => {
-        const targetClass = glitchDie === 'attribute' ? '.dice-attribute' : '.dice-training';
-        const el = containerRef.current?.querySelector(targetClass);
-        if (el) {
-          anime({
-            targets: el,
-            translateX: [
-              { value: -3, duration: 120 },
-              { value: 3, duration: 120 },
-              { value: -2, duration: 120 },
-              { value: 2, duration: 120 },
-              { value: 0, duration: 120 }
-            ],
-            opacity: [
-              { value: 0.5, duration: 150 },
-              { value: 1, duration: 150 },
-              { value: 0.6, duration: 150 },
-              { value: 1, duration: 150 }
-            ],
-            color: [
-              { value: '#ef4444', duration: 200 },
-              { value: '#3b82f6', duration: 200 },
-              { value: '#a855f7', duration: 200 }
-            ],
-            loop: true,
-            direction: 'alternate',
-            easing: 'steps(3)'
-          });
-        }
-      }, 50);
-      criticalTimeoutsRef.current = [timeoutD];
-
-    } else if (isAnsiedadeActive && (firstRoll === 1 || secondRoll === 1)) {
-      setDisplayMessage('Fracasso por Ansiedade!');
-      setDisplayFlash('fail');
-      setIsCritical(false);
-      setCriticalInterferencePhase('none');
-
-      if (containerRef.current) {
-        anime({
-          targets: containerRef.current,
-          translateX: [
-            { value: -15, duration: 50 },
-            { value: 15, duration: 50 },
-            { value: -10, duration: 50 },
-            { value: 10, duration: 50 },
-            { value: 0, duration: 50 }
-          ],
-          scale: [
-            { value: 1.05, duration: 100 },
-            { value: 1, duration: 150 }
-          ],
-          easing: 'easeInOutQuad'
-        });
-
-        const diceElements = containerRef.current.querySelectorAll('.dice-button-container');
-        if (diceElements.length > 0) {
-          anime({
-            targets: diceElements,
-            rotate: [
-              { value: -30, duration: 50 },
-              { value: 30, duration: 50 },
-              { value: 0, duration: 100 }
-            ],
-            easing: 'easeInOutQuad'
-          });
-        }
-      }
-    } else if (traumasCount > 0 && criticalDice > 1 && criticalDice <= (traumasCount * 5)) {
-      setDisplayMessage('Limite do Corpo!');
-      setDisplayFlash('fail');
-      setIsCritical(false);
-      setCriticalInterferencePhase('none');
-
-      if (containerRef.current) {
-        anime({
-          targets: containerRef.current,
-          translateX: [
-            { value: -10, duration: 80 },
-            { value: 10, duration: 80 },
-            { value: -5, duration: 80 },
-            { value: 5, duration: 80 },
-            { value: 0, duration: 80 }
-          ],
-          scale: [
-            { value: 1.1, duration: 150 },
-            { value: 1, duration: 250 }
-          ],
-          boxShadow: [
-            { value: '0px 0px 20px rgba(220, 38, 38, 0.8)', duration: 150 },
-            { value: '0px 0px 0px rgba(220, 38, 38, 0)', duration: 300 }
-          ],
-          easing: 'easeInOutQuad'
-        });
-        
-        const diceElements = containerRef.current.querySelectorAll('.dice-button-container');
-        if (diceElements.length > 0) {
-          anime({
-            targets: diceElements,
-            translateY: [
-              { value: -10, duration: 100 },
-              { value: 0, duration: 300, easing: 'easeOutBounce' }
-            ]
-          });
-        }
-      }
-    } else if (criticalDice >= criticalThreshold) {
+    if (criticalDice >= criticalThreshold) {
       // Crítico: revelação direta e súbita — o efeito mistério fica só no burst final.
-      setDisplayMessage('Interferência Crítica!');
+      setDisplayMessage('Crítico!');
       setDisplayFlash(null);
       setIsCritical(true);
       setCriticalInterferencePhase('interference');
@@ -319,119 +279,9 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
 
   const reRollDice = (diceToReRoll: 'attribute' | 'training') => {
     if (!rollRequest || isRolling) return;
-    if (alucinacaoGlitchDice && alucinacaoGlitchDice !== diceToReRoll) return;
-
-    if (alucinacaoGlitchDice && alucinacaoSecretRoll !== null) {
-      setIsReRolling(diceToReRoll);
-      const targetClass = alucinacaoGlitchDice === 'attribute' ? '.dice-attribute' : '.dice-training';
-      const el = containerRef.current?.querySelector(targetClass);
-      
-      if (el) {
-        anime.remove(el);
-        (el as HTMLElement).style.transform = '';
-        (el as HTMLElement).style.opacity = '';
-        (el as HTMLElement).style.color = '';
-        (el as HTMLElement).style.filter = '';
-        
-        // Efeito de fumaça / ilusão se desfazendo
-        anime({
-          targets: el,
-          translateX: [
-            { value: 15, duration: 120 },
-            { value: -15, duration: 120 },
-            { value: 8, duration: 120 },
-            { value: -8, duration: 120 },
-            { value: 0, duration: 120 }
-          ],
-          skewX: [
-            { value: 20, duration: 120 },
-            { value: -20, duration: 120 },
-            { value: 10, duration: 120 },
-            { value: -10, duration: 120 },
-            { value: 0, duration: 120 }
-          ],
-          filter: [
-            { value: 'hue-rotate(90deg) contrast(200%) blur(2px)', duration: 120 },
-            { value: 'hue-rotate(-90deg) contrast(200%) blur(2px)', duration: 120 },
-            { value: 'hue-rotate(0deg) contrast(100%) blur(0px)', duration: 150 }
-          ],
-          easing: 'linear'
-        });
-
-        // Fatias digitais horizontais (Static Glitch)
-        for (let i = 0; i < 8; i++) {
-          const glitchLine = document.createElement('div');
-          glitchLine.className = 'absolute w-full h-[3px] bg-fuchsia-400 z-50 pointer-events-none mix-blend-screen opacity-80';
-          glitchLine.style.left = '0';
-          glitchLine.style.top = `${Math.random() * 90}%`;
-          (el as HTMLElement).appendChild(glitchLine);
-          
-          anime({
-            targets: glitchLine,
-            translateX: [anime.random(-30, 30), anime.random(-80, 80)],
-            scaleX: [1, Math.random() * 4 + 1],
-            opacity: [0.9, 0],
-            duration: 350 + Math.random() * 200,
-            easing: 'easeOutExpo',
-            complete: () => glitchLine.remove()
-          });
-        }
-      }
-      
-      setAlucinacaoGlitchDice(null);
-      
-      // Delay de revelação muito curto (no meio do glitch visual)
-      setTimeout(() => {
-        setDisplayRolls((prev) => {
-          const newRolls = [...prev];
-          
-          if (diceToReRoll === 'attribute') {
-            newRolls[0] = alucinacaoSecretRoll;
-          } else {
-            newRolls[1] = alucinacaoSecretRoll;
-          }
-
-          if (criticalInterferencePhase === 'none') {
-            const criticalDice = lastCriticalDiceRef.current;
-            const criticalThreshold = lastCriticalThresholdRef.current;
-            triggerDisplayOutcome(newRolls[0], newRolls[1], criticalDice, criticalThreshold, true);
-          }
-
-          const attributeConfig = getAttributeRollConfig(rollRequest.attributeValue);
-          const modifier = rollRequest.modifier || 0;
-          let total = newRolls[0] + newRolls[1] + modifier;
-          const finalRolls = [...newRolls];
-          if (modifier !== 0) finalRolls.push(modifier);
-
-          const formulaParts = [attributeConfig.formula, `1d${rollRequest.trainingDie}`];
-          if (modifier !== 0) {
-            formulaParts.push(modifier > 0 ? `+ ${modifier}` : `- ${Math.abs(modifier)}`);
-          }
-          const formula = formulaParts.join(' ').replace('+ -', '- ');
-
-          const result: DiceResult = {
-            formula,
-            total,
-            rolls: finalRolls,
-            timestamp: new Date().toLocaleTimeString('pt-BR', {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            }),
-          };
-
-          setHistory((prev) => [result, ...prev.slice(0, 4)]);
-          return newRolls;
-        });
-        
-        setIsReRolling(null);
-        setAlucinacaoSecretRoll(null);
-      }, 300);
-
-      return;
-    }
 
     setIsReRolling(diceToReRoll);
+    setWoundPenalty(null);
     const animationDuration = 400;
     const startTime = Date.now();
 
@@ -475,30 +325,9 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
           triggerDisplayOutcome(newRolls[0], newRolls[1], criticalDice, criticalThreshold, true);
         }
 
-        const attributeConfig = getAttributeRollConfig(rollRequest.attributeValue);
-        const modifier = rollRequest.modifier || 0;
-        let total = newRolls[0] + newRolls[1] + modifier;
-        const finalRolls = [...newRolls];
-        if (modifier !== 0) finalRolls.push(modifier);
-
-        const formulaParts = [attributeConfig.formula, `1d${rollRequest.trainingDie}`];
-        if (modifier !== 0) {
-          formulaParts.push(modifier > 0 ? `+ ${modifier}` : `- ${Math.abs(modifier)}`);
-        }
-        const formula = formulaParts.join(' ').replace('+ -', '- ');
-
-        const result: DiceResult = {
-          formula,
-          total,
-          rolls: finalRolls,
-          timestamp: new Date().toLocaleTimeString('pt-BR', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-          }),
-        };
-
-        setHistory((prev) => [result, ...prev.slice(0, 4)]);
+        const penalty = rollWoundPenalty(newRolls[0], newRolls[1]);
+        setWoundPenalty(penalty);
+        setHistory((prev) => [buildSkillResult(newRolls[0], newRolls[1], penalty), ...prev.slice(0, 4)]);
 
         return newRolls;
       });
@@ -609,7 +438,6 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
   useEffect(() => {
     if (!rollRequest) return;
     if (isRolling) return;
-    if (alucinacaoGlitchDice) return;
     if (lastProcessedRollIdRef.current === rollRequest.id) return;
 
     // Limpar timeouts anteriores de interferência crítica
@@ -627,8 +455,11 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
 
     setDisplayMessage(null);
     setDisplayFlash(null);
-    setAlucinacaoGlitchDice(null);
-    setAlucinacaoSecretRoll(null);
+    setWoundPenalty(null);
+    setPavorValue(null);
+    pavorValueRef.current = null;
+    setBonusDice([]);
+    bonusDiceRef.current = [];
     setIsRolling(true);
 
     const animationDuration = 650;
@@ -662,31 +493,25 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
       const finalRolls = [baseAttributeRoll, baseTrainingRoll];
       if (modifier !== 0) finalRolls.push(modifier);
 
-      let total = baseAttributeRoll + baseTrainingRoll + modifier;
+      // Dado de Pavor rola junto (antes do Ferimento: dados anulados não ativam a Marca 4)
+      const pavor = rollRequest.pavorDie ? Math.floor(Math.random() * rollRequest.pavorDie) + 1 : null;
+      setPavorValue(pavor);
+      pavorValueRef.current = pavor;
 
       triggerDisplayOutcome(baseAttributeRoll, baseTrainingRoll, criticalDice, criticalThreshold);
 
       setDisplayRolls(finalRolls);
 
-      const formulaParts = [attributeConfig.formula, `1d${rollRequest.trainingDie}`];
-      if (modifier !== 0) {
-        formulaParts.push(modifier > 0 ? `+ ${modifier}` : `- ${Math.abs(modifier)}`);
-      }
-
-      const formula = formulaParts.join(' ').replace('+ -', '- ');
-
-      const result: DiceResult = {
-        formula,
-        total,
-        rolls: finalRolls,
-        timestamp: new Date().toLocaleTimeString('pt-BR', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }),
-      };
-
-      setHistory((prev) => [result, ...prev.slice(0, 4)]);
+      const penalty = rollWoundPenalty(baseAttributeRoll, baseTrainingRoll);
+      setWoundPenalty(penalty);
+      const bonus = (rollRequest.bonusDiceSides ?? []).map((sides, i) => ({
+        id: i,
+        sides,
+        value: Math.floor(Math.random() * sides) + 1,
+      }));
+      setBonusDice(bonus);
+      bonusDiceRef.current = bonus;
+      setHistory((prev) => [buildSkillResult(baseAttributeRoll, baseTrainingRoll, penalty, bonus), ...prev.slice(0, 4)]);
       setIsRolling(false);
     };
 
@@ -696,7 +521,6 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
   useEffect(() => {
     if (!damageRollRequest) return;
     if (isRolling) return;
-    if (alucinacaoGlitchDice) return;
     if (lastProcessedDamageRollIdRef.current === damageRollRequest.id) return;
 
     lastProcessedDamageRollIdRef.current = damageRollRequest.id;
@@ -714,120 +538,158 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
     );
   }, [damageRollRequest, isRolling]);
 
-  // Anima o Crítico (Interferência): a revelação súbita e misteriosa do resultado.
+  // Marca 4: a faixa do Ferimento entra com um tranco
   useEffect(() => {
+    if (woundPenalty === null || !woundStripRef.current) return;
+    anime({
+      targets: woundStripRef.current,
+      opacity: [0, 1],
+      translateY: [-8, 0],
+      scale: [1.15, 1],
+      duration: 450,
+      easing: 'easeOutBack',
+    });
+    const fours = containerRef.current?.querySelectorAll('.dice-wound-four');
+    if (fours?.length) {
+      anime({
+        targets: fours,
+        translateX: [0, -4, 4, -3, 3, 0],
+        duration: 400,
+        easing: 'easeInOutSine',
+      });
+    }
+  }, [woundPenalty]);
+
+  // Elementos do painel usados pelos efeitos de Crítico e Desastre
+  const getFxTargets = () => {
     const panel = containerRef.current?.querySelector('.display-panel') as HTMLElement | null;
+    return {
+      panel,
+      dice: panel ? Array.from(panel.querySelectorAll<HTMLElement>('.dice-attribute, .dice-training')) : [],
+      diceCaptions: panel ? Array.from(panel.querySelectorAll<HTMLElement>('.dice-caption')) : [],
+      underline: panel?.querySelector<HTMLElement>('.total-underline') ?? null,
+      strike: panel?.querySelector<HTMLElement>('.total-strike') ?? null,
+      message: panel?.querySelector<HTMLElement>('.result-message') ?? null,
+      layer: panel?.querySelector<HTMLElement>('.disaster-layer') ?? null,
+    };
+  };
+
+  const resetFx = (els: HTMLElement[]) => {
+    els.forEach((el) => {
+      anime.remove(el);
+      el.style.opacity = '';
+      el.style.filter = '';
+      el.style.transform = '';
+      el.style.letterSpacing = '';
+      el.style.clipPath = '';
+      el.style.color = '';
+    });
+  };
+
+  // Crítico — "o tempo para": os dados recuam e o total fica em foco; uma linha
+  // fina se desenha sob ele e a mensagem é revelada da esquerda para a direita.
+  useEffect(() => {
+    const { panel, dice, diceCaptions, underline, message } = getFxTargets();
     if (!panel) return;
 
     if (criticalInterferencePhase === 'interference') {
       anime({
-        targets: panel,
-        boxShadow: [
-          { value: '0 0 0px rgba(168,85,247,0)', duration: 0 },
-          { value: '0 0 45px rgba(168,85,247,0.9)', duration: 220 },
-          { value: '0 0 0px rgba(168,85,247,0)', duration: 900 },
-        ],
-        scale: [
-          { value: 1.03, duration: 180, easing: 'easeOutQuad' },
-          { value: 1, duration: 500, easing: 'easeOutElastic(1, .6)' },
-        ],
+        targets: [...dice, ...diceCaptions],
+        opacity: [{ value: 0.25, duration: 380, easing: 'easeOutQuad' }, { value: 1, duration: 900, delay: 700, easing: 'easeInOutSine' }],
       });
-
-      const msg = panel.querySelector('.result-message') as HTMLElement | null;
-      if (msg) {
+      if (totalRef.current) {
         anime({
-          targets: msg,
-          opacity: [0, 1],
-          scale: [0.5, 1],
-          duration: 700,
-          easing: 'easeOutElastic(1, .5)',
+          targets: totalRef.current,
+          letterSpacing: ['0em', '0.12em', '0.04em'],
+          duration: 1400,
+          delay: 450,
+          easing: 'easeInOutQuart',
+        });
+      }
+      if (underline) {
+        anime({ targets: underline, scaleX: [0, 1], opacity: [1, 1], duration: 600, delay: 300, easing: 'easeInOutQuart' });
+      }
+      if (message) {
+        message.style.clipPath = 'inset(0 100% 0 0)';
+        anime({
+          targets: message,
+          clipPath: ['inset(0 100% 0 0)', 'inset(0 0% 0 0)'],
+          opacity: [1, 1],
+          duration: 600,
+          delay: 450,
+          easing: 'easeInOutQuart',
         });
       }
     }
 
     if (criticalInterferencePhase === 'none') {
-      anime.remove(panel);
-      panel.style.transform = '';
-      panel.style.boxShadow = '';
+      resetFx([...dice, ...diceCaptions, ...(message ? [message] : [])]);
+      if (totalRef.current) resetFx([totalRef.current]);
+      if (underline) {
+        anime.remove(underline);
+        underline.style.transform = '';
+        underline.style.opacity = '';
+      }
     }
   }, [criticalInterferencePhase]);
 
-  // Anima o Desastre: um peso que se acumula em silêncio e então desaba de vez.
+  // Desastre — "queda de sinal": a cor se esvai em silêncio; no colapso os
+  // hologramas apagam por um instante e voltam fracos, um traço risca o total
+  // e a mensagem desce revelada de cima para baixo.
   useEffect(() => {
-    const panel = containerRef.current?.querySelector('.display-panel') as HTMLElement | null;
+    const { panel, dice, strike, message, layer } = getFxTargets();
     if (!panel) return;
-    const layer = panel.querySelector('.disaster-layer') as HTMLElement | null;
 
     if (disasterPhase === 'building') {
-      if (layer) {
-        anime({
-          targets: layer,
-          opacity: [0, 0.55],
-          duration: 700,
-          easing: 'easeInSine',
-        });
-      }
-      disasterLoopRef.current = anime({
-        targets: panel,
-        translateY: [0, 2, 0, -2, 0],
-        duration: 850,
-        easing: 'easeInOutSine',
-        loop: true,
-      });
+      anime({ targets: dice, filter: ['saturate(1) brightness(1)', 'saturate(0.15) brightness(0.7)'], duration: 900, easing: 'easeInSine' });
+      if (layer) anime({ targets: layer, opacity: [0, 0.35], duration: 900, easing: 'easeInSine' });
     }
 
     if (disasterPhase === 'collapse') {
-      disasterLoopRef.current?.pause();
-      disasterLoopRef.current = null;
-
+      // Apagão curto e retorno fraco, como uma oscilação de energia
       anime({
-        targets: panel,
-        translateX: [
-          { value: -18, duration: 45 },
-          { value: 16, duration: 45 },
-          { value: -12, duration: 45 },
-          { value: 9, duration: 45 },
-          { value: -6, duration: 45 },
-          { value: 3, duration: 45 },
-          { value: 0, duration: 60 },
+        targets: dice,
+        opacity: [
+          { value: 0, duration: 40 },
+          { value: 0.7, duration: 60 },
+          { value: 0, duration: 50 },
+          { value: 0.55, duration: 400, easing: 'easeOutQuad' },
         ],
-        translateY: 0,
-        boxShadow: [
-          { value: '0 0 55px rgba(220,38,38,0.9)', duration: 120 },
-          { value: '0 0 0px rgba(220,38,38,0)', duration: 750 },
-        ],
-        easing: 'easeInOutQuad',
+        easing: 'linear',
       });
-
-      if (layer) {
+      if (totalRef.current) {
         anime({
-          targets: layer,
-          opacity: [0.55, 0.9, 0.3],
-          duration: 600,
+          targets: totalRef.current,
+          opacity: [{ value: 0, duration: 60 }, { value: 1, duration: 350, delay: 120 }],
+          color: '#fca5a5',
           easing: 'easeOutQuad',
         });
       }
-
-      const msg = panel.querySelector('.result-message') as HTMLElement | null;
-      if (msg) {
+      if (strike) {
+        anime({ targets: strike, scaleX: [0, 1], opacity: [1, 1], duration: 450, delay: 300, easing: 'easeOutExpo' });
+      }
+      if (layer) anime({ targets: layer, opacity: [0.35, 0.6], duration: 500, easing: 'easeOutQuad' });
+      if (message) {
+        message.style.clipPath = 'inset(0 0 100% 0)';
         anime({
-          targets: msg,
-          opacity: [0, 1],
-          translateY: [-24, 4, 0],
-          scaleY: [1.4, 0.85, 1],
-          scaleX: [0.85, 1.05, 1],
+          targets: message,
+          clipPath: ['inset(0 0 100% 0)', 'inset(0 0 0% 0)'],
+          opacity: [1, 1],
           duration: 550,
-          easing: 'easeOutBounce',
+          delay: 350,
+          easing: 'easeOutQuart',
         });
       }
     }
 
     if (disasterPhase === 'none') {
-      disasterLoopRef.current?.pause();
-      disasterLoopRef.current = null;
-      anime.remove(panel);
-      panel.style.transform = '';
-      panel.style.boxShadow = '';
+      resetFx([...dice, ...(message ? [message] : [])]);
+      if (totalRef.current) resetFx([totalRef.current]);
+      if (strike) {
+        anime.remove(strike);
+        strike.style.transform = '';
+        strike.style.opacity = '';
+      }
       if (layer) {
         anime.remove(layer);
         layer.style.opacity = '';
@@ -843,236 +705,526 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
     };
   }, []);
 
+  // ---------- Valores derivados para a interface ----------
+
+  const ATTRIBUTE_COLOR = '#3b82f6';
+  const TRAINING_COLOR = '#a855f7';
+  const BONUS_COLOR = '#f59e0b';
+  const PAVOR_COLOR = '#7f1d1d';
+
+  const hasSkillResult = displayMode === 'skill' && displayRolls.length >= 2 && !!rollRequest;
+  const skillTotal = hasSkillResult
+    ? effectiveValue(displayRolls[0], pavorValue) + effectiveValue(displayRolls[1], pavorValue)
+      + bonusDice.reduce((sum, die) => sum + effectiveValue(die.value, pavorValue), 0)
+      + (rollRequest!.modifier || 0) - (woundPenalty ?? 0)
+    : null;
+  const customTotal = displayMode === 'custom' && displayRolls.length > 0
+    ? displayRolls.reduce((a, b) => a + b, 0) + displayModifier
+    : null;
+  const shownTotal = displayMode === 'skill' ? skillTotal : customTotal;
+  const isBusy = isRolling || isReRolling !== null;
+
+  const status: { label: string; color: string } = isBusy
+    ? { label: 'Rolando', color: '#fbbf24' }
+    : criticalInterferencePhase === 'interference'
+        ? { label: 'Crítico', color: '#c084fc' }
+        : disasterPhase !== 'none'
+          ? { label: 'Desastre', color: '#ef4444' }
+          : displayFlash === 'fail'
+            ? { label: 'Falha', color: '#f87171' }
+            : shownTotal !== null
+              ? { label: 'Resultado', color: '#ff1744' }
+              : { label: 'Aguardando', color: '#71717a' };
+
+  const panelBorder = criticalInterferencePhase === 'interference'
+    ? '#a855f7'
+    : disasterPhase !== 'none'
+      ? '#b91c1c'
+      : displayFlash === 'fail'
+        ? '#fca5a5'
+        : 'var(--primary)'; // acompanha o tema (muda de cor no Pavor)
+
+  // Total: conta de 0 até o valor final quando o resultado sai
+  const totalRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = totalRef.current;
+    if (!el || shownTotal === null || isBusy) return;
+    const counter = { value: 0 };
+    anime({
+      targets: counter,
+      value: shownTotal,
+      round: 1,
+      duration: 550,
+      easing: 'easeOutExpo',
+      update: () => {
+        el.textContent = String(counter.value);
+      },
+    });
+    anime({ targets: el, scale: [1.6, 1], opacity: [0.2, 1], duration: 650, easing: 'easeOutElastic(1, .6)' });
+  }, [shownTotal, isBusy]);
+
+  // Pavor: quando o resultado sai, os dados anulados tremem, perdem a cor e são riscados
+  useEffect(() => {
+    const panel = containerRef.current?.querySelector('.display-panel');
+    if (!panel || isBusy) return;
+    const annulled = Array.from(panel.querySelectorAll<HTMLElement>('.annul-fx.is-annulled'));
+    const intact = Array.from(panel.querySelectorAll<HTMLElement>('.annul-fx:not(.is-annulled)'));
+    intact.forEach((el) => {
+      anime.remove(el);
+      el.style.filter = '';
+      el.style.opacity = '';
+      el.style.transform = '';
+    });
+    if (!annulled.length) return;
+    const pavorDieEl = panel.querySelector<HTMLElement>('.pavor-die');
+    if (pavorDieEl) {
+      anime({ targets: pavorDieEl, scale: [1, 1.12, 1], duration: 500, easing: 'easeOutQuad' });
+    }
+    anime({
+      targets: annulled,
+      translateX: [{ value: -3, duration: 50 }, { value: 3, duration: 50 }, { value: -2, duration: 50 }, { value: 0, duration: 60 }],
+      delay: 250,
+      easing: 'linear',
+    });
+    anime({
+      targets: annulled,
+      filter: ['grayscale(0) brightness(1)', 'grayscale(1) brightness(0.35)'],
+      opacity: [1, 0.55],
+      delay: 400,
+      duration: 500,
+      easing: 'easeOutQuad',
+    });
+    anime({
+      targets: panel.querySelectorAll('.annul-slash'),
+      scaleX: [0, 1],
+      delay: 450,
+      duration: 380,
+      easing: 'easeOutExpo',
+    });
+  }, [isBusy, pavorValue, displayRolls, bonusDice]);
+
+  // Histórico: o registro mais novo entra deslizando
+  const historyListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const first = historyListRef.current?.firstElementChild;
+    if (!first) return;
+    anime({ targets: first, opacity: [0, 1], translateX: [-24, 0], duration: 450, easing: 'easeOutExpo' });
+  }, [history]);
+
+  const dieCard = (
+    kind: 'attribute' | 'training',
+    sides: number,
+    value: number | undefined,
+    color: string,
+    caption: string,
+    detail: string,
+  ) => {
+    const isFour = !isRolling && woundPenalty !== null && value === 4;
+    const busy = isRolling || isReRolling === kind;
+    const annulled = !busy && value !== undefined && isAnnulled(value, pavorValue);
+    return (
+      <div className="flex flex-col items-center gap-1 min-w-0">
+        <button
+          onClick={() => reRollDice(kind)}
+          disabled={isBusy || !hasSkillResult}
+          title={hasSkillResult ? 'Clique para re-rolar este dado' : undefined}
+          className={`dice-${kind} group relative w-full aspect-square max-w-[120px] bg-black border-2 overflow-hidden transition-shadow disabled:cursor-default ${isFour ? 'dice-wound-four' : ''}`}
+          style={{
+            borderColor: color,
+            boxShadow: isFour
+              ? `0 0 0 2px ${rollRequest?.woundColor ?? '#ff1744'}, 0 0 18px ${rollRequest?.woundColor ?? '#ff1744'}`
+              : busy
+                ? `0 0 18px ${color}aa`
+                : `inset 0 0 18px ${color}33`,
+          }}
+        >
+          <div className={`annul-fx absolute inset-0 ${annulled ? 'is-annulled' : ''}`}>
+            <HoloDie
+              sides={sides}
+              label={value ?? '–'}
+              rolling={busy}
+              color={color}
+              opacity={1.6}
+              className="absolute inset-0"
+            />
+          </div>
+          {annulled && <AnnulSlash />}
+          <span
+            className="absolute top-1 left-1 text-[9px] font-mono font-bold px-1 leading-4 text-black pointer-events-none"
+            style={{ backgroundColor: color }}
+          >
+            d{sides}
+          </span>
+        </button>
+        <div className="dice-caption text-center leading-tight">
+          <div className="text-[10px] font-bold uppercase tracking-widest" style={{ color }}>{caption}</div>
+          <div className="text-[10px] font-mono text-white/50 truncate max-w-[110px]">{detail}</div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4" ref={containerRef}>
+      {/* ================= DISPLAY DE TESTES ================= */}
       <div
-        className={`display-panel border-2 p-4 transition-colors duration-700 relative ${criticalInterferencePhase === 'interference'
-            ? 'border-purple-500 bg-purple-950/40'
-            : disasterPhase === 'building' || disasterPhase === 'collapse'
-              ? 'border-red-700 bg-black'
-              : displayFlash === 'fail'
-                ? 'border-red-300 bg-red-950/25'
-                : 'border-red-500 bg-black'
-          }`}
+        className="display-panel relative overflow-hidden border-2 bg-black p-4 transition-colors duration-700"
+        style={{ borderColor: panelBorder }}
       >
-        <h3 className="text-xs font-bold text-red-500 uppercase mb-3">Display de Testes</h3>
-
-        <div className="disaster-layer absolute inset-0 pointer-events-none overflow-hidden rounded-sm opacity-0">
+        {/* Brilho de fundo do holograma */}
+        <div
+          className="absolute inset-0 pointer-events-none transition-opacity duration-700"
+          style={{
+            background: `radial-gradient(ellipse at 50% 40%, color-mix(in srgb, ${panelBorder} 13%, transparent) 0%, transparent 70%)`,
+            opacity: criticalInterferencePhase === 'interference' ? 1 : 0.6,
+          }}
+        />
+        <div className="disaster-layer absolute inset-0 pointer-events-none overflow-hidden opacity-0">
           <div
             className="absolute inset-0"
             style={{ background: 'radial-gradient(circle at 50% 35%, rgba(127,0,0,0.18) 0%, rgba(0,0,0,0.92) 75%)' }}
-          ></div>
+          />
         </div>
 
-        <div className="text-xs text-red-300 border border-red-500 p-2 bg-black/80 mb-3 min-h-14">
-          {displayMode === 'skill' && rollRequest ? (
+        <div className="relative">
+          {/* Cabeçalho */}
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h3 className="font-display text-2xl leading-[0.75] text-primary uppercase">Testes</h3>
+            <span
+              className={`flex items-center gap-1.5 border px-1.5 h-5 text-[9px] font-mono font-bold uppercase tracking-widest ${isBusy ? 'animate-pulse' : ''}`}
+              style={{ borderColor: status.color, color: status.color }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: status.color }} />
+              {status.label}
+            </span>
+          </div>
+
+          {/* O que está sendo rolado */}
+          <div className="border-l-2 border-primary pl-2 mb-4 min-h-[38px]">
+            {displayMode === 'skill' && rollRequest ? (
+              <>
+                <div className="font-display text-lg leading-none text-white uppercase truncate">{rollRequest.periciaName}</div>
+                <div className="text-[10px] font-mono text-white/50 mt-1">
+                  {getAttributeRollConfig(rollRequest.attributeValue).formula} + 1d{rollRequest.trainingDie}
+                  {(rollRequest.bonusDiceSides ?? []).map((sides) => ` + 1d${sides}`).join('')}
+                  {rollRequest.modifier ? ` ${rollRequest.modifier > 0 ? '+' : '−'} ${Math.abs(rollRequest.modifier)}` : ''}
+                </div>
+              </>
+            ) : displayMode === 'custom' && customFormula ? (
+              <>
+                <div className="font-display text-lg leading-none text-white uppercase truncate">{displaySubtitle || 'Rolagem'}</div>
+                <div className="text-[10px] font-mono text-white/50 mt-1">{customFormula}</div>
+              </>
+            ) : (
+              <div className="text-[11px] font-mono text-white/40 leading-snug">Use o botão Rolar em uma perícia para iniciar.</div>
+            )}
+          </div>
+
+          {displayMode === 'skill' ? (
             <>
-              <div className="font-bold text-red-400 uppercase">{rollRequest.periciaName}</div>
-              <div>{rollRequest.trainingLabel} com {rollRequest.attributeLabel}</div>
-              <div className="text-red-400">{getAttributeRollConfig(rollRequest.attributeValue).formula} + 1d{rollRequest.trainingDie}</div>
-            </>
-          ) : displayMode === 'custom' && customFormula ? (
-            <>
-              <div className="font-bold text-red-400 uppercase">{displaySubtitle || 'Rolagem'}</div>
-              <div className="text-red-400">{customFormula}</div>
+              {/* Dados do teste */}
+              <div className="dice-button-container relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 mb-3">
+                {dieCard(
+                  'attribute',
+                  rollRequest ? getAttributeRollConfig(rollRequest.attributeValue).animationDie : 6,
+                  displayRolls[0],
+                  ATTRIBUTE_COLOR,
+                  'Atributo',
+                  rollRequest?.attributeLabel || '—',
+                )}
+                <span className="font-display text-2xl text-white/30 -mt-8">+</span>
+                {dieCard(
+                  'training',
+                  rollRequest?.trainingDie ?? 6,
+                  displayRolls[1],
+                  TRAINING_COLOR,
+                  'Perícia',
+                  rollRequest?.trainingLabel || '—',
+                )}
+              </div>
+
+              {/* Dados extras escolhidos no menu da perícia (rolam junto com o teste) */}
+              {(rollRequest?.bonusDiceSides?.length ?? 0) > 0 && (
+                <div className="flex items-center justify-center gap-1.5 mb-3">
+                  {rollRequest!.bonusDiceSides!.map((sides, i) => {
+                    const value = isRolling ? Math.floor(Math.random() * sides) + 1 : bonusDice[i]?.value;
+                    const annulled = !isRolling && value !== undefined && isAnnulled(value, pavorValue);
+                    return (
+                      <div key={i} className="flex flex-col items-center gap-0.5">
+                        <div
+                          className="relative w-11 h-11 bg-black border overflow-hidden"
+                          style={{ borderColor: BONUS_COLOR, boxShadow: isRolling ? `0 0 10px ${BONUS_COLOR}aa` : `inset 0 0 10px ${BONUS_COLOR}33` }}
+                        >
+                          <div className={`annul-fx absolute inset-0 ${annulled ? 'is-annulled' : ''}`}>
+                            <HoloDie sides={sides} label={value ?? '–'} rolling={isRolling} color={BONUS_COLOR} opacity={1.6} className="absolute inset-0" />
+                          </div>
+                          {annulled && <AnnulSlash />}
+                        </div>
+                        <span className="text-[9px] font-mono font-bold" style={{ color: BONUS_COLOR }}>+d{sides}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Dado de Pavor: anula os dados com valor menor que o dele */}
+              {rollRequest?.pavorDie && (
+                <div className="pavor-row flex items-center gap-2 mb-3 border border-red-950 bg-red-950/20 p-1.5">
+                  <div
+                    className="pavor-die relative w-12 h-12 shrink-0 bg-black border overflow-hidden"
+                    style={{ borderColor: PAVOR_COLOR, boxShadow: isRolling ? `0 0 12px ${PAVOR_COLOR}` : `inset 0 0 14px ${PAVOR_COLOR}aa` }}
+                  >
+                    <HoloDie
+                      sides={rollRequest.pavorDie}
+                      label={isRolling ? Math.floor(Math.random() * rollRequest.pavorDie) + 1 : pavorValue ?? '–'}
+                      rolling={isRolling}
+                      color={PAVOR_COLOR}
+                      opacity={2.4}
+                      labelFontFamily={INSANITY_DIE_FONT}
+                      className="absolute inset-0"
+                    />
+                  </div>
+                  <div className="leading-tight min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-red-400/80">Pavor · d{rollRequest.pavorDie}</div>
+                    <div className="text-[10px] font-mono text-white/40">
+                      {isRolling || pavorValue === null ? 'rolando…' : `anula dados abaixo de ${pavorValue}`}
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           ) : (
-            <div>Use o botao Rolar em uma pericia para iniciar.</div>
+            /* Rolagem livre / dano: um chip por dado */
+            <div className="dice-button-container flex flex-wrap justify-center gap-1.5 mb-3 min-h-[44px]">
+              {displayRolls.map((roll, i) => (
+                <span
+                  key={i}
+                  className={`w-10 h-10 border-2 border-primary bg-black flex items-center justify-center font-mono font-bold text-sm ${isRolling ? 'animate-pulse text-primary/60' : 'text-white shadow-[inset_0_0_10px_rgba(255,23,68,0.35)]'}`}
+                >
+                  {roll}
+                </span>
+              ))}
+            </div>
           )}
-        </div>
 
-        {displayMode === 'skill' ? (
-          <>
-            <div className="grid grid-cols-2 gap-2 mb-1 dice-button-container relative">
-              <button
-                onClick={() => reRollDice('attribute')}
-                disabled={isRolling || isReRolling !== null || (alucinacaoGlitchDice !== null && alucinacaoGlitchDice !== 'attribute')}
-                className={`dice-attribute relative overflow-hidden h-14 border-2 border-blue-500 bg-black flex items-center justify-center text-xl font-bold transition-all cursor-pointer hover:bg-blue-950/25 disabled:cursor-default ${isRolling || isReRolling === 'attribute' ? 'animate-pulse text-blue-300' : 'text-blue-500 hover:border-blue-400'}`}
-              >
-                {displayRolls[0] ?? '-'}
-              </button>
-              <button
-                onClick={() => reRollDice('training')}
-                disabled={isRolling || isReRolling !== null || (alucinacaoGlitchDice !== null && alucinacaoGlitchDice !== 'training')}
-                className={`dice-training relative overflow-hidden h-14 border-2 border-purple-600 bg-black flex items-center justify-center text-xl font-bold transition-all cursor-pointer hover:bg-purple-950/25 disabled:cursor-default ${isRolling || isReRolling === 'training' ? 'animate-pulse text-purple-300' : 'text-purple-500 hover:border-purple-400'}`}
-              >
-                {displayRolls[1] ?? '-'}
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2 mb-3 text-[10px] uppercase tracking-wide font-bold">
-              <div className="text-center text-blue-400">
-                <div>Atributo</div>
-                <div className="text-[9px] text-blue-300 normal-case tracking-normal">{rollRequest?.attributeLabel || '-'}</div>
-              </div>
-              <div className="text-center text-purple-400">
-                <div>Pericia</div>
-                <div className="text-[9px] text-purple-300 normal-case tracking-normal">{rollRequest?.trainingLabel || '-'}</div>
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className={`h-16 mb-1 border-2 border-red-500 bg-black flex flex-col items-center justify-center ${isRolling ? 'animate-pulse' : ''}`}>
-              {displayRolls.length > 0 ? (
-                <>
-                  <div className={`text-3xl font-bold ${isRolling ? 'text-red-300' : 'text-red-400'}`}>
-                    {displayRolls.reduce((a, b) => a + b, 0) + displayModifier}
-                  </div>
-                  {!isRolling && displayRolls.length > 1 && (
-                    <div className="text-[9px] text-red-600 font-mono">
-                      {displayRolls.join(' + ')}
-                      {displayModifier !== 0 && ` ${displayModifier > 0 ? '+' : '-'} ${Math.abs(displayModifier)}`}
-                    </div>
-                  )}
-                </>
+          {/* Total */}
+          <div className="relative flex flex-col items-center justify-center border-y border-primary/30 py-2 mb-3">
+            <div className="text-[9px] font-mono uppercase tracking-[0.35em] text-white/40">Total</div>
+            <div className="font-display text-5xl leading-none text-white drop-shadow-[0_0_14px_rgba(255,23,68,0.8)] min-h-[48px] flex items-center">
+              {isBusy ? (
+                <span className="text-primary/70 animate-pulse">…</span>
+              ) : shownTotal === null ? (
+                <span className="text-white/20">—</span>
               ) : (
-                <span className="text-3xl font-bold text-red-600">-</span>
+                <span className="relative inline-block">
+                  <span ref={totalRef} className="inline-block">{shownTotal}</span>
+                  <span className="total-underline absolute -left-3 -right-3 -bottom-1.5 h-px bg-purple-300 origin-center opacity-0 pointer-events-none" style={{ transform: 'scaleX(0)' }} />
+                  <span className="total-strike absolute -left-2 -right-2 top-1/2 h-[2px] bg-red-500 origin-left opacity-0 pointer-events-none" style={{ transform: 'scaleX(0)' }} />
+                </span>
               )}
             </div>
-            <div className="mb-3 text-[10px] uppercase tracking-wide font-bold text-center text-red-500">
-              {displaySubtitle || customFormula || 'Customizado'}
+            {!isBusy && shownTotal !== null && displayMode === 'skill' && (
+              <div className="text-[10px] font-mono text-white/50 mt-1">
+                {[displayRolls[0], displayRolls[1], ...bonusDice.map((die) => die.value)].map((v, i) => (
+                  <span key={i}>
+                    {i > 0 && ' + '}
+                    {isAnnulled(v, pavorValue) ? <s className="text-red-500/80">{v}</s> : v}
+                  </span>
+                ))}
+                {rollRequest?.modifier ? ` ${rollRequest.modifier > 0 ? '+' : '−'} ${Math.abs(rollRequest.modifier)}` : ''}
+                {woundPenalty !== null && (
+                  <span style={{ color: rollRequest?.woundColor ?? '#ff1744' }}> − {woundPenalty} ferimento</span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Marca 4: Ferimento */}
+          {displayMode === 'skill' && !isRolling && woundPenalty !== null && rollRequest && (
+            <div
+              ref={woundStripRef}
+              className="mb-3 flex items-center gap-2 border-2 bg-black px-2 py-1.5"
+              style={{ borderColor: rollRequest.woundColor ?? '#ff1744', boxShadow: `0 0 14px ${rollRequest.woundColor ?? '#ff1744'}55` }}
+            >
+              <span
+                className="w-8 h-8 shrink-0 flex items-center justify-center font-mono font-bold text-black text-sm"
+                style={{ backgroundColor: rollRequest.woundColor ?? '#ff1744' }}
+              >
+                −{woundPenalty}
+              </span>
+              <div className="leading-tight">
+                <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: rollRequest.woundColor ?? '#ff1744' }}>
+                  Ferimento
+                </div>
+                <div className="text-[10px] font-mono text-white/60">Um 4 ativou o d{rollRequest.woundDie}</div>
+              </div>
             </div>
-          </>
-        )}
+          )}
 
-        {displayMessage && (
-          <div
-            className={`result-message mb-3 text-center text-xs font-bold uppercase ${criticalInterferencePhase === 'interference'
-                ? 'text-purple-300'
-                : disasterPhase === 'collapse'
-                  ? 'text-red-400'
-                  : alucinacaoGlitchDice
-                  ? 'text-fuchsia-500 animate-pulse'
-                  : 'text-red-300'
+          {/* Resultado especial (Crítico, Desastre) */}
+          {displayMessage && (
+            <div
+              className={`result-message mb-3 flex items-center gap-2 text-center font-display text-lg uppercase leading-tight tracking-[0.12em] ${
+                criticalInterferencePhase === 'interference'
+                  ? 'text-purple-200'
+                  : disasterPhase === 'collapse'
+                    ? 'text-red-300'
+                    : 'text-red-200'
               }`}
-          >
-            {displayMessage}
-          </div>
-        )}
+            >
+              <span className="h-px flex-1 min-w-3 bg-current opacity-40" />
+              <span className="min-w-0 break-words">{displayMessage}</span>
+              <span className="h-px flex-1 min-w-3 bg-current opacity-40" />
+            </div>
+          )}
 
-        {displayMode === 'skill' && displayRolls[0] && !isRolling && displayFlash !== 'fail' && !alucinacaoGlitchDice && lastAttackWeapon?.damageDiceCount && lastAttackWeapon?.damageDiceSides && (
-          <button
-            onClick={rollWeaponDamage}
-            className="w-full mb-3 py-2 bg-red-600 hover:bg-red-700 text-white font-bold uppercase border border-red-500 transition-all text-xs"
-          >
-            Rolar Dano
-          </button>
-        )}
+          {displayMode === 'skill' && hasSkillResult && !isRolling && displayFlash !== 'fail' && lastAttackWeapon?.damageDiceCount && lastAttackWeapon?.damageDiceSides && (
+            <button
+              onClick={rollWeaponDamage}
+              className="w-full mb-3 py-2 bg-primary hover:bg-primary/80 text-black font-display text-lg uppercase leading-none transition-all shadow-[0_0_14px_rgba(255,23,68,0.5)]"
+            >
+              Rolar Dano
+            </button>
+          )}
 
-        {displayMode === 'skill' && displayRolls[0] && !isRolling && !alucinacaoGlitchDice && (
-          <div className="mb-3 text-center text-[9px] text-gray-400 italic">
-            Clique em um dado para re-rolálo
-          </div>
-        )}
-        
-        {alucinacaoGlitchDice && (
-          <div className="mb-3 text-center text-[10px] text-fuchsia-400 font-bold uppercase animate-bounce">
-            Clique no dado alterado para tentar recuperar a realidade!
-          </div>
-        )}
-
-
+          {displayMode === 'skill' && hasSkillResult && !isRolling && (
+            <div className="text-center text-[9px] font-mono text-white/30 uppercase tracking-widest">
+              Clique em um dado para re-rolar
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="border-2 border-red-500 p-4 bg-black">
-        <h3 className="text-xs font-bold text-red-500 uppercase mb-4">Rolagem Customizada</h3>
+      {/* ================= ROLAGEM CUSTOMIZADA ================= */}
+      <div className="relative overflow-hidden border-2 border-primary bg-black p-4">
+        <div className="relative">
+          <h3 className="font-display text-2xl leading-[0.75] text-primary uppercase mb-4">Rolagem Livre</h3>
 
-        <div className="mb-4">
-          <div className="text-xs font-bold text-red-400 uppercase mb-2">Numero de Dados</div>
-          <div className="grid grid-cols-5 gap-2">
-            {Array.from({ length: maxDice }, (_, i) => i + 1).map((num) => (
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <span className="text-[10px] font-mono uppercase tracking-widest text-white/50">Quantidade</span>
+            <div className="flex items-center border-2 border-primary">
               <button
-                key={num}
-                onClick={() => setNumDice(num)}
-                className={`py-2 text-xs font-bold border-2 transition-all ${numDice === num
-                    ? 'bg-red-600 border-red-500 text-white'
-                    : 'border-red-500 text-red-500 hover:bg-red-500 hover:text-black'
-                  }`}
+                onClick={() => setNumDice((n) => Math.max(1, n - 1))}
+                disabled={numDice <= 1}
+                className="w-8 h-8 text-primary font-bold hover:bg-primary/20 disabled:opacity-30"
+                aria-label="Menos dados"
               >
-                {num}
+                −
               </button>
-            ))}
+              <span className="w-10 text-center font-mono font-bold text-white">{numDice}</span>
+              <button
+                onClick={() => setNumDice((n) => Math.min(maxDice, n + 1))}
+                disabled={numDice >= maxDice}
+                className="w-8 h-8 text-primary font-bold hover:bg-primary/20 disabled:opacity-30"
+                aria-label="Mais dados"
+              >
+                +
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div className="mb-4">
-          <div className="text-xs font-bold text-red-400 uppercase mb-2">Lados do Dado</div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-6 gap-1 mb-4">
             {diceTypes.map((type) => (
               <button
                 key={type}
                 onClick={() => setDiceType(type)}
-                className={`py-2 text-xs font-bold border-2 transition-all ${diceType === type
-                    ? 'bg-red-600 border-red-500 text-white'
-                    : 'border-red-500 text-red-500 hover:bg-red-500 hover:text-black'
-                  }`}
+                className={`relative h-10 border-2 font-mono text-[11px] font-bold transition-all ${
+                  diceType === type
+                    ? 'bg-primary border-primary text-black shadow-[0_0_12px_rgba(255,23,68,0.6)]'
+                    : 'border-primary/40 text-primary hover:border-primary hover:bg-primary/10'
+                }`}
               >
                 d{type}
               </button>
             ))}
           </div>
-        </div>
 
-        <button
-          onClick={rollCustomDice}
-          disabled={isRolling}
-          className="w-full py-3 bg-red-600 hover:bg-red-700 disabled:bg-red-900 text-white font-bold uppercase border-2 border-red-500 transition-all active:scale-95"
-        >
-          <Dice6 className="inline mr-2" size={20} />
-          {isRolling ? 'Rolando...' : `Rolar ${numDice}d${diceType}`}
-        </button>
+          <button
+            onClick={rollCustomDice}
+            disabled={isRolling}
+            className="group w-full h-12 flex items-center justify-center gap-2 bg-primary hover:bg-primary/85 disabled:bg-primary/30 text-black font-display text-xl uppercase leading-none transition-all active:scale-[0.98] shadow-[0_0_16px_rgba(255,23,68,0.45)]"
+          >
+            <Dice6 size={20} className={isRolling ? 'animate-spin' : 'transition-transform group-hover:rotate-90'} />
+            {isRolling ? 'Rolando…' : `Rolar ${numDice}d${diceType}`}
+          </button>
+        </div>
       </div>
 
+      {/* ================= HISTÓRICO ================= */}
       {history.length > 0 && (
-        <div className="border-2 border-red-500 p-4 bg-black">
+        <div className="border-2 border-primary bg-black p-4">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-xs font-bold text-red-500 uppercase">Histórico</h3>
+            <h3 className="font-display text-2xl leading-[0.75] text-primary uppercase">Histórico</h3>
             <button
               onClick={() => setShowCriticalModal(true)}
-              title="Ver críticos"
-              className="w-8 h-8 flex items-center justify-center rounded-full border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-black transition-all flex-shrink-0"
+              className="h-6 px-1.5 shrink-0 border border-yellow-500/70 text-yellow-400 hover:bg-yellow-500/10 text-[10px] font-mono font-bold uppercase transition-colors"
+              title="Histórico de Interferências (d20)"
             >
-              +
+              d20
             </button>
           </div>
 
-          <div className="space-y-2 max-h-64 overflow-y-auto">
+          <div ref={historyListRef} className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
             {history.map((roll, idx) => (
-              <div key={idx} className="p-3 border-2 border-red-500 bg-black text-xs font-mono transition-all">
-                <div className="flex justify-between items-start mb-1">
-                  <div className="font-bold text-red-500">{roll.formula}</div>
-                  <div className="text-red-400">{roll.timestamp}</div>
+              <div
+                key={`${roll.timestamp}-${idx}`}
+                className={`flex items-stretch border ${idx === 0 ? 'border-primary bg-primary/5' : 'border-primary/30'} transition-colors`}
+              >
+                <div className="w-14 shrink-0 flex items-center justify-center border-r border-primary/30 font-display text-2xl leading-none text-white">
+                  {roll.total}
                 </div>
-                <div className="text-red-300 mb-1">Total: {roll.total}</div>
-                <div className="text-red-400 text-xs">Dados: {roll.rolls.map((r) => (r < 0 ? `(${r})` : r)).join(', ')}</div>
+                <div className="flex-1 min-w-0 px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono font-bold text-primary truncate">{roll.formula}</span>
+                    <span className="text-[9px] font-mono text-white/30 shrink-0">{roll.timestamp}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {roll.rolls.map((r, i) => (
+                      <span
+                        key={i}
+                        className={`min-w-[20px] h-5 px-1 flex items-center justify-center text-[10px] font-mono font-bold border ${
+                          r < 0 ? 'border-primary bg-primary text-black' : 'border-white/20 text-white/80'
+                        }`}
+                      >
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
             ))}
-
-            {/* Critical history is shown in a modal opened by the + button */}
           </div>
         </div>
       )}
+
+      {/* ================= INTERFERÊNCIAS (d20) ================= */}
       {showCriticalModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75">
-          <div className="w-[90%] max-w-lg bg-black border-2 border-yellow-500 p-4 rounded">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold text-yellow-400 uppercase">Histórico de Críticos (d20)</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" onClick={() => setShowCriticalModal(false)}>
+          <div className="w-full max-w-md bg-black border-2 border-yellow-500 shadow-[0_0_30px_rgba(234,179,8,0.25)]" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b-2 border-yellow-500 bg-yellow-500/10">
+              <h3 className="font-display text-2xl leading-none text-yellow-400 uppercase">Interferências (d20)</h3>
               <button
                 onClick={() => setShowCriticalModal(false)}
-                className="text-xs py-1 px-2 border-2 rounded bg-red-700 border-red-600 text-white"
-              >Fechar</button>
+                className="h-7 px-2 border border-yellow-500 text-yellow-400 hover:bg-yellow-500 hover:text-black text-[10px] font-mono font-bold uppercase"
+              >
+                Fechar
+              </button>
             </div>
-
-            <div className="space-y-2 max-h-[60vh] overflow-y-auto">
+            <div className="p-4 max-h-[60vh] overflow-y-auto">
               {criticalHistory.length === 0 ? (
-                <div className="text-xs text-gray-400">Nenhum crítico registrado ainda.</div>
+                <div className="text-xs font-mono text-white/40">Nenhuma interferência registrada ainda.</div>
               ) : (
-                criticalHistory.map((c, i) => (
-                  <div key={i} className="flex items-center justify-between text-xs font-mono p-2 border border-yellow-700 bg-black">
-                    <div className="text-yellow-300">{c.value}</div>
-                    <div className="text-yellow-400">{c.timestamp}</div>
-                  </div>
-                ))
+                <div className="grid grid-cols-3 gap-2">
+                  {criticalHistory.map((c, i) => {
+                    const tone = c.value >= 20 ? '#c084fc' : c.value === 1 ? '#ef4444' : '#eab308';
+                    return (
+                      <div key={i} className="border-2 bg-black flex flex-col items-center py-2" style={{ borderColor: tone }}>
+                        <span className="font-display text-3xl leading-none" style={{ color: tone }}>{c.value}</span>
+                        <span className="text-[9px] font-mono text-white/40 mt-1">{c.timestamp}</span>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>

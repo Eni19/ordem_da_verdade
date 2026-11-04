@@ -1,22 +1,14 @@
 import { Minus, Plus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import anime from 'animejs';
-import TextMorph from './TextMorph';
 import VitalityTracker, { type VitalityHandlers } from './VitalityTracker';
 import type { VitalityState } from '@/utils/vitality';
-
-interface FearTagChip {
-  id: string;
-  label: string;
-}
 
 interface VitalStatsProps {
   vitality: VitalityState;
   vitalityHandlers: VitalityHandlers;
   sanity: { current: number; max: number };
   onSanityChange: (field: 'current' | 'max', value: number) => void;
-  fearTags?: FearTagChip[];
-  onFearTagClick?: (id: string) => void;
 }
 
 export default function VitalStats({
@@ -24,8 +16,6 @@ export default function VitalStats({
   vitalityHandlers,
   sanity,
   onSanityChange,
-  fearTags = [],
-  onFearTagClick,
 }: VitalStatsProps) {
   const sanityPercent = sanity.max > 0 ? (sanity.current / sanity.max) * 100 : 0;
 
@@ -98,30 +88,6 @@ export default function VitalStats({
               className="w-12 h-10 bg-input border-2 border-primary text-primary text-center focus:outline-none focus:ring-2 focus:ring-primary text-sm p-1"
               min="0"
             />
-            {fearTags.length > 0 && (
-              <div className="ml-1 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pr-6">
-                <div className="flex gap-1 w-max items-center h-full">
-                  {fearTags.map((tag) => (
-                    <button
-                      key={tag.id}
-                      onClick={() => onFearTagClick?.(tag.id)}
-                      className="h-10 px-1.5 flex items-center bg-purple-950/20 border border-purple-500 hover:bg-purple-500/20 transition-colors whitespace-nowrap overflow-hidden"
-                    >
-                      <div 
-                        className="relative z-10 h-full w-full flex items-center justify-center"
-                        style={{ textShadow: '1px 1px 2px rgba(0,0,0,0.8)' }}
-                      >
-                        <TextMorph 
-                          words={(tag.label || '').replace(/^(\d+º?|[\s-:])+/gi, '').trim()}
-                          color="#e9d5ff" 
-                          font={{ fontFamily: "HomeVideo, sans-serif", fontSize: '11px', fontWeight: 'normal', letterSpacing: '0.05em', textTransform: 'uppercase' }}
-                        />
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
         </div>

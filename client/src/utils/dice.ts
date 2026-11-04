@@ -4,6 +4,9 @@
 export const ATTRIBUTE_DICE = [4, 6, 8, 10, 12, 20] as const;
 export const PERICIA_DICE = [4, 6, 8, 10, 12] as const;
 
+// Fonte do número dos dados de Insanidade e de Pavor
+export const INSANITY_DIE_FONT = "'New Rocker', serif";
+
 export function rollDie(sides: number): number {
   return Math.floor(Math.random() * sides) + 1;
 }
