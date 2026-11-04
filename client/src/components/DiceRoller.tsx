@@ -73,49 +73,13 @@ export default function DiceRoller({ rollRequest, damageRollRequest, traumasCoun
   const lastCriticalDiceRef = useRef<number>(20);
   const lastCriticalThresholdRef = useRef<number>(20);
 
-  const getAttributeRollConfig = (attributeValue: number) => {
-    switch (attributeValue) {
-      case 0:
-        return { animationDie: 6, formula: '2d6 (<)' };
-      case 1:
-        return { animationDie: 6, formula: '1d6' };
-      case 2:
-        return { animationDie: 8, formula: '1d8' };
-      case 3:
-        return { animationDie: 10, formula: '1d10' };
-      case 4:
-        return { animationDie: 12, formula: '1d12' };
-      case 5:
-        return { animationDie: 12, formula: '2d12 (>)' };
-      default:
-        return { animationDie: 6, formula: '1d6' };
-    }
-  };
+  // O valor do atributo já é o número de faces do dado (d4-d20).
+  const getAttributeRollConfig = (attributeDie: number) => ({
+    animationDie: attributeDie,
+    formula: `1d${attributeDie}`,
+  });
 
-  const rollAttributeValue = (attributeValue: number) => {
-    switch (attributeValue) {
-      case 0: {
-        const rollA = Math.floor(Math.random() * 6) + 1;
-        const rollB = Math.floor(Math.random() * 6) + 1;
-        return Math.min(rollA, rollB);
-      }
-      case 1:
-        return Math.floor(Math.random() * 6) + 1;
-      case 2:
-        return Math.floor(Math.random() * 8) + 1;
-      case 3:
-        return Math.floor(Math.random() * 10) + 1;
-      case 4:
-        return Math.floor(Math.random() * 12) + 1;
-      case 5: {
-        const rollA = Math.floor(Math.random() * 12) + 1;
-        const rollB = Math.floor(Math.random() * 12) + 1;
-        return Math.max(rollA, rollB);
-      }
-      default:
-        return Math.floor(Math.random() * 6) + 1;
-    }
-  };
+  const rollAttributeValue = (attributeDie: number) => Math.floor(Math.random() * attributeDie) + 1;
 
   const clearCriticalTimeouts = () => {
     criticalTimeoutsRef.current.forEach(timeout => clearTimeout(timeout));

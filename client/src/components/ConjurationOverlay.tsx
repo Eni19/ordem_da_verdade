@@ -21,10 +21,10 @@ interface ConjurationOverlayProps {
   ritualName: string;
   ritualCircle: string;
   ritualType: 'dano' | 'aflicao' | 'suporte';
-  ocultismoLevel: string; // e.g. 'treinado', 'veterano', 'expert'
-  inteligencia: number;
-  presenca: number;
-  getRollConfig: (attr: 'força' | 'agilidade' | 'inteligência' | 'presença' | 'vigor') => {
+  ocultismoDie: number; // faces do dado de Ocultismo (4-12)
+  mental: number; // degrau do atributo (d4 = 0 ... d20 = 5)
+  emocao: number;
+  getRollConfig: (attr: 'físico' | 'mental' | 'emoção') => {
     attributeValue: number;
     trainingDie: number;
     wasSwapped: boolean;
@@ -274,9 +274,9 @@ export default function ConjurationOverlay({
   ritualName,
   ritualCircle,
   ritualType,
-  ocultismoLevel,
-  inteligencia,
-  presenca,
+  ocultismoDie,
+  mental,
+  emocao,
   getRollConfig,
   onClose,
   onConclude,
@@ -293,8 +293,8 @@ export default function ConjurationOverlay({
   const actionWrapperRef = useRef<HTMLDivElement>(null);
   const hasAnimatedInitialHand = useRef(false);
 
-  // Define Hand Size based on Intelligence or Presence (highest)
-  const baseAttr = Math.max(inteligencia, presenca);
+  // Define Hand Size based on Mental or Emoção (highest)
+  const baseAttr = Math.max(mental, emocao);
   const getHandSize = (attrValue: number, currentTurn: number) => {
     if (attrValue <= 1) return 5;
     if (attrValue === 2) return 6;
@@ -304,15 +304,12 @@ export default function ConjurationOverlay({
   };
   const handSize = getHandSize(baseAttr, state?.turn || 1);
 
-  const getDiscardLimit = (level: string) => {
-    switch (level.toLowerCase()) {
-      case 'expert': return 4;
-      case 'veterano': return 3;
-      case 'treinado': return 2;
-      default: return 2;
-    }
+  const getDiscardLimit = (die: number) => {
+    if (die >= 10) return 4;
+    if (die === 8) return 3;
+    return 2;
   };
-  const currentDiscardLimit = getDiscardLimit(ocultismoLevel);
+  const currentDiscardLimit = getDiscardLimit(ocultismoDie);
 
   useEffect(() => {
     if (state.phase === 'draw' && state.deck.length === 0) {

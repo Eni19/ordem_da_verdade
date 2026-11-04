@@ -59,19 +59,17 @@ const DEFENSE_INFO: Record<DefenseType, { title: string; flavor: string; icon: t
 };
 
 const ESQUIVA_ATTRIBUTES: { key: string; label: string }[] = [
-  { key: 'agilidade', label: 'Agilidade' },
-  { key: 'inteligência', label: 'Inteligência' },
-  { key: 'presença', label: 'Presença' },
+  { key: 'físico', label: 'Físico' },
+  { key: 'mental', label: 'Mental' },
+  { key: 'emoção', label: 'Emoção' },
 ];
 
 const APARAR_ATTRIBUTES: { key: string; label: string }[] = [
-  { key: 'força', label: 'Força' },
-  { key: 'agilidade', label: 'Agilidade' },
+  { key: 'físico', label: 'Físico' },
 ];
 
 const BLOQUEIO_ATTRIBUTES: { key: string; label: string }[] = [
-  { key: 'força', label: 'Força' },
-  { key: 'vigor', label: 'Vigor' },
+  { key: 'físico', label: 'Físico' },
 ];
 
 function spawnResultBurst(x: number, y: number) {

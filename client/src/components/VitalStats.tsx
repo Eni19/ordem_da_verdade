@@ -61,7 +61,7 @@ export default function VitalStats({
       {/* HP */}
       <div className="space-y-1">
         <div className="flex items-center justify-between">
-          <label className="font-display text-sm text-primary uppercase">HP</label>
+          <label className="font-display text-lg leading-none text-primary uppercase">Saúde</label>
         </div>
         <div className="flex justify-between items-end w-full">
           <div className="flex gap-1 items-center">
@@ -152,7 +152,7 @@ export default function VitalStats({
       {/* Determinação */}
       <div className="space-y-1">
         <div className="flex justify-between items-center">
-          <label className="font-display text-sm text-primary uppercase block">Determinação</label>
+          <label className="font-display text-lg leading-none text-primary uppercase block">Determinação</label>
         </div>
         <div className="flex justify-between items-end w-full">
           <div className="flex gap-1 items-center">

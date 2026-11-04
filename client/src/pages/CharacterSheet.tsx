@@ -27,6 +27,14 @@ import CharacterManager from '@/components/CharacterManager';
 import { FearRouletteOverlay } from '@/components/FearRouletteOverlay';
 import fearEffects, { type FearEffect } from '@/data/fear';
 import type { Card, HandGrade, SpellEffect } from '@/utils/pokerLogic';
+import {
+  getAttributeStep,
+  legacyAttributeValueToDie,
+  normalizePericiaDie,
+  rollDie,
+  shiftAttributeDie,
+  shiftPericiaDie,
+} from '@/utils/dice';
 
 /**
  * Dark Occult Minimalism - Ficha de RPG Daggerheart
@@ -50,7 +58,7 @@ interface Skill {
 interface Pericia {
   id: string;
   name: string;
-  training: 'treinado' | 'veterano' | 'expert';
+  training: number; // faces do dado da perícia (4-12)
   isGeneric?: boolean;
 }
 
@@ -118,7 +126,7 @@ interface Trauma {
   type: TraumaType | null;
 }
 
-type AttributeKey = 'força' | 'agilidade' | 'inteligência' | 'presença' | 'vigor' | 'vontade';
+type AttributeKey = 'físico' | 'mental' | 'emoção';
 
 interface ActiveFearTag {
   id: string;
@@ -199,12 +207,9 @@ interface LoadedRitual extends Partial<Omit<Ritual, 'versions'>> {
 interface CharacterData {
   name: string;
   attributes: {
-    força: number;
-    agilidade: number;
-    inteligência: number;
-    presença: number;
-    vigor: number;
-    vontade: number;
+    físico: number;
+    mental: number;
+    emoção: number;
   };
   skills: Skill[];
   pericias: Pericia[];
@@ -246,54 +251,34 @@ interface SkillRollRequest {
 }
 
 const ATTRIBUTE_KEYS: Array<keyof CharacterData['attributes']> = [
-  'força',
-  'agilidade',
-  'inteligência',
-  'presença',
-  'vigor',
-  'vontade',
+  'físico',
+  'mental',
+  'emoção',
 ];
 
 const ATTRIBUTE_LABELS: Record<keyof CharacterData['attributes'], string> = {
-  força: 'Forca',
-  agilidade: 'Agilidade',
-  inteligência: 'Inteligencia',
-  presença: 'Presenca',
-  vigor: 'Vigor',
-  vontade: 'Vontade',
+  físico: 'Fisico',
+  mental: 'Mental',
+  emoção: 'Emocao',
 };
 
-const TRAINING_DIE_MAP: Record<Pericia['training'], number> = {
-  treinado: 6,
-  veterano: 8,
-  expert: 10,
+// Fichas antigas usavam 6 atributos; cada um foi absorvido por um dos 3 atuais.
+const LEGACY_ATTRIBUTE_MAP: Record<string, AttributeKey> = {
+  força: 'físico',
+  agilidade: 'físico',
+  vigor: 'físico',
+  inteligência: 'mental',
+  presença: 'emoção',
+  vontade: 'emoção',
 };
 
-const TRAINING_DICE_STEPS = [4, 6, 8, 10] as const;
-
-const getTrainingLabelForDie = (trainingDie: number): string => {
-  switch (trainingDie) {
-    case 4:
-      return 'Sem treino (1d4)';
-    case 6:
-      return 'Treinado (1d6)';
-    case 8:
-      return 'Veterano (1d8)';
-    case 10:
-      return 'Expert (1d10)';
-    default:
-      return `1d${trainingDie}`;
-  }
+const normalizeAttributeKey = (key: string | undefined): AttributeKey | undefined => {
+  if (!key) return undefined;
+  if (key in ATTRIBUTE_LABELS) return key as AttributeKey;
+  return LEGACY_ATTRIBUTE_MAP[key];
 };
 
-const getReducedTrainingDie = (trainingDie: number): number => {
-  const currentIndex = TRAINING_DICE_STEPS.indexOf(trainingDie as (typeof TRAINING_DICE_STEPS)[number]);
-  if (currentIndex <= 0) {
-    return TRAINING_DICE_STEPS[0];
-  }
-
-  return TRAINING_DICE_STEPS[currentIndex - 1];
-};
+const getTrainingLabelForDie = (trainingDie: number): string => `1d${trainingDie}`;
 
 const SKILL_DICE: Record<string, number> = {
   'Luta': 6,
@@ -319,7 +304,7 @@ const ensureGenericPericia = (pericias: Pericia[]): Pericia[] => {
   const genericPericia: Pericia = {
     id: GENERIC_PERICIA_ID,
     name: GENERIC_PERICIA_NAME,
-    training: 'treinado',
+    training: 4,
     isGeneric: true,
   };
 
@@ -380,8 +365,8 @@ export default function CharacterSheet() {
       return next;
     });
   };
-  const [debugResultTwoAttribute, setDebugResultTwoAttribute] = useState<AttributeKey>('força');
-  const [debugDebuffAttribute, setDebugDebuffAttribute] = useState<AttributeKey>('inteligência');
+  const [debugResultTwoAttribute, setDebugResultTwoAttribute] = useState<AttributeKey>('físico');
+  const [debugDebuffAttribute, setDebugDebuffAttribute] = useState<AttributeKey>('mental');
   const fearRouletteIntervalRef = useRef<number | null>(null);
   const fearRouletteTimeoutRef = useRef<number | null>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -420,18 +405,15 @@ export default function CharacterSheet() {
   const [character, setCharacter] = useState<CharacterData>({
     name: 'Seu Personagem',
     attributes: {
-      força: 0,
-      agilidade: 0,
-      inteligência: 0,
-      presença: 0,
-      vigor: 0,
-      vontade: 0,
+      físico: 6,
+      mental: 6,
+      emoção: 6,
     },
     skills: [],
     pericias: [
-      { id: GENERIC_PERICIA_ID, name: GENERIC_PERICIA_NAME, training: 'treinado', isGeneric: true },
-      { id: '1', name: 'Luta', training: 'treinado' },
-      { id: '2', name: 'Pontaria', training: 'veterano' },
+      { id: GENERIC_PERICIA_ID, name: GENERIC_PERICIA_NAME, training: 4, isGeneric: true },
+      { id: '1', name: 'Luta', training: 6 },
+      { id: '2', name: 'Pontaria', training: 8 },
     ],
     hp: { current: 20, max: 20 },
     sanity: { current: 10, max: 10 },
@@ -512,6 +494,7 @@ export default function CharacterSheet() {
   const extractCharacterData = useCallback(() => ({
     name: character.name,
     attributes: character.attributes,
+    attributeScale: 'dice' as const,
     skills: character.skills,
     pericias: character.pericias,
     hp: character.hp,
@@ -578,12 +561,12 @@ export default function CharacterSheet() {
     } catch { /* ignore */ }
     setCharacter({
       name: 'Novo Personagem',
-      attributes: { força: 0, agilidade: 0, inteligência: 0, presença: 0, vigor: 0, vontade: 0 },
+      attributes: { físico: 6, mental: 6, emoção: 6 },
       skills: [],
       pericias: [
-        { id: GENERIC_PERICIA_ID, name: GENERIC_PERICIA_NAME, training: 'treinado', isGeneric: true },
-        { id: '1', name: 'Luta', training: 'treinado' },
-        { id: '2', name: 'Pontaria', training: 'veterano' },
+        { id: GENERIC_PERICIA_ID, name: GENERIC_PERICIA_NAME, training: 4, isGeneric: true },
+        { id: '1', name: 'Luta', training: 6 },
+        { id: '2', name: 'Pontaria', training: 8 },
       ],
       hp: { current: 20, max: 20 },
       sanity: { current: 10, max: 10 },
@@ -619,15 +602,15 @@ export default function CharacterSheet() {
           if (tag.secondaryAttribute === attribute) return sum - 1;
           return sum;
         case '4':
-          return attribute === 'inteligência' ? sum - 1 : sum;
+          return attribute === 'mental' ? sum - 1 : sum;
         case '5':
-          return attribute === 'agilidade' ? sum - 1 : sum;
+          return attribute === 'físico' ? sum - 1 : sum;
         case '6':
-          return attribute === 'força' ? sum - 1 : sum;
+          return attribute === 'físico' ? sum - 1 : sum;
         case '8':
-          return attribute === 'presença' ? sum - 1 : sum;
+          return attribute === 'emoção' ? sum - 1 : sum;
         case '10':
-          return attribute === 'vontade' ? sum - 1 : sum;
+          return attribute === 'emoção' ? sum - 1 : sum;
         default:
           return sum;
       }
@@ -635,9 +618,8 @@ export default function CharacterSheet() {
   };
 
   const getEffectiveAttributeValue = (attribute: AttributeKey): number => {
-    const base = character.attributes[attribute] ?? 0;
-    const modified = base + getFearModifierForAttribute(attribute);
-    return Math.max(0, Math.min(5, modified));
+    const base = character.attributes[attribute] ?? 6;
+    return shiftAttributeDie(base, getFearModifierForAttribute(attribute));
   };
 
 
@@ -651,28 +633,7 @@ export default function CharacterSheet() {
     let stepsToReduce = 0;
     if (isTremor && isAffectedByTremor) stepsToReduce += 1;
 
-    let finalDie = trainingDie;
-    for (let i = 0; i < stepsToReduce; i++) {
-      finalDie = getReducedTrainingDie(finalDie);
-    }
-    return finalDie;
-  };
-
-  const getFearAdjustedTrainingLevel = (trainingLevel: string, skillName: string): string => {
-    const isTremor = activeFearTags.some((tag) => tag.effectResult === '7');
-
-    const normalizedName = skillName.toLowerCase();
-    const isAffectedByTremor = normalizedName.includes('furtividade') || normalizedName.includes('enganação') || normalizedName.includes('enganacao');
-
-    let stepsToReduce = 0;
-    if (isTremor && isAffectedByTremor) stepsToReduce += 1;
-
-    const levels = ['destreinado', 'treinado', 'veterano', 'expert'];
-    let currentIndex = levels.indexOf(trainingLevel);
-    if (currentIndex === -1) currentIndex = 0;
-
-    currentIndex = Math.max(0, currentIndex - stepsToReduce);
-    return levels[currentIndex];
+    return shiftPericiaDie(trainingDie, -stepsToReduce);
   };
 
   const getFearModifierForSkillRoll = (skillName: string) => {
@@ -709,15 +670,15 @@ export default function CharacterSheet() {
         case '3':
           return tag.selectedAttribute === attribute || tag.secondaryAttribute === attribute;
         case '4':
-          return attribute === 'inteligência';
+          return attribute === 'mental';
         case '5':
-          return attribute === 'agilidade';
+          return attribute === 'físico';
         case '6':
-          return attribute === 'força';
+          return attribute === 'físico';
         case '8':
-          return attribute === 'presença';
+          return attribute === 'emoção';
         case '10':
-          return attribute === 'vontade';
+          return attribute === 'emoção';
         default:
           return false;
       }
@@ -828,10 +789,11 @@ export default function CharacterSheet() {
         { ...pending, selectedAttribute: fearResultAttributeChoice },
       ]);
     } else if (pending.effectResult === '3') {
-      if (!fearResultAttributeChoice || !fearSecondaryAttributeChoice) return;
+      // Surto de Adrenalina: Físico sobe; o jogador escolhe qual atributo mental desce
+      if (!fearSecondaryAttributeChoice) return;
       setActiveFearTags((prev) => [
         ...prev,
-        { ...pending, selectedAttribute: fearResultAttributeChoice, secondaryAttribute: fearSecondaryAttributeChoice },
+        { ...pending, selectedAttribute: 'físico', secondaryAttribute: fearSecondaryAttributeChoice },
       ]);
     }
 
@@ -920,14 +882,14 @@ export default function CharacterSheet() {
     const newPericia: Pericia = {
       id: Date.now().toString(),
       name: 'Nova Pericia',
-      training: 'treinado',
+      training: 6,
     };
     setCharacter({ ...character, pericias: [...character.pericias, newPericia] });
   };
 
-  const handleUpdatePericia = (id: string, field: keyof Pericia, value: string) => {
+  const handleUpdatePericia = (id: string, field: keyof Pericia, value: string | number) => {
     let finalValue = value;
-    if (field === 'name') {
+    if (field === 'name' && typeof value === 'string') {
       finalValue = value.replace(
         /\w\S*/g,
         text => text.charAt(0).toUpperCase() + text.substring(1).toLowerCase()
@@ -969,7 +931,7 @@ export default function CharacterSheet() {
     const selectedAttributeKey = selectedAttribute as AttributeKey;
     const normalizedAttribute = getEffectiveAttributeValue(selectedAttributeKey);
 
-    const baseTrainingDie = pericia.isGeneric ? 4 : TRAINING_DIE_MAP[pericia.training];
+    const baseTrainingDie = pericia.isGeneric ? 4 : pericia.training;
     const trainingDie = getFearAdjustedTrainingDie(baseTrainingDie, pericia.name);
     const trainingLabel = getTrainingLabelForDie(trainingDie);
 
@@ -1591,31 +1553,6 @@ export default function CharacterSheet() {
     setOpenSidebar('rituals');
   };
 
-  const rollAttributeValueLocal = (attributeValue: number) => {
-    switch (attributeValue) {
-      case 0: {
-        const a = Math.floor(Math.random() * 6) + 1;
-        const b = Math.floor(Math.random() * 6) + 1;
-        return Math.min(a, b);
-      }
-      case 1:
-        return Math.floor(Math.random() * 6) + 1;
-      case 2:
-        return Math.floor(Math.random() * 8) + 1;
-      case 3:
-        return Math.floor(Math.random() * 10) + 1;
-      case 4:
-        return Math.floor(Math.random() * 12) + 1;
-      case 5: {
-        const a = Math.floor(Math.random() * 12) + 1;
-        const b = Math.floor(Math.random() * 12) + 1;
-        return Math.max(a, b);
-      }
-      default:
-        return Math.floor(Math.random() * 6) + 1;
-    }
-  };
-
   const handlePerformResolveRoll = async () => {
     if (!ritualResolveState) return;
 
@@ -1626,10 +1563,10 @@ export default function CharacterSheet() {
     const costValue = parseInt(version.cost || '0') || 0;
     const difficulty = 7 + costValue;
 
-    const attributeKey = (ritualResolveState.selectedAttribute ?? 'força') as AttributeKey;
+    const attributeKey = (ritualResolveState.selectedAttribute ?? 'físico') as AttributeKey;
     const attributeValue = getEffectiveAttributeValue(attributeKey);
     const pericia = character.pericias.find((p) => p.id === ritualResolveState.selectedPericiaId) ?? character.pericias[0];
-    const baseTrainingDie = pericia?.isGeneric ? 4 : TRAINING_DIE_MAP[pericia?.training ?? 'treinado'];
+    const baseTrainingDie = pericia?.isGeneric ? 4 : (pericia?.training ?? 6);
     const trainingDie = getFearAdjustedTrainingDie(baseTrainingDie, pericia?.name || 'Ocultismo');
 
     setRitualResolveState((prev) => (prev ? { ...prev, isRolling: true, difficulty } : prev));
@@ -1647,7 +1584,7 @@ export default function CharacterSheet() {
           // show random values
           setRitualResolveState((prev) =>
             prev
-              ? { ...prev, rolls: [Math.floor(Math.random() * (attributeValue >= 5 ? 12 : 6)) + 1, Math.floor(Math.random() * trainingDie) + 1] }
+              ? { ...prev, rolls: [rollDie(attributeValue), rollDie(trainingDie)] }
               : prev
           );
           lastUpdate = now;
@@ -1657,7 +1594,7 @@ export default function CharacterSheet() {
       }
 
       // final rolls
-      const attrRoll = rollAttributeValueLocal(attributeValue);
+      const attrRoll = rollDie(attributeValue);
       const trainRoll = Math.floor(Math.random() * trainingDie) + 1;
       const total = attrRoll + trainRoll;
       const passed = total >= difficulty;
@@ -1930,13 +1867,13 @@ export default function CharacterSheet() {
       ? data.pericias.map((pericia) => ({
         id: pericia.id,
         name: pericia.name,
-        training: pericia.training ?? 'treinado',
+        training: normalizePericiaDie(pericia.training),
         isGeneric: pericia.isGeneric ?? false,
       }))
       : (data.expertises || []).map((expertise) => ({
         id: expertise.id,
         name: expertise.name,
-        training: 'treinado' as const,
+        training: 6,
       }));
 
     const normalizeRitualVersion = (version: Partial<RitualVersion> | undefined): RitualVersion => ({
@@ -1980,6 +1917,22 @@ export default function CharacterSheet() {
 
 
 
+    // Fichas antigas: o novo atributo assume o maior valor entre os antigos que ele absorveu
+    const loadedAttributes = (data.attributes ?? {}) as Record<string, number | undefined>;
+    const legacyAttributeValue = (attribute: AttributeKey): number | undefined => {
+      const values = Object.entries(LEGACY_ATTRIBUTE_MAP)
+        .filter(([legacyKey, newKey]) => newKey === attribute && loadedAttributes[legacyKey] != null)
+        .map(([legacyKey]) => Number(loadedAttributes[legacyKey]));
+      return values.length > 0 ? Math.max(...values) : undefined;
+    };
+    // Fichas salvas antes da escala de dados guardavam atributos de 0 a 5
+    const isDiceScale = (data as any).attributeScale === 'dice';
+    const resolveAttributeDie = (attribute: AttributeKey): number | undefined => {
+      const raw = loadedAttributes[attribute] ?? legacyAttributeValue(attribute);
+      if (raw == null) return undefined;
+      return isDiceScale ? Number(raw) : legacyAttributeValueToDie(Number(raw));
+    };
+
     setCharacter((prev) => ({
       ...prev,
       // Only spread known-safe scalar/object fields from loaded data
@@ -1995,16 +1948,15 @@ export default function CharacterSheet() {
       } : prev.sanity,
       hope: typeof data.hope === 'number' ? data.hope : prev.hope,
       inventory: Array.isArray(data.inventory) ? data.inventory : prev.inventory,
-      weapons: Array.isArray(data.weapons) ? data.weapons : prev.weapons,
+      weapons: Array.isArray(data.weapons)
+        ? data.weapons.map((weapon) => ({ ...weapon, attribute: normalizeAttributeKey(weapon.attribute) ?? 'físico' }))
+        : prev.weapons,
       insanities: Array.isArray(data.insanities) ? data.insanities : prev.insanities,
       paranormalPowers: Array.isArray(data.paranormalPowers) ? data.paranormalPowers : prev.paranormalPowers,
       attributes: {
-        força: Number(data.attributes?.força ?? prev.attributes.força ?? 0),
-        agilidade: Number(data.attributes?.agilidade ?? prev.attributes.agilidade ?? 0),
-        inteligência: Number(data.attributes?.inteligência ?? prev.attributes.inteligência ?? 0),
-        presença: Number(data.attributes?.presença ?? prev.attributes.presença ?? 0),
-        vigor: Number(data.attributes?.vigor ?? prev.attributes.vigor ?? 0),
-        vontade: Number(data.attributes?.vontade ?? prev.attributes.vontade ?? 0),
+        físico: resolveAttributeDie('físico') ?? prev.attributes.físico,
+        mental: resolveAttributeDie('mental') ?? prev.attributes.mental,
+        emoção: resolveAttributeDie('emoção') ?? prev.attributes.emoção,
       },
       skills: loadedSkills.length > 0 ? loadedSkills : prev.skills,
       pericias: ensureGenericPericia(loadedPericias.length > 0 ? loadedPericias : prev.pericias),
@@ -2021,7 +1973,13 @@ export default function CharacterSheet() {
           Math.min(4, Number(data.evasion?.maxDefensiveCharges ?? prev.evasion.maxDefensiveCharges))
         ),
       },
-      activeFearTags: Array.isArray((data as any).activeFearTags) ? (data as any).activeFearTags : (prev.activeFearTags || []),
+      activeFearTags: Array.isArray((data as any).activeFearTags)
+        ? (data as any).activeFearTags.map((tag: ActiveFearTag) => ({
+          ...tag,
+          selectedAttribute: normalizeAttributeKey(tag.selectedAttribute),
+          secondaryAttribute: normalizeAttributeKey(tag.secondaryAttribute),
+        }))
+        : (prev.activeFearTags || []),
       vitalityClock: (data as any).vitalityClock
         ? { cuts: Math.max(0, Math.min(2, Number((data as any).vitalityClock.cuts ?? 0))) }
         : (prev.vitalityClock || { cuts: 0 }),
@@ -2068,7 +2026,7 @@ export default function CharacterSheet() {
 
   const isOverloaded = character.inventory.some(item => {
     if (item.containerId !== 'main' || !item.position || !item.shape) return false;
-    const safeCols = getContainerCols(character.attributes.força);
+    const safeCols = getContainerCols(getAttributeStep(character.attributes.físico));
     const itemCols = getRotatedShapeCols(item.shape, item.rotation || 0);
     return item.position.x + itemCols > safeCols;
   });
@@ -2078,7 +2036,7 @@ export default function CharacterSheet() {
   const totalEvasionPenalty = fearEvasionPenalty + overloadEvasionPenalty;
   const totalEvasion =
     7 +
-    getEffectiveAttributeValue('agilidade') +
+    getAttributeStep(getEffectiveAttributeValue('físico')) +
     (character.inventory.find((i) => i.type === 'protection')?.defenseBonus || 0) -
     totalEvasionPenalty;
 
@@ -2204,7 +2162,7 @@ export default function CharacterSheet() {
                         periciaName: 'Teste Aleatório',
                         attributeLabel: 'Atributo',
                         trainingLabel: 'Simulação',
-                        attributeValue: 2,
+                        attributeValue: 8,
                         trainingDie: 8,
                         forceInterference: 20
                       });
@@ -2221,7 +2179,7 @@ export default function CharacterSheet() {
                         periciaName: 'Teste Aleatório',
                         attributeLabel: 'Atributo',
                         trainingLabel: 'Simulação',
-                        attributeValue: 2,
+                        attributeValue: 8,
                         trainingDie: 8,
                         forceInterference: 1
                       });
@@ -2313,7 +2271,7 @@ export default function CharacterSheet() {
             />
             <div className="mt-2">
               <EvasionPanel
-                agility={getEffectiveAttributeValue('agilidade')}
+                agility={getAttributeStep(getEffectiveAttributeValue('físico'))}
                 protectionBonus={character.inventory.find(i => i.type === 'protection')?.defenseBonus || 0}
                 defensiveCharges={character.evasion.defensiveCharges}
                 maxDefensiveCharges={character.evasion.maxDefensiveCharges}
@@ -2334,8 +2292,8 @@ export default function CharacterSheet() {
       <div className="flex flex-col md:flex-row flex-1 gap-2 md:gap-4 p-2 md:p-4 overflow-hidden pr-0">
         {/* Left Column - Attributes */}
         <div className="flex-shrink-0 w-full md:w-40 overflow-y-auto pb-8 relative [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-          <h2 className="font-display text-xs md:text-sm text-primary uppercase mb-2 md:mb-3">Atributos</h2>
-          <div className="grid grid-cols-3 md:grid-cols-2 gap-2 md:gap-3">
+          <h2 className="font-display text-2xl leading-[0.75] text-primary uppercase text-center mb-3">Atributos</h2>
+          <div className="grid grid-cols-3 md:grid-cols-1 gap-2 md:gap-4">
             {ATTRIBUTE_KEYS.map((attr) => (
               <AttributeHexagon
                 key={attr}
@@ -2360,14 +2318,14 @@ export default function CharacterSheet() {
               onRollPericia={handleRollPericia}
               onReorderPericias={handleReorderPericias}
               isFearAffectedSkill={isFearAffectedSkill}
-              getFearAdjustedTrainingLevel={getFearAdjustedTrainingLevel}
+              getFearAdjustedTrainingDie={getFearAdjustedTrainingDie}
             />
           </div>
 
           {/* Skills Section - Fixed Height with Scroll */}
           <div className="flex-1 flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-2 flex-shrink-0">
-              <h2 className="font-display text-sm md:text-lg text-primary">HABILIDADES</h2>
+              <h2 className="font-display text-2xl leading-[0.75] text-primary uppercase">HABILIDADES</h2>
               <button
                 onClick={handleAddSkill}
                 className="btn-occult text-xs px-2 py-1"
@@ -2505,12 +2463,9 @@ export default function CharacterSheet() {
         lutaDie={findPericiaTrainingDie(character.pericias, 'Luta')}
         protectionCategory={protectionCategory}
         attributeValues={{
-          força: getEffectiveAttributeValue('força'),
-          agilidade: getEffectiveAttributeValue('agilidade'),
-          inteligência: getEffectiveAttributeValue('inteligência'),
-          presença: getEffectiveAttributeValue('presença'),
-          vigor: getEffectiveAttributeValue('vigor'),
-          vontade: getEffectiveAttributeValue('vontade'),
+          físico: getEffectiveAttributeValue('físico'),
+          mental: getEffectiveAttributeValue('mental'),
+          emoção: getEffectiveAttributeValue('emoção'),
         }}
         passiveEvasion={totalEvasion}
         meleeWeapons={meleeWeaponOptions}
@@ -2532,7 +2487,7 @@ export default function CharacterSheet() {
         onToggle={() => setOpenSidebar(prev => prev === 'inventory' ? null : 'inventory')}
         inventory={character.inventory}
         mainContainer={character.mainContainer || 'mochila_simples'}
-        forca={character.attributes.força}
+        fisico={getAttributeStep(character.attributes.físico)}
         isOverloaded={isOverloaded}
         onAddItem={handleAddInventoryItem}
         onUpdateItem={handleUpdateInventoryItem}
@@ -2608,11 +2563,11 @@ export default function CharacterSheet() {
             character.rituals.find(r => r.id === pokerConjureState.ritualId)
               ?.versions[character.rituals.find(r => r.id === pokerConjureState.ritualId)?.activeVersion || 0]?.retained || false
           }
-          ocultismoLevel={
-            character.pericias.find(p => p.name.toLowerCase() === 'ocultismo')?.training || 'treinado'
+          ocultismoDie={
+            character.pericias.find(p => p.name.toLowerCase() === 'ocultismo')?.training || 6
           }
-          inteligencia={character.attributes.inteligência}
-          presenca={character.attributes.presença}
+          mental={getAttributeStep(character.attributes.mental)}
+          emocao={getAttributeStep(character.attributes.emoção)}
           defensiveCharges={character.evasion.defensiveCharges}
           onConsumeDefensiveCharge={() => {
             setCharacter(prev => ({
@@ -2626,7 +2581,7 @@ export default function CharacterSheet() {
           getRollConfig={(attr) => {
             const attributeValue = getEffectiveAttributeValue(attr);
             const pericia = character.pericias.find(p => p.name.toLowerCase() === 'ocultismo');
-            const baseTrainingDie = pericia?.isGeneric ? 4 : TRAINING_DIE_MAP[pericia?.training ?? 'treinado'];
+            const baseTrainingDie = pericia?.isGeneric ? 4 : (pericia?.training ?? 6);
             const trainingDie = getFearAdjustedTrainingDie(baseTrainingDie, 'Ocultismo');
             return {
               attributeValue,

@@ -47,7 +47,7 @@ interface InventoryPanelProps {
   onToggle: () => void;
   inventory: InventoryItem[];
   mainContainer?: 'bolsos' | 'mochila_simples' | 'mochila_tatica' | 'mala' | 'mochila_militar';
-  forca: number;
+  fisico: number;
   onAddItem: (data?: Partial<InventoryItem>, weaponData?: Partial<Weapon>) => void;
   onUpdateItem: (id: string, field: keyof InventoryItem, value: any) => void;
   onUpdateMainContainer?: (container: 'bolsos' | 'mochila_simples' | 'mochila_tatica' | 'mala' | 'mochila_militar') => void;
@@ -128,7 +128,7 @@ export default function InventoryPanel({
   onToggle,
   inventory,
   mainContainer = 'mochila_simples',
-  forca,
+  fisico,
   onAddItem,
   onUpdateItem,
   onUpdateMainContainer,
@@ -190,12 +190,12 @@ export default function InventoryPanel({
       case 2: return 6;
       case 3: return 7;
       case 4: return 8;
-      default: return 8; // Max limit se forca > 4
+      default: return 8; // Max limit se fisico > 4
     }
   };
 
   const baseGrid = {
-    cols: getContainerCols(forca),
+    cols: getContainerCols(fisico),
     rows: getContainerRows(mainContainer)
   };
   const cellSize = 40; // Aumentado para 40px para melhorar visualização

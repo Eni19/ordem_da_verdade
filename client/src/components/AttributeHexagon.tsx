@@ -1,39 +1,24 @@
 import { useState, useEffect, useRef } from 'react';
 import anime from 'animejs';
+import { ATTRIBUTE_DICE } from '@/utils/dice';
+import HoloDie from '@/components/HoloDie';
 
 interface AttributeHexagonProps {
   attribute: string;
-  value: number;
+  value: number; // faces do dado (4, 6, 8, 10, 12 ou 20)
   onChange: (value: number) => void;
   isFearAffected?: boolean;
 }
 
-const attributeDieMap: Record<number, string> = {
-  0: '2d6 (<)',
-  1: '1d6',
-  2: '1d8',
-  3: '1d10',
-  4: '1d12',
-  5: '2d12 (>)',
-};
-
 const attributeLabels: Record<string, string> = {
-  força: 'FOR',
-  agilidade: 'AGI',
-  inteligência: 'INT',
-  presença: 'PRE',
-  vigor: 'VIG',
-  vontade: 'VON',
+  físico: 'Físico',
+  mental: 'Mental',
+  emoção: 'Emoção',
 };
 
 export default function AttributeHexagon({ attribute, value, onChange, isFearAffected = false }: AttributeHexagonProps) {
   const [isEditing, setIsEditing] = useState(false);
-  const [tempValue, setTempValue] = useState(value.toString());
   const hexRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setTempValue(value.toString());
-  }, [value]);
 
   useEffect(() => {
     if (!isFearAffected || !hexRef.current) return;
@@ -113,27 +98,16 @@ export default function AttributeHexagon({ attribute, value, onChange, isFearAff
 
     return () => clearInterval(interval);
   }, [isFearAffected]);
-  const handleSave = () => {
-    const parsedValue = parseInt(tempValue) || 0;
-    const numValue = Math.max(0, Math.min(5, parsedValue));
-    onChange(numValue);
-    setTempValue(numValue.toString());
+  const handleSelect = (die: number) => {
+    onChange(die);
     setIsEditing(false);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      handleSave();
-    } else if (e.key === 'Escape') {
-      setIsEditing(false);
-    }
   };
 
   return (
     <div className="flex flex-col items-center gap-2">
       <div
         ref={hexRef}
-        className={`relative w-full aspect-square max-w-20 md:max-w-24 mx-auto bg-black border-2 transition-all duration-200 cursor-pointer flex items-center justify-center ${isFearAffected
+        className={`relative w-full aspect-square max-w-24 md:max-w-28 mx-auto bg-black border-2 transition-all duration-200 cursor-pointer flex items-center justify-center ${isFearAffected
           ? 'border-purple-500 text-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.5)] cursor-not-allowed'
           : 'border-primary hover:shadow-[0_0_10px_rgba(255,23,68,0.35)]'
           }`}
@@ -141,35 +115,30 @@ export default function AttributeHexagon({ attribute, value, onChange, isFearAff
           if (!isFearAffected) setIsEditing(true);
         }}
       >
-        {isEditing ? (
-          <input
-            type="number"
-            value={tempValue}
-            onChange={(e) => setTempValue(e.target.value)}
-            onBlur={handleSave}
-            onKeyDown={handleKeyDown}
+        <HoloDie
+          sides={value}
+          color={isFearAffected ? '#a855f7' : '#ff1744'}
+          className="absolute inset-0"
+        />
+        {isEditing && (
+          <select
+            value={value}
+            onChange={(e) => handleSelect(Number(e.target.value))}
+            onBlur={() => setIsEditing(false)}
+            onKeyDown={(e) => e.key === 'Escape' && setIsEditing(false)}
             autoFocus
             style={{ fontWeight: 700, fontFamily: "'Roboto Mono', monospace" }}
-            className={`w-12 h-12 bg-black text-center text-lg border-none outline-none ${isFearAffected ? 'text-purple-400' : 'text-primary'
-              }`}
-            min={0}
-            max={5}
-          />
-        ) : (
-          <div className="text-center relative z-10">
-            <div
-              style={{ fontWeight: 700, fontFamily: "'Roboto Mono', monospace" }}
-              className={`text-2xl ${isFearAffected ? 'text-purple-400' : 'text-primary'}`}
-            >
-              {value}
-            </div>
-            <div className={`text-[10px] font-mono ${isFearAffected ? 'text-purple-400/70' : 'text-muted-foreground'}`}>
-              {attributeDieMap[Math.max(0, Math.min(5, value))]}
-            </div>
-          </div>
+            className="absolute bottom-1 w-[85%] bg-black/90 text-center text-base border border-primary outline-none text-primary z-10"
+          >
+            {ATTRIBUTE_DICE.map((die) => (
+              <option key={die} value={die} className="bg-black text-primary">
+                d{die}
+              </option>
+            ))}
+          </select>
         )}
       </div>
-      <span className={`text-sm font-display uppercase tracking-wider font-bold ${isFearAffected ? 'text-purple-400' : 'text-primary'}`}>
+      <span className={`text-base md:text-lg leading-none font-display uppercase tracking-wider font-bold ${isFearAffected ? 'text-purple-400' : 'text-primary'}`}>
         {attributeLabels[attribute]}
       </span>
     </div>

@@ -16,25 +16,25 @@ const fearEffects: FearEffect[] = [
     resultado: '3',
     nome: 'Surto de Adrenalina',
     descricaoNarrativa: 'Seu corpo assume o controle. O medo acelera seus músculos, seus reflexos e seus impulsos, mas sua mente perde qualquer traço de clareza ou empatia.',
-    descricaoMecanica: 'Até o fim da cena, aumente em 1 passo o seu dado de Força ou Agilidade (à sua escolha). Em contrapartida, reduza em 1 passo o seu dado de Inteligência.',
+    descricaoMecanica: 'Até o fim da cena, aumente em 1 passo o seu dado de Físico. Em contrapartida, reduza em 1 passo o seu dado de Mental ou de Emoção (à sua escolha).',
   },
   {
     resultado: '4',
     nome: 'Amnesia',
     descricaoNarrativa: 'Sua memória fica instável. Pensamentos escapam, eventos recentes se embaralham e conexões lógicas que antes pareciam óbvias tornam-se distantes.',
-    descricaoMecanica: 'Reduza em 1 passo seu dado de Inteligência. Narrativamente, o personagem tem extrema dificuldade para lembrar de informações vitais, conectar pistas, interpretar símbolos ou reconstruir eventos recentes.',
+    descricaoMecanica: 'Reduza em 1 passo seu dado de Mental. Narrativamente, o personagem tem extrema dificuldade para lembrar de informações vitais, conectar pistas, interpretar símbolos ou reconstruir eventos recentes.',
   },
   {
     resultado: '5',
     nome: 'Torpor',
     descricaoNarrativa: 'Você trava, gagueja ou perde a janela do momento certo. Seu corpo simplesmente demora demais para obedecer aos comandos do seu cérebro.',
-    descricaoMecanica: 'Reduza em 1 passo seu dado de Agilidade. Além disso, na próxima situação urgente (como o início de um combate ou armadilha), você age depois de todos os demais envolvidos, independentemente da sua iniciativa rolada.',
+    descricaoMecanica: 'Reduza em 1 passo seu dado de Físico. Além disso, na próxima situação urgente (como o início de um combate ou armadilha), você age depois de todos os demais envolvidos, independentemente da sua iniciativa rolada.',
   },
   {
     resultado: '6',
     nome: 'Fraqueza',
     descricaoNarrativa: 'O medo atinge diretamente o seu físico. Você começa a passar mal, suar frio e sentir suas forças abandonando seus membros de forma debilitante.',
-    descricaoMecanica: 'Até o fim da cena, reduza em 1 passo todos os seus dados de Força.',
+    descricaoMecanica: 'Até o fim da cena, reduza em 1 passo o seu dado de Físico.',
   },
   {
     resultado: '7',
@@ -46,7 +46,7 @@ const fearEffects: FearEffect[] = [
     resultado: '8',
     nome: 'Histeria',
     descricaoNarrativa: 'Você ri, chora, grita, repete frases desconexas ou perde o controle do volume da própria voz. Seu medo transborda para fora de você, impossível de esconder.',
-    descricaoMecanica: 'Reduza o seu dado de Presença em 1 passo. Você não consegue se comunicar com clareza '
+    descricaoMecanica: 'Reduza o seu dado de Emoção em 1 passo. Você não consegue se comunicar com clareza '
   },
   {
     resultado: '9',
@@ -58,7 +58,7 @@ const fearEffects: FearEffect[] = [
     resultado: '10',
     nome: 'Desespero',
     descricaoNarrativa: 'A certeza de que nada vai dar certo contamina a sua alma. A resiliência vai embora.',
-    descricaoMecanica: 'Reduza o seu dado de Vontade em 1 passo. '
+    descricaoMecanica: 'Reduza o seu dado de Emoção em 1 passo. '
   },
   {
     resultado: '11',

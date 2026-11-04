@@ -42,7 +42,7 @@ interface Weapon {
   tags: WeaponTag[];
 }
 
-const ATTRIBUTE_OPTIONS = ['força', 'agilidade', 'inteligência', 'presença', 'vigor', 'vontade'];
+const ATTRIBUTE_OPTIONS = ['físico', 'mental', 'emoção'];
 
 interface WeaponEditorProps {
   weapon: Weapon;

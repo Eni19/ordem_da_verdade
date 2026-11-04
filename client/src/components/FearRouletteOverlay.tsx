@@ -2,16 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import anime from 'animejs';
 import type { FearEffect } from '@/data/fear';
 
-type AttributeKey = 'força' | 'agilidade' | 'inteligência' | 'presença' | 'vigor' | 'vontade';
+type AttributeKey = 'físico' | 'mental' | 'emoção';
 
-const ATTRIBUTE_KEYS: AttributeKey[] = ['força', 'agilidade', 'inteligência', 'presença', 'vigor', 'vontade'];
+const ATTRIBUTE_KEYS: AttributeKey[] = ['físico', 'mental', 'emoção'];
 const ATTRIBUTE_LABELS: Record<AttributeKey, string> = {
-  'força': 'Força',
-  'agilidade': 'Agilidade',
-  'inteligência': 'Inteligência',
-  'presença': 'Presença',
-  'vigor': 'Vigor',
-  'vontade': 'Vontade',
+  'físico': 'Físico',
+  'mental': 'Mental',
+  'emoção': 'Emoção',
 };
 
 interface ActiveFearTag {
@@ -225,32 +222,15 @@ export function FearRouletteOverlay({
 
                 {currentEffect?.resultado === '3' && (
                   <div className="mt-4 space-y-4">
-                    <div className="space-y-2">
-                      <div className="text-xs uppercase font-bold text-purple-300 text-center">
-                        Escolha o atributo para +1 passo (Força ou Agilidade)
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        {(['força', 'agilidade'] as AttributeKey[]).map((attribute) => (
-                          <button
-                            key={attribute}
-                            onClick={() => setFearResultAttributeChoice(attribute)}
-                            className={`py-2 text-[10px] uppercase border transition-colors ${
-                              fearResultAttributeChoice === attribute 
-                                ? 'bg-purple-500 text-black border-purple-500' 
-                                : 'bg-black text-purple-300 border-purple-500 hover:bg-purple-500/20'
-                            }`}
-                          >
-                            {ATTRIBUTE_LABELS[attribute]}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="text-xs uppercase font-bold text-purple-300 text-center">
+                      {ATTRIBUTE_LABELS['físico']} recebe +1 passo
                     </div>
                     <div className="space-y-2">
                       <div className="text-xs uppercase font-bold text-purple-300 text-center">
-                        Escolha o atributo para -1 passo (Inteligência ou Presença)
+                        Escolha o atributo para -1 passo (Mental ou Emoção)
                       </div>
                       <div className="grid grid-cols-2 gap-2">
-                        {(['inteligência', 'presença'] as AttributeKey[]).map((attribute) => (
+                        {(['mental', 'emoção'] as AttributeKey[]).map((attribute) => (
                           <button
                             key={attribute}
                             onClick={() => setFearSecondaryAttributeChoice(attribute)}
@@ -267,7 +247,7 @@ export function FearRouletteOverlay({
                     </div>
                     <button
                       onClick={handleConfirmFearAttribute}
-                      disabled={!fearResultAttributeChoice || !fearSecondaryAttributeChoice}
+                      disabled={!fearSecondaryAttributeChoice}
                       className="w-full mt-4 py-3 bg-purple-500 text-black font-bold uppercase border border-purple-400 hover:bg-purple-400 disabled:opacity-40 transition-colors"
                     >
                       Aplicar Efeito

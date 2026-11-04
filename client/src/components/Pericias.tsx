@@ -2,42 +2,37 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import anime from 'animejs';
-
-type TrainingLevel = 'treinado' | 'veterano' | 'expert';
-type AttributeKey = 'força' | 'agilidade' | 'inteligência' | 'presença' | 'vigor' | 'vontade';
+import { PERICIA_DICE } from '@/utils/dice';
+type AttributeKey = 'físico' | 'mental' | 'emoção';
 
 interface Pericia {
   id: string;
   name: string;
-  training: TrainingLevel;
+  training: number; // faces do dado da perícia (4-12)
   isGeneric?: boolean;
 }
 
 interface PericiasProps {
   pericias: Pericia[];
   onAddPericia: () => void;
-  onUpdatePericia: (id: string, field: keyof Pericia, value: string) => void;
+  onUpdatePericia: (id: string, field: keyof Pericia, value: string | number) => void;
   onDeletePericia: (id: string) => void;
   onRollPericia: (id: string, attribute: AttributeKey) => void;
   onReorderPericias?: (draggedId: string, targetId: string) => void;
   isFearAffectedSkill?: (name: string) => boolean;
-  getFearAdjustedTrainingLevel?: (training: string, skillName: string) => string;
+  getFearAdjustedTrainingDie?: (trainingDie: number, skillName: string) => number;
 }
 
 const ATTRIBUTE_OPTIONS: Array<{ value: AttributeKey; label: string }> = [
-  { value: 'força', label: 'Forca' },
-  { value: 'agilidade', label: 'Agilidade' },
-  { value: 'inteligência', label: 'Inteligencia' },
-  { value: 'presença', label: 'Presenca' },
-  { value: 'vigor', label: 'Vigor' },
-  { value: 'vontade', label: 'Vontade' },
+  { value: 'físico', label: 'Fisico' },
+  { value: 'mental', label: 'Mental' },
+  { value: 'emoção', label: 'Emocao' },
 ];
 
-const TRAINING_OPTIONS: Array<{ value: TrainingLevel; label: string }> = [
-  { value: 'treinado', label: 'Treinado (1d6)' },
-  { value: 'veterano', label: 'Veterano (1d8)' },
-  { value: 'expert', label: 'Expert (1d10)' },
-];
+const TRAINING_OPTIONS: Array<{ value: number; label: string }> = PERICIA_DICE.map((die) => ({
+  value: die,
+  label: `1d${die}`,
+}));
 
 function DraggablePericiaItem({
   pericia,
@@ -61,9 +56,9 @@ function DraggablePericiaItem({
   setPendingRoll: React.Dispatch<React.SetStateAction<{ periciaId: string; attribute: AttributeKey } | null>>;
   isAffected: boolean;
   isGeneric: boolean;
-  adjustedTraining: string;
+  adjustedTraining: number;
   isEffectivelyUntrained: boolean;
-  onUpdatePericia: (id: string, field: keyof Pericia, value: string) => void;
+  onUpdatePericia: (id: string, field: keyof Pericia, value: string | number) => void;
   onRollPericia: (id: string, attribute: AttributeKey) => void;
   onDeletePericia: (id: string) => void;
   onReorderPericias?: (draggedId: string, targetId: string) => void;
@@ -183,7 +178,7 @@ function DraggablePericiaItem({
           value={pericia.name}
           onChange={(e) => onUpdatePericia(pericia.id, 'name', e.target.value)}
           disabled={isGeneric}
-          className={`flex-1 min-w-0 bg-transparent border font-display text-sm focus:outline-none focus:ring-0 uppercase px-2 py-1 h-8 transition-colors duration-200 ${
+          className={`flex-1 min-w-0 bg-transparent border font-display text-base focus:outline-none focus:ring-0 uppercase px-2 py-1 h-8 transition-colors duration-200 ${
             isGeneric ? 'cursor-not-allowed opacity-75' : ''
           } ${
             isRollMenuActive
@@ -196,7 +191,7 @@ function DraggablePericiaItem({
         />
 
         <div
-          className={`w-24 sm:w-36 border text-xs sm:text-sm p-1 focus:outline-none h-8 transition-colors duration-200 relative overflow-hidden ${
+          className={`w-24 sm:w-36 border text-sm sm:text-base p-1 focus:outline-none h-8 transition-colors duration-200 relative overflow-hidden ${
             isRollMenuActive
               ? isAffected
                 ? 'bg-purple-500 border-black text-black'
@@ -214,7 +209,7 @@ function DraggablePericiaItem({
             <select
               value={adjustedTraining}
               disabled={isAffected}
-              onChange={(e) => onUpdatePericia(pericia.id, 'training', e.target.value)}
+              onChange={(e) => onUpdatePericia(pericia.id, 'training', Number(e.target.value))}
               className={`w-full bg-transparent h-full outline-none ${
                 isAffected ? 'text-purple-100 opacity-80 cursor-not-allowed' : ''
               }`}
@@ -231,10 +226,10 @@ function DraggablePericiaItem({
         <button
           onClick={() =>
             setPendingRoll((prev) =>
-              prev?.periciaId === pericia.id ? null : { periciaId: pericia.id, attribute: 'força' }
+              prev?.periciaId === pericia.id ? null : { periciaId: pericia.id, attribute: 'físico' }
             )
           }
-          className={`w-16 sm:w-20 h-8 font-bold uppercase text-xs sm:text-sm border-2 transition-all ${
+          className={`w-16 sm:w-20 h-8 font-bold uppercase text-sm sm:text-base border-2 transition-all ${
             isRollMenuActive
               ? isAffected
                 ? 'bg-black text-purple-400 border-black hover:bg-black hover:text-purple-300'
@@ -304,7 +299,7 @@ export default function Pericias({
   onRollPericia,
   onReorderPericias,
   isFearAffectedSkill,
-  getFearAdjustedTrainingLevel,
+  getFearAdjustedTrainingDie,
 }: PericiasProps) {
   const [pendingRoll, setPendingRoll] = useState<{ periciaId: string; attribute: AttributeKey } | null>(null);
   const [draggedPericiaId, setDraggedPericiaId] = useState<string | null>(null);
@@ -384,7 +379,7 @@ export default function Pericias({
   return (
     <div className="card-occult flex flex-col gap-2 h-full min-h-0" ref={containerRef}>
       <div className="flex items-center justify-between flex-shrink-0">
-        <h3 className="font-display text-base text-primary uppercase">Pericias</h3>
+        <h3 className="font-display text-2xl leading-[0.75] text-primary uppercase">Pericias</h3>
         <button
           onClick={onAddPericia}
           className="btn-occult text-sm px-2 py-1 flex items-center gap-1 flex-shrink-0"
@@ -405,10 +400,10 @@ export default function Pericias({
               const isGeneric = pericia.isGeneric ?? false;
               const isAffected = isFearAffectedSkill ? isFearAffectedSkill(pericia.name) : false;
 
-              const adjustedTraining = getFearAdjustedTrainingLevel
-                ? (getFearAdjustedTrainingLevel(pericia.training, pericia.name) as TrainingLevel | 'destreinado')
+              const adjustedTraining = getFearAdjustedTrainingDie
+                ? getFearAdjustedTrainingDie(pericia.training, pericia.name)
                 : pericia.training;
-              const isEffectivelyUntrained = isGeneric || adjustedTraining === 'destreinado';
+              const isEffectivelyUntrained = isGeneric;
 
               return (
                 <DraggablePericiaItem

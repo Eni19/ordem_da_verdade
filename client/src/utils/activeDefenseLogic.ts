@@ -1,10 +1,12 @@
 export type DefenseType = 'bloqueio' | 'esquiva' | 'aparar';
 export type ProtectionCategory = 'none' | 'light' | 'heavy';
-export type TrainingTier = 'treinado' | 'veterano' | 'expert';
+import { getAttributeStep, rollDie } from '@/utils/dice';
+
+export { rollDie };
 
 export interface PericiaLike {
   name: string;
-  training: TrainingTier;
+  training: number;
   isGeneric?: boolean;
 }
 
@@ -21,34 +23,9 @@ export interface InventoryItemLike {
   protectionType?: 'light' | 'heavy';
 }
 
-const TRAINING_DIE_MAP: Record<TrainingTier, number> = {
-  treinado: 6,
-  veterano: 8,
-  expert: 10,
-};
-
-export function rollDie(sides: number): number {
-  return Math.floor(Math.random() * sides) + 1;
-}
-
-// Replica a tabela de dado de atributo usada em DiceRoller.tsx (0-5).
-export function rollAttributeDie(attributeValue: number): number {
-  switch (attributeValue) {
-    case 0:
-      return Math.min(rollDie(6), rollDie(6));
-    case 1:
-      return rollDie(6);
-    case 2:
-      return rollDie(8);
-    case 3:
-      return rollDie(10);
-    case 4:
-      return rollDie(12);
-    case 5:
-      return Math.max(rollDie(12), rollDie(12));
-    default:
-      return rollDie(6);
-  }
+// O valor do atributo já é o número de faces do dado.
+export function rollAttributeDie(attributeDie: number): number {
+  return rollDie(attributeDie);
 }
 
 export function findPericiaTrainingDie(pericias: PericiaLike[], name: string): number | null {
@@ -57,7 +34,7 @@ export function findPericiaTrainingDie(pericias: PericiaLike[], name: string): n
     (p) => !p.isGeneric && p.name.trim().toLowerCase() === target
   );
   if (!match) return null;
-  return TRAINING_DIE_MAP[match.training] ?? null;
+  return match.training ?? null;
 }
 
 export function getProtectionCategory(inventory: InventoryItemLike[]): ProtectionCategory {
@@ -219,6 +196,7 @@ export function rollCounterAttackDamage(params: {
 }): { rolls: number[]; total: number } {
   const { damageDiceCount, damageDiceSides, attributeValue } = params;
   const rolls = Array.from({ length: damageDiceCount }, () => rollDie(damageDiceSides));
-  const total = rolls.reduce((s, v) => s + v, 0) + attributeValue;
+  // Bônus fixo pelo degrau do atributo (d4 = +0 ... d20 = +5)
+  const total = rolls.reduce((s, v) => s + v, 0) + getAttributeStep(attributeValue);
   return { rolls, total };
 }
