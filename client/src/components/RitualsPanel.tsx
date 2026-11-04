@@ -52,7 +52,6 @@ interface RitualsPanelProps {
   suspendedConjurations?: Record<string, PokerConjureState>;
   onReleaseRitual?: (ritualId: string) => void;
   onClearLastEffect?: () => void;
-  degradationPenalty?: number;
 }
 
 const RITUAL_TYPES: Array<{ value: RitualType; label: string }> = [
@@ -79,7 +78,6 @@ export default function RitualsPanel({
   suspendedConjurations = {},
   onReleaseRitual,
   onClearLastEffect,
-  degradationPenalty = 0,
 }: RitualsPanelProps) {
   const [showRitualForm, setShowRitualForm] = useState(false);
   const [selectedRitualId, setSelectedRitualId] = useState<string | null>(null);
@@ -598,16 +596,12 @@ export default function RitualsPanel({
                         <label className={`text-[9px] uppercase font-bold block mb-0.5 ${isSelectedRitualActive ? 'text-amber-400' : 'text-purple-400'}`}>Custo</label>
                         <input
                           type="text"
-                          value={degradationPenalty > 0 ? String(getActiveVersion(selectedRitual).cost || '').replace(/\d+/, match => (parseInt(match) + degradationPenalty).toString()) : (getActiveVersion(selectedRitual).cost || '')}
+                          value={getActiveVersion(selectedRitual).cost || ''}
                           onChange={(e) =>
                             onUpdateRitual(selectedRitual.id, updateActiveVersion(selectedRitual, { cost: e.target.value }))
                           }
-                          disabled={degradationPenalty > 0}
-                          title={degradationPenalty > 0 ? `Custo aumentado em +${degradationPenalty} devido à Degradação Mental` : undefined}
                           className={`w-full bg-black/40 p-1.5 outline-none transition-colors border ${
-                            degradationPenalty > 0
-                              ? 'border-red-500/50 text-red-400 cursor-not-allowed opacity-80'
-                              : isSelectedRitualActive ? 'border-amber-500/30 text-amber-100 focus:border-amber-400 text-xs' : 'border-purple-500/50 text-purple-200 focus:border-purple-400 text-[10px]'
+                            isSelectedRitualActive ? 'border-amber-500/30 text-amber-100 focus:border-amber-400 text-xs' : 'border-purple-500/50 text-purple-200 focus:border-purple-400 text-[10px]'
                           }`}
                         />
                       </div>

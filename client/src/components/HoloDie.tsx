@@ -13,6 +13,9 @@ interface HoloDieProps {
   sides: number; // 4, 6, 8, 10, 12 ou 20
   color?: string;
   className?: string;
+  opacity?: number; // multiplica a opacidade das faces (1 = padrão)
+  // Permite girar a geometria arrastando (o número continua parado); duplo clique volta ao início
+  interactive?: boolean;
 }
 
 // ---------- Geometria ----------
@@ -187,6 +190,7 @@ const SURFACE_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
   uniform float uTime;
   uniform float uFlicker;
+  uniform float uOpacity;
   varying vec3 vNormal;
   varying vec3 vViewDir;
   varying float vWorldY;
@@ -197,7 +201,7 @@ const SURFACE_FRAGMENT = /* glsl */ `
     float band = smoothstep(0.0, 0.08, abs(fract(vWorldY * 0.6 - uTime * 0.35) - 0.5));
     float alpha = (0.08 + fresnel * 0.6) * scan * mix(1.8, 1.0, band);
     alpha += vTopFace * (0.22 + 0.06 * sin(uTime * 3.0));
-    gl_FragColor = vec4(uColor * (0.7 + fresnel), alpha * uFlicker);
+    gl_FragColor = vec4(uColor * (0.7 + fresnel), min(alpha * uOpacity, 1.0) * uFlicker);
   }
 `;
 
@@ -287,7 +291,13 @@ const LABEL_SIZE = 1.1;
 
 // ---------- Componente ----------
 
-export default function HoloDie({ sides, color = '#ff1744', className = '' }: HoloDieProps) {
+export default function HoloDie({
+  sides,
+  color = '#ff1744',
+  className = '',
+  opacity = 1,
+  interactive = false,
+}: HoloDieProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const colorRef = useRef(new THREE.Color(color));
 
@@ -319,6 +329,7 @@ export default function HoloDie({ sides, color = '#ff1744', className = '' }: Ho
       uFlicker: { value: 1 },
       uColor: { value: colorRef.current },
       uHighlightNormal: { value: new THREE.Vector3(0, 1, 0) },
+      uOpacity: { value: opacity },
     };
 
     const config = DIE_CONFIG[sides] ?? DEFAULT_DIE_CONFIG;
@@ -414,6 +425,68 @@ export default function HoloDie({ sides, color = '#ff1744', className = '' }: Ho
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
 
+    // Rotação feita pelo usuário (arrastando), composta com o giro automático
+    const userRotation = new THREE.Quaternion();
+    const spinRotation = new THREE.Quaternion();
+    const identity = new THREE.Quaternion();
+    const axisX = new THREE.Vector3(1, 0, 0);
+    const axisY = new THREE.Vector3(0, 1, 0);
+    const dragStep = new THREE.Quaternion();
+    const dragVelocity = { x: 0, y: 0 };
+    let spinAngle = 0;
+    let isDragging = false;
+    let isResetting = false;
+    let lastPointer = { x: 0, y: 0 };
+
+    const applyDrag = (dx: number, dy: number) => {
+      dragStep.setFromAxisAngle(axisY, dx * 0.012);
+      userRotation.premultiply(dragStep);
+      dragStep.setFromAxisAngle(axisX, dy * 0.012);
+      userRotation.premultiply(dragStep);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      isDragging = true;
+      isResetting = false;
+      lastPointer = { x: e.clientX, y: e.clientY };
+      dragVelocity.x = 0;
+      dragVelocity.y = 0;
+      renderer.domElement.setPointerCapture(e.pointerId);
+      renderer.domElement.style.cursor = 'grabbing';
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastPointer.x;
+      const dy = e.clientY - lastPointer.y;
+      lastPointer = { x: e.clientX, y: e.clientY };
+      applyDrag(dx, dy);
+      dragVelocity.x = dx;
+      dragVelocity.y = dy;
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      isDragging = false;
+      if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+        renderer.domElement.releasePointerCapture(e.pointerId);
+      }
+      renderer.domElement.style.cursor = 'grab';
+    };
+    const onDoubleClick = () => {
+      isResetting = true;
+      dragVelocity.x = 0;
+      dragVelocity.y = 0;
+    };
+
+    if (interactive) {
+      const canvas = renderer.domElement;
+      canvas.style.cursor = 'grab';
+      canvas.style.touchAction = 'none';
+      canvas.addEventListener('pointerdown', onPointerDown);
+      canvas.addEventListener('pointermove', onPointerMove);
+      canvas.addEventListener('pointerup', onPointerUp);
+      canvas.addEventListener('pointercancel', onPointerUp);
+      canvas.addEventListener('dblclick', onDoubleClick);
+    }
+
     // Rajadas de glitch em momentos aleatórios
     let glitchUntil = 0;
     let glitchStrength = 0;
@@ -423,7 +496,8 @@ export default function HoloDie({ sides, color = '#ff1744', className = '' }: Ho
     let frameId = 0;
     const animate = () => {
       frameId = requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
+      const dt = Math.min(clock.getDelta(), 0.1);
+      const t = clock.elapsedTime;
 
       if (t >= nextGlitchAt) {
         glitchStrength = 0.4 + Math.random() * 0.6;
@@ -438,13 +512,31 @@ export default function HoloDie({ sides, color = '#ff1744', className = '' }: Ho
         ? 0.5 + Math.random() * 0.5
         : 0.92 + Math.sin(t * 37) * 0.04 + (Math.random() < 0.02 ? -0.3 : 0);
 
-      die.rotation.y = t * (config.spin ?? 0.3);
+      // Inércia depois de soltar e retorno suave após o duplo clique
+      if (!isDragging && (Math.abs(dragVelocity.x) > 0.01 || Math.abs(dragVelocity.y) > 0.01)) {
+        applyDrag(dragVelocity.x, dragVelocity.y);
+        const damping = Math.pow(0.04, dt);
+        dragVelocity.x *= damping;
+        dragVelocity.y *= damping;
+      }
+      if (isResetting) {
+        userRotation.slerp(identity, Math.min(1, dt * 6));
+        if (userRotation.angleTo(identity) < 0.001) {
+          userRotation.identity();
+          isResetting = false;
+        }
+      }
+
+      // O giro automático pausa enquanto o usuário segura o dado
+      if (!isDragging) spinAngle += dt * (config.spin ?? 0.3);
+      spinRotation.setFromAxisAngle(axisY, spinAngle);
+      die.quaternion.copy(userRotation).multiply(spinRotation);
       die.position.y = Math.sin(t * 1.6) * 0.05;
       die.position.x = glitching ? (Math.random() - 0.5) * 0.08 * glitchStrength : 0;
 
-      // Acompanha o centro do dado e encara a câmera
+      // O número acompanha só a posição do dado (não a rotação) e encara a câmera
       tilt.updateMatrixWorld(true);
-      die.localToWorld(label.position.set(0, config.labelHeight, 0));
+      tilt.localToWorld(label.position.set(die.position.x, die.position.y + config.labelHeight, 0));
       label.quaternion.copy(camera.quaternion);
 
       renderer.render(scene, camera);
@@ -454,6 +546,12 @@ export default function HoloDie({ sides, color = '#ff1744', className = '' }: Ho
     return () => {
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
+      const canvas = renderer.domElement;
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('dblclick', onDoubleClick);
       geometry.dispose();
       edgesGeometry.dispose();
       labelGeometry.dispose();
@@ -467,7 +565,13 @@ export default function HoloDie({ sides, color = '#ff1744', className = '' }: Ho
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [sides]);
+  }, [sides, interactive]);
 
-  return <div ref={containerRef} className={`pointer-events-none ${className}`} aria-label={`d${sides}`} />;
+  return (
+    <div
+      ref={containerRef}
+      className={`${interactive ? 'pointer-events-auto' : 'pointer-events-none'} ${className}`}
+      aria-label={`d${sides}`}
+    />
+  );;
 }

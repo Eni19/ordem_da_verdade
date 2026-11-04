@@ -28,6 +28,29 @@ import { FearRouletteOverlay } from '@/components/FearRouletteOverlay';
 import fearEffects, { type FearEffect } from '@/data/fear';
 import type { Card, HandGrade, SpellEffect } from '@/utils/pokerLogic';
 import {
+  MAX_WOUNDS,
+  WOUND_LABELS,
+  addWound,
+  applyDamage,
+  applyHealing,
+  chooseWound,
+  createHalfMarker,
+  getWoundDie,
+  moveHalfMarker,
+  normalizeVitality,
+  reactivateHalfMarker,
+  removeWound,
+  setCurrentHp,
+  setMaxHp,
+  totalWounds,
+  type HalfMarker,
+  type VitalityState,
+  type WoundAttribute,
+  type Wounds,
+} from '@/utils/vitality';
+import type { VitalityHandlers } from '@/components/VitalityTracker';
+import WoundChoiceModal, { WOUND_COLORS } from '@/components/WoundChoiceModal';
+import {
   getAttributeStep,
   legacyAttributeValueToDie,
   normalizePericiaDie,
@@ -206,6 +229,7 @@ interface LoadedRitual extends Partial<Omit<Ritual, 'versions'>> {
 
 interface CharacterData {
   name: string;
+  vocation: string;
   attributes: {
     físico: number;
     mental: number;
@@ -214,7 +238,8 @@ interface CharacterData {
   skills: Skill[];
   pericias: Pericia[];
   hp: { current: number; max: number };
-  sanity: { current: number; max: number; degradationLevel?: number };
+  sanity: { current: number; max: number };
+  sanityDie: number; // faces do dado de Sanidade (4-20)
   hope: number;
   evasion: {
     protection: EvasionProtection;
@@ -228,8 +253,12 @@ interface CharacterData {
   paranormalPowers: ParanormalPower[];
   rituals: Ritual[];
   activeFearTags: ActiveFearTag[];
-  vitalityClock: { cuts: number };
   traumas: Trauma[];
+  wounds: Wounds;
+  halfMarker: HalfMarker | null; // Marco de Metade (null = indisponível)
+  pendingWoundChoices: number; // Ferimentos aguardando escolha de atributo
+  injuryTestPending: boolean;
+  terminal: boolean; // quarto Ferimento: fora de combate
 }
 
 interface SkillRollRequest {
@@ -404,6 +433,7 @@ export default function CharacterSheet() {
   const [isManagerOpen, setIsManagerOpen] = useState(false);
   const [character, setCharacter] = useState<CharacterData>({
     name: 'Seu Personagem',
+    vocation: '',
     attributes: {
       físico: 6,
       mental: 6,
@@ -417,6 +447,7 @@ export default function CharacterSheet() {
     ],
     hp: { current: 20, max: 20 },
     sanity: { current: 10, max: 10 },
+    sanityDie: 6,
     hope: 3,
     evasion: {
       protection: 'none',
@@ -429,8 +460,12 @@ export default function CharacterSheet() {
     paranormalPowers: [],
     rituals: [],
     activeFearTags: [],
-    vitalityClock: { cuts: 0 },
     traumas: [],
+    wounds: { físico: 0, mental: 0 },
+    halfMarker: createHalfMarker(20),
+    pendingWoundChoices: 0,
+    injuryTestPending: false,
+    terminal: false,
   });
 
   const activeFearTags = character.activeFearTags || [];
@@ -507,8 +542,14 @@ export default function CharacterSheet() {
     paranormalPowers: character.paranormalPowers,
     rituals: character.rituals,
     activeFearTags: character.activeFearTags,
-    vitalityClock: character.vitalityClock,
     traumas: character.traumas,
+    wounds: character.wounds,
+    halfMarker: character.halfMarker,
+    pendingWoundChoices: character.pendingWoundChoices,
+    injuryTestPending: character.injuryTestPending,
+    terminal: character.terminal,
+    vocation: character.vocation,
+    sanityDie: character.sanityDie,
   }), [character]);
 
   const handleSaveToCloud = async () => {
@@ -561,6 +602,7 @@ export default function CharacterSheet() {
     } catch { /* ignore */ }
     setCharacter({
       name: 'Novo Personagem',
+      vocation: '',
       attributes: { físico: 6, mental: 6, emoção: 6 },
       skills: [],
       pericias: [
@@ -570,6 +612,7 @@ export default function CharacterSheet() {
       ],
       hp: { current: 20, max: 20 },
       sanity: { current: 10, max: 10 },
+      sanityDie: 6,
       hope: 3,
       evasion: { protection: 'none', defensiveCharges: 3, maxDefensiveCharges: 2 },
       inventory: [],
@@ -578,8 +621,12 @@ export default function CharacterSheet() {
       paranormalPowers: [],
       rituals: [],
       activeFearTags: [],
-      vitalityClock: { cuts: 0 },
       traumas: [],
+      wounds: { físico: 0, mental: 0 },
+      halfMarker: createHalfMarker(20),
+      pendingWoundChoices: 0,
+      injuryTestPending: false,
+      terminal: false,
     });
   };
 
@@ -804,6 +851,14 @@ export default function CharacterSheet() {
     setCharacter({ ...character, name: e.target.value });
   };
 
+  const handleVocationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setCharacter({ ...character, vocation: e.target.value });
+  };
+
+  const handleSanityDieChange = (steps: number) => {
+    setCharacter((prev) => ({ ...prev, sanityDie: shiftAttributeDie(prev.sanityDie ?? 6, steps) }));
+  };
+
   const handleAttributeChange = (attr: keyof typeof character.attributes, value: number) => {
     setCharacter({
       ...character,
@@ -982,85 +1037,48 @@ export default function CharacterSheet() {
     setOpenSidebar(null);
   };
 
-  const handleVitalChange = (type: 'hp' | 'sanity', field: 'current' | 'max' | 'degradationLevel', value: number): void => {
+  const handleVitalChange = (type: 'sanity', field: 'current' | 'max', value: number): void => {
     setCharacter((prev) => {
-      let nextChar = { ...prev };
-      
-      if (type === 'sanity' && field === 'degradationLevel') {
-        let newDegradation = value;
-        let newFearTags = prev.activeFearTags ? [...prev.activeFearTags] : [];
-        
-        // Remove old degradation tags
-        newFearTags = newFearTags.filter(t => !['DM1', 'DM2'].includes(t.effectResult || ''));
-        
-        if (newDegradation >= 3) {
-          // Colapso! Reset to 0 and trigger fear roulette automatically
-          newDegradation = 0;
-          setTimeout(() => {
-            handleRollDirectFear();
-          }, 100);
-        } else if (newDegradation === 1) {
-          newFearTags.push({
-            id: Date.now().toString() + '-dm1',
-            effectName: 'Estresse Mental',
-            effectDescription: 'O custo para ativar qualquer Habilidade ou Ritual aumenta em +1 Ponto de Determinação (PD).',
-            effectNarrative: 'O cérebro entra em estado de alerta, dificultando o foco.',
-            rollTotal: 0,
-            bonusApplied: 0,
-            sourceInsanityId: 'degradation',
-            sourceInsanityName: 'Degradação Mental',
-            effectResult: 'DM1'
-          });
-        } else if (newDegradation === 2) {
-          newFearTags.push({
-            id: Date.now().toString() + '-dm2',
-            effectName: 'Fadiga Mental',
-            effectDescription: 'O custo para ativar qualquer Habilidade ou Ritual aumenta em +2 Pontos de Determinação (PD).',
-            effectNarrative: 'O esforço drena as últimas reservas de sanidade.',
-            rollTotal: 0,
-            bonusApplied: 0,
-            sourceInsanityId: 'degradation',
-            sourceInsanityName: 'Degradação Mental',
-            effectResult: 'DM2'
-          });
-        }
-        
-        nextChar.activeFearTags = newFearTags;
-        nextChar.sanity = { ...prev.sanity, degradationLevel: newDegradation };
-      } else {
-        nextChar[type] = { ...prev[type], [field]: value };
-      }
-      
+      const nextChar = { ...prev };
+      nextChar[type] = { ...prev[type], [field]: value };
       return nextChar;
     });
   };
 
-  const handleHopeChange = (value: number) => {
-    setCharacter({ ...character, hope: value });
+  // Vitalidade, Marcos e Ferimentos: toda a regra fica em utils/vitality
+  const pickVitality = (c: CharacterData): VitalityState => ({
+    hp: c.hp,
+    halfMarker: c.halfMarker,
+    wounds: c.wounds,
+    pendingWoundChoices: c.pendingWoundChoices,
+    injuryTestPending: c.injuryTestPending,
+    terminal: c.terminal,
+  });
+  const updateVitality = (update: (state: VitalityState) => VitalityState) => {
+    setCharacter((prev) => ({ ...prev, ...update(pickVitality(prev)) }));
   };
 
-  const handleVitalityCutsChange = (rawCuts: number) => {
-    const newCuts = Math.max(0, rawCuts);
+  const handleDamage = (amount: number) => updateVitality((s) => applyDamage(s, amount));
 
-    if (newCuts < 3) {
-      setCharacter({ ...character, vitalityClock: { cuts: newCuts } });
-      return;
-    }
+  const vitalityHandlers: VitalityHandlers = {
+    onDamage: handleDamage,
+    onHeal: (amount) => updateVitality((s) => applyHealing(s, amount)),
+    onSetCurrent: (value) => updateVitality((s) => setCurrentHp(s, value)),
+    onSetMax: (value) => updateVitality((s) => setMaxHp(s, value)),
+    onMoveHalfMarker: (value) => updateVitality((s) => moveHalfMarker(s, value)),
+    onReactivateHalfMarker: () => updateVitality(reactivateHalfMarker),
+    onResolveInjuryTest: () => updateVitality((s) => ({ ...s, injuryTestPending: false })),
+    onSetTerminal: (terminal) => updateVitality((s) => ({ ...s, terminal })),
+  };
 
-    const currentTraumas = character.traumas || [];
-    if (currentTraumas.length >= 3) {
-      setCharacter({ ...character, vitalityClock: { cuts: 0 } });
-      alert('O Relógio de Vitalidade se esgotou e o personagem já possui 3 Traumas. A dor sobrepuja a consciência: ele entra em colapso, cai Inconsciente e "apaga" da cena.');
-      return;
-    }
+  const handleChooseWound = (attribute: WoundAttribute) => updateVitality((s) => chooseWound(s, attribute));
 
-    const newTrauma: Trauma = { id: Date.now().toString(), type: null };
-    setCharacter({
-      ...character,
-      vitalityClock: { cuts: 0 },
-      traumas: [...currentTraumas, newTrauma],
-    });
-    setOpenSidebar('insanity');
+  // Ajuste manual pelo quadrado do Ferimento no atributo (não mexe em PV nem nos Marcos)
+  const handleWoundChange = (attribute: WoundAttribute, delta: 1 | -1) =>
+    updateVitality((s) => (delta > 0 ? addWound(s, attribute) : removeWound(s, attribute)));
+
+  const handleHopeChange = (value: number) => {
+    setCharacter({ ...character, hope: value });
   };
 
   const handleAddTrauma = (type?: TraumaType) => {
@@ -1119,8 +1137,7 @@ export default function CharacterSheet() {
   const handleCloseActiveDefense = () => setActiveDefenseType(null);
   const handleSpendDefensiveChargeForDefense = () =>
     handleDefensiveChargesChange(spendDefensiveCharge(character.evasion.defensiveCharges));
-  const handleApplyActiveDefenseDamage = (amount: number) =>
-    handleVitalChange('hp', 'current', Math.max(0, character.hp.current - amount));
+  const handleApplyActiveDefenseDamage = (amount: number) => handleDamage(amount);
 
   const handleAddInventoryItem = (data?: Partial<InventoryItem>, weaponData?: Partial<Weapon>) => {
     const newId = Date.now().toString();
@@ -1488,11 +1505,6 @@ export default function CharacterSheet() {
       const type = character.rituals.find(r => r.id === ritualId)
         ?.versions[character.rituals.find(r => r.id === ritualId)?.activeVersion || 0]?.type || 'suporte';
       setLastConjuredEffect({ ritualId, effect, type });
-
-      // Apply mental degradation if the result was a failure or disaster
-      if (effect === 'Falha' || effect === 'Desastre') {
-        handleVitalChange('sanity', 'degradationLevel', (character.sanity.degradationLevel || 0) + 1);
-      }
 
       // If it was a suspended conjuration that we just concluded, remove it from suspended list
       if (suspendedConjurations[ritualId]) {
@@ -1938,10 +1950,8 @@ export default function CharacterSheet() {
       // Only spread known-safe scalar/object fields from loaded data
       // Arrays are handled explicitly below to avoid undefined overwrites
       name: typeof data.name === 'string' ? data.name : prev.name,
-      hp: data.hp ? {
-        current: Number(data.hp.current ?? prev.hp.current),
-        max: Number(data.hp.max ?? prev.hp.max),
-      } : prev.hp,
+      vocation: typeof data.vocation === 'string' ? data.vocation : '',
+      sanityDie: typeof data.sanityDie === 'number' ? data.sanityDie : 6,
       sanity: data.sanity ? {
         current: Number(data.sanity.current ?? prev.sanity.current),
         max: Number(data.sanity.max ?? prev.sanity.max),
@@ -1974,16 +1984,17 @@ export default function CharacterSheet() {
         ),
       },
       activeFearTags: Array.isArray((data as any).activeFearTags)
-        ? (data as any).activeFearTags.map((tag: ActiveFearTag) => ({
+        ? (data as any).activeFearTags
+          // Tags da antiga Degradação Mental (DM1/DM2) não existem mais
+          .filter((tag: ActiveFearTag) => !String(tag.effectResult).startsWith('DM'))
+          .map((tag: ActiveFearTag) => ({
           ...tag,
           selectedAttribute: normalizeAttributeKey(tag.selectedAttribute),
           secondaryAttribute: normalizeAttributeKey(tag.secondaryAttribute),
         }))
         : (prev.activeFearTags || []),
-      vitalityClock: (data as any).vitalityClock
-        ? { cuts: Math.max(0, Math.min(2, Number((data as any).vitalityClock.cuts ?? 0))) }
-        : (prev.vitalityClock || { cuts: 0 }),
       traumas: Array.isArray((data as any).traumas) ? (data as any).traumas : (prev.traumas || []),
+      ...normalizeVitality({ ...(data as any), hp: data.hp ?? prev.hp }, prev.hp.max),
     }));
 
     // Update cloud tracking
@@ -2209,13 +2220,22 @@ export default function CharacterSheet() {
           )}
         </div>
         <div className="w-full md:pr-4">
-          <input
-            type="text"
-            value={character.name}
-            onChange={handleNameChange}
-            className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary w-full mb-2"
-            placeholder="Nome do Personagem"
-          />
+          <div className="flex gap-2 mb-2">
+            <input
+              type="text"
+              value={character.name}
+              onChange={handleNameChange}
+              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary flex-[3] min-w-0"
+              placeholder="Nome do Personagem"
+            />
+            <input
+              type="text"
+              value={character.vocation}
+              onChange={handleVocationChange}
+              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary flex-[2] min-w-0"
+              placeholder="Vocação"
+            />
+          </div>
 
           {/* Save/Load Buttons (Cloud Only) */}
           <SaveLoad
@@ -2245,16 +2265,14 @@ export default function CharacterSheet() {
         <div className="flex flex-col md:flex-row gap-2 md:gap-4 mt-4">
           <div className="flex-1 min-w-0">
             <VitalStats
-              hp={character.hp}
+              vitality={pickVitality(character)}
+              vitalityHandlers={vitalityHandlers}
               sanity={character.sanity}
-              onHpChange={(field, value) => handleVitalChange('hp', field, value)}
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
-              vitalityCuts={character.vitalityClock?.cuts || 0}
-              onVitalityCutsChange={handleVitalityCutsChange}
               fearTags={activeFearTags.map((tag) => {
                 const rawName = tag.effectName || (tag as any).label || '';
-                const cleanName = rawName.replace(/^(dm[12]|1º|2º|\d+º|[\s-])+/gi, '');
-                const prefix = tag.effectResult.startsWith('DM') ? '' : `${tag.effectResult}: `;
+                const cleanName = rawName.replace(/^(1º|2º|\d+º|[\s-])+/gi, '');
+                const prefix = `${tag.effectResult}: `;
                 return {
                   id: tag.id,
                   label: `${prefix}${cleanName}${tag.selectedAttribute ? ` (${ATTRIBUTE_LABELS[tag.selectedAttribute]})` : ''}`
@@ -2292,7 +2310,7 @@ export default function CharacterSheet() {
       <div className="flex flex-col md:flex-row flex-1 gap-2 md:gap-4 p-2 md:p-4 overflow-hidden pr-0">
         {/* Left Column - Attributes */}
         <div className="flex-shrink-0 w-full md:w-40 overflow-y-auto pb-8 relative [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-          <h2 className="font-display text-2xl leading-[0.75] text-primary uppercase text-center mb-3">Atributos</h2>
+          <h2 className="font-display text-2xl leading-[0.75] text-primary uppercase text-center mb-6 md:mb-7">Atributos</h2>
           <div className="grid grid-cols-3 md:grid-cols-1 gap-2 md:gap-4">
             {ATTRIBUTE_KEYS.map((attr) => (
               <AttributeHexagon
@@ -2301,6 +2319,18 @@ export default function CharacterSheet() {
                 value={getEffectiveAttributeValue(attr)}
                 onChange={(val) => handleAttributeChange(attr, val)}
                 isFearAffected={isFearAffectedAttribute(attr)}
+                woundDie={
+                  attr === 'físico' ? getWoundDie(character.wounds.físico)
+                    : attr === 'mental' ? getWoundDie(character.wounds.mental)
+                      : null
+                }
+                woundColor={attr === 'mental' ? WOUND_COLORS.mental : WOUND_COLORS.físico}
+                woundLabel={attr === 'mental' ? WOUND_LABELS.mental : WOUND_LABELS.físico}
+                woundCount={attr === 'mental' ? character.wounds.mental : character.wounds.físico}
+                canIncreaseWound={totalWounds(character.wounds) < MAX_WOUNDS}
+                onWoundChange={(delta) => {
+                  if (attr === 'físico' || attr === 'mental') handleWoundChange(attr, delta);
+                }}
               />
             ))}
           </div>
@@ -2338,7 +2368,6 @@ export default function CharacterSheet() {
               onUpdateSkill={handleUpdateSkill}
               onDeleteSkill={handleDeleteSkill}
               onReorderSkills={handleReorderSkills}
-              degradationPenalty={character.sanity.degradationLevel || 0}
             />
           </div>
         </div>
@@ -2471,6 +2500,15 @@ export default function CharacterSheet() {
         meleeWeapons={meleeWeaponOptions}
       />
 
+      {/* Escolha do atributo de cada Ferimento gerado ao atravessar um Marco */}
+      {character.pendingWoundChoices > 0 && (
+        <WoundChoiceModal
+          wounds={character.wounds}
+          pendingCount={character.pendingWoundChoices}
+          onChoose={handleChooseWound}
+        />
+      )}
+
       {/* Character Manager Modal */}
       <CharacterManager
         isOpen={isManagerOpen}
@@ -2513,7 +2551,8 @@ export default function CharacterSheet() {
         onInsanityRemove={handleRemoveInsanity}
         onInsanityUpdate={handleUpdateInsanity}
         onInsanityInvoke={handleInvokeInsanity}
-        onRollNewFear={handleRollDirectFear}
+        sanityDie={character.sanityDie ?? 6}
+        onSanityDieChange={handleSanityDieChange}
         onRemoveFearTag={handleRemoveFearTag}
         onOpenFearTagDetails={handleOpenFearTagDetails}
         traumas={character.traumas || []}
@@ -2540,7 +2579,6 @@ export default function CharacterSheet() {
         onReleaseRitual={handleReleaseRitual}
         lastConjuredEffect={lastConjuredEffect}
         onClearLastEffect={() => setLastConjuredEffect(null)}
-        degradationPenalty={character.sanity.degradationLevel || 0}
       />
 
       {isConjurationOverlayOpen && pokerConjureState && (

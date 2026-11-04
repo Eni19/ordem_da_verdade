@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronLeft, Trash2, Plus } from 'lucide-react';
+import { ChevronLeft, Trash2, Plus, Minus } from 'lucide-react';
 import anime from 'animejs';
 import TextMorph from './TextMorph';
+import HoloDie from './HoloDie';
+import { ATTRIBUTE_DICE } from '@/utils/dice';
 
 interface Insanity {
   id: string;
@@ -79,7 +81,8 @@ interface InsanityPanelProps {
   onInsanityRemove: (id: string) => void;
   onInsanityUpdate: (id: string, insanity: Insanity) => void;
   onInsanityInvoke?: (insanity: Insanity, action?: 'fobia-mestre' | 'fobia-jogador' | 'mania-complicacao' | 'mania-influencia') => void;
-  onRollNewFear: () => void;
+  sanityDie: number; // faces do dado de Sanidade (4-20)
+  onSanityDieChange: (steps: number) => void;
   onRemoveFearTag: (id: string) => void;
   onOpenFearTagDetails: (id: string) => void;
   traumas: Trauma[];
@@ -209,7 +212,8 @@ export default function InsanityPanel({
   onInsanityRemove,
   onInsanityUpdate,
   onInsanityInvoke,
-  onRollNewFear,
+  sanityDie,
+  onSanityDieChange,
   onRemoveFearTag,
   onOpenFearTagDetails,
   traumas,
@@ -306,7 +310,7 @@ export default function InsanityPanel({
           {/* Insanities Section */}
           <div>
             <div className="flex items-center justify-between mb-3 border-b-2 border-orange-500 pb-2">
-              <h3 className="font-display text-lg text-orange-300 uppercase">Insanidades</h3>
+              <h3 className="font-display text-lg text-orange-300 uppercase">Fobias e Manias</h3>
               <button
                 onClick={() => setShowInsanityForm((prev) => !prev)}
                 className="bg-orange-500 text-black font-bold px-2 py-1 hover:bg-orange-400 transition-colors flex items-center gap-1 text-xs uppercase"
@@ -483,15 +487,26 @@ export default function InsanityPanel({
           {/* Sanity Section */}
           <div>
             <div className="flex items-center justify-between mb-3 border-b-2 border-orange-500 pb-2">
-              <h3 className="font-display text-lg text-orange-300 uppercase">Sanidade</h3>
-              <button
-                onClick={onRollNewFear}
-                className="bg-zinc-400 text-black font-bold px-2 py-1 hover:bg-zinc-300 transition-colors flex items-center gap-1 text-xs uppercase animate-pulse shadow-[0_0_8px_rgba(161,161,170,0.2)]"
-                title="Acionar um novo efeito de medo na roleta"
-              >
-                <Plus size={14} />
-                Acionar Medo
-              </button>
+              <h3 className="font-display text-lg text-orange-300 uppercase">Insanidade</h3>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => onSanityDieChange(-1)}
+                  disabled={sanityDie <= ATTRIBUTE_DICE[0]}
+                  className="bg-orange-500 text-black font-bold p-1 hover:bg-orange-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-orange-500"
+                  title="Diminuir o dado de Sanidade"
+                >
+                  <Minus size={14} />
+                </button>
+                <span className="font-mono font-bold text-orange-300 text-sm w-9 text-center">d{sanityDie}</span>
+                <button
+                  onClick={() => onSanityDieChange(1)}
+                  disabled={sanityDie >= ATTRIBUTE_DICE[ATTRIBUTE_DICE.length - 1]}
+                  className="bg-orange-500 text-black font-bold p-1 hover:bg-orange-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-orange-500"
+                  title="Aumentar o dado de Sanidade"
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
             </div>
 
             <div
@@ -512,8 +527,15 @@ export default function InsanityPanel({
               </div>
               <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_transparent_40%,_rgba(0,0,0,0.8)_100%)] pointer-events-none z-0"></div>
 
+              {/* Dado de Sanidade no centro do quadro (só renderiza com o painel aberto) */}
+              {isOpen && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[5]">
+                  <HoloDie sides={sanityDie} color="#f97316" opacity={2.2} interactive className="w-72 h-72" />
+                </div>
+              )}
+
               {activeFearTags.length === 0 ? (
-                <div className="absolute inset-0 flex items-center justify-center text-xs text-orange-400/60 pointer-events-none z-10">
+                <div className="absolute inset-x-0 bottom-4 flex justify-center text-xs text-orange-400/60 pointer-events-none z-10">
                   Nenhum efeito de medo ativo.
                 </div>
               ) : (
