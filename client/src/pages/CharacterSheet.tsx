@@ -598,6 +598,17 @@ export default function CharacterSheet() {
     setCharacter((prev) => ({ ...prev, pavor: { active: true, source } }));
   };
 
+  // Abraçando o Pavor: custa 5 de Determinação
+  const PAVOR_EMBRACE_COST = 5;
+  const handleEmbracePavor = (): boolean => {
+    if (character.sanity.current < PAVOR_EMBRACE_COST) return false;
+    setCharacter((prev) => ({
+      ...prev,
+      sanity: { ...prev.sanity, current: Math.max(0, prev.sanity.current - PAVOR_EMBRACE_COST) },
+    }));
+    return true;
+  };
+
   const handleEndPavor = () => {
     setCharacter((prev) => ({ ...prev, pavor: { ...prev.pavor, active: false } }));
   };
@@ -1891,7 +1902,13 @@ export default function CharacterSheet() {
 
         {/* Right Column - Dice */}
         <div ref={diceRollerRef} className="flex-shrink-0 w-full md:w-56 pr-0 md:pr-4">
-          <DiceRoller rollRequest={delayedRoll} damageRollRequest={delayedDamageRoll} />
+          <DiceRoller
+            rollRequest={delayedRoll}
+            damageRollRequest={delayedDamageRoll}
+            onPavorOvercome={handleEndPavor}
+            onEmbracePavor={handleEmbracePavor}
+            canEmbracePavor={character.sanity.current >= PAVOR_EMBRACE_COST}
+          />
         </div>
       </div>
 

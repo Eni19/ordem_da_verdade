@@ -50,6 +50,11 @@ interface BonusDie {
 }
 
 interface DiceRollerProps {
+  // Vencendo o Pavor: o Dado de Pavor tirou 1 e o efeito de medo termina
+  onPavorOvercome?: () => void;
+  // Abraçando o Pavor: tenta gastar 5 de Determinação; retorna se conseguiu
+  onEmbracePavor?: () => boolean;
+  canEmbracePavor?: boolean;
   rollRequest: SkillRollRequest | null;
   damageRollRequest: DamageRollRequest | null;
 }
@@ -69,7 +74,13 @@ function AnnulSlash() {
   );
 }
 
-export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRollerProps) {
+export default function DiceRoller({
+  rollRequest,
+  damageRollRequest,
+  onPavorOvercome,
+  onEmbracePavor,
+  canEmbracePavor = false,
+}: DiceRollerProps) {
   const [isRolling, setIsRolling] = useState(false);
   const [history, setHistory] = useState<DiceResult[]>([]);
   const [criticalHistory, setCriticalHistory] = useState<Array<{ value: number; timestamp: string }>>([]);
@@ -92,6 +103,11 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
   const [pavorValue, setPavorValue] = useState<number | null>(null);
   const pavorValueRef = useRef<number | null>(null);
   pavorValueRef.current = pavorValue;
+  // Abraçando o Pavor: no teste atual, o Dado de Pavor vira dado bônus (não anula, soma)
+  const [pavorEmbraced, setPavorEmbraced] = useState(false);
+  const pavorEmbracedRef = useRef(false);
+  pavorEmbracedRef.current = pavorEmbraced;
+  const pavorOvercome = pavorValue === 1;
   const [lastAttackWeapon, setLastAttackWeapon] = useState<SkillRollRequest | null>(null);
   const [woundPenalty, setWoundPenalty] = useState<number | null>(null);
   // Dados extras do teste atual (escolhidos no menu da perícia)
@@ -118,8 +134,12 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
   const rollAttributeValue = (attributeDie: number) => Math.floor(Math.random() * attributeDie) + 1;
 
   // Pavor: um dado com valor menor que o do Dado de Pavor é anulado (vale 0)
-  const isAnnulled = (value: number, pavor: number | null = pavorValueRef.current) => pavor !== null && value < pavor;
-  const effectiveValue = (value: number, pavor: number | null = pavorValueRef.current) => (isAnnulled(value, pavor) ? 0 : value);
+  // Pavor que anula no momento (nenhum se o pavor foi abraçado)
+  const annullingPavor = () => (pavorEmbracedRef.current ? null : pavorValueRef.current);
+  const isAnnulled = (value: number, pavor: number | null = annullingPavor()) => pavor !== null && value < pavor;
+  const effectiveValue = (value: number, pavor: number | null = annullingPavor()) => (isAnnulled(value, pavor) ? 0 : value);
+  // Valor somado pelo Dado de Pavor abraçado
+  const embracedPavorBonus = () => (pavorEmbracedRef.current ? pavorValueRef.current ?? 0 : 0);
 
   // Marca 4: um 4 (não anulado) no dado de Atributo ou de Perícia ativa o Dado de Ferimento do atributo
   const rollWoundPenalty = (attributeRoll: number, trainingRoll: number): number | null => {
@@ -152,11 +172,17 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
       formulaParts.push(modifier > 0 ? `+ ${modifier}` : `- ${Math.abs(modifier)}`);
     }
     if (penalty !== null) formulaParts.push(`- 1d${request.woundDie} (Ferimento)`);
-    if (pavorValueRef.current !== null) formulaParts.push(`[Pavor d${request.pavorDie}: ${pavorValueRef.current}]`);
+    if (pavorValueRef.current !== null) {
+      formulaParts.push(
+        pavorEmbracedRef.current
+          ? `+ 1d${request.pavorDie} (Pavor abraçado)`
+          : `[Pavor d${request.pavorDie}: ${pavorValueRef.current}]`
+      );
+    }
 
     return {
       formula: formulaParts.join(' ').replace('+ -', '- '),
-      total: effectiveValue(attributeRoll) + effectiveValue(trainingRoll) + bonusSum + modifier - (penalty ?? 0),
+      total: effectiveValue(attributeRoll) + effectiveValue(trainingRoll) + bonusSum + embracedPavorBonus() + modifier - (penalty ?? 0),
       rolls,
       timestamp: new Date().toLocaleTimeString('pt-BR', {
         hour: '2-digit',
@@ -458,6 +484,8 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
     setWoundPenalty(null);
     setPavorValue(null);
     pavorValueRef.current = null;
+    setPavorEmbraced(false);
+    pavorEmbracedRef.current = false;
     setBonusDice([]);
     bonusDiceRef.current = [];
     setIsRolling(true);
@@ -497,6 +525,10 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
       const pavor = rollRequest.pavorDie ? Math.floor(Math.random() * rollRequest.pavorDie) + 1 : null;
       setPavorValue(pavor);
       pavorValueRef.current = pavor;
+      if (pavor === 1) {
+        // Vencendo o Pavor: o efeito de medo termina (depois que o resultado aparece)
+        setTimeout(() => onPavorOvercome?.(), 900);
+      }
 
       triggerDisplayOutcome(baseAttributeRoll, baseTrainingRoll, criticalDice, criticalThreshold);
 
@@ -711,11 +743,32 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
   const TRAINING_COLOR = '#a855f7';
   const BONUS_COLOR = '#f59e0b';
   const PAVOR_COLOR = '#7f1d1d';
+  const annulPavor = pavorEmbraced ? null : pavorValue;
+  const canClickPavor =
+    !isRolling && isReRolling === null && pavorValue !== null && !pavorEmbraced && !pavorOvercome && !!onEmbracePavor;
+
+  // Abraçando o Pavor: gasta 5 de Determinação e converte o Dado de Pavor em dado bônus
+  const embracePavor = () => {
+    if (!canClickPavor || !canEmbracePavor || !onEmbracePavor?.()) return;
+    pavorEmbracedRef.current = true;
+    setPavorEmbraced(true);
+    // Dados que estavam anulados voltam a contar (e um 4 deles pode ativar a Marca 4)
+    const penalty = woundPenalty ?? rollWoundPenalty(displayRolls[0], displayRolls[1]);
+    setWoundPenalty(penalty);
+    setHistory((prev) =>
+      prev.length
+        ? [{ ...buildSkillResult(displayRolls[0], displayRolls[1], penalty), timestamp: prev[0].timestamp }, ...prev.slice(1)]
+        : prev
+    );
+    const pavorDieEl = containerRef.current?.querySelector('.pavor-die');
+    if (pavorDieEl) anime({ targets: pavorDieEl, scale: [1, 1.18, 1], rotate: [0, 8, 0], duration: 600, easing: 'easeOutBack' });
+  };
 
   const hasSkillResult = displayMode === 'skill' && displayRolls.length >= 2 && !!rollRequest;
   const skillTotal = hasSkillResult
-    ? effectiveValue(displayRolls[0], pavorValue) + effectiveValue(displayRolls[1], pavorValue)
-      + bonusDice.reduce((sum, die) => sum + effectiveValue(die.value, pavorValue), 0)
+    ? effectiveValue(displayRolls[0], annulPavor) + effectiveValue(displayRolls[1], annulPavor)
+      + bonusDice.reduce((sum, die) => sum + effectiveValue(die.value, annulPavor), 0)
+      + (pavorEmbraced ? pavorValue ?? 0 : 0)
       + (rollRequest!.modifier || 0) - (woundPenalty ?? 0)
     : null;
   const customTotal = displayMode === 'custom' && displayRolls.length > 0
@@ -801,7 +854,7 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
       duration: 380,
       easing: 'easeOutExpo',
     });
-  }, [isBusy, pavorValue, displayRolls, bonusDice]);
+  }, [isBusy, pavorValue, pavorEmbraced, displayRolls, bonusDice]);
 
   // Histórico: o registro mais novo entra deslizando
   const historyListRef = useRef<HTMLDivElement>(null);
@@ -821,7 +874,7 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
   ) => {
     const isFour = !isRolling && woundPenalty !== null && value === 4;
     const busy = isRolling || isReRolling === kind;
-    const annulled = !busy && value !== undefined && isAnnulled(value, pavorValue);
+    const annulled = !busy && value !== undefined && isAnnulled(value, annulPavor);
     return (
       <div className="flex flex-col items-center gap-1 min-w-0">
         <button
@@ -948,7 +1001,7 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
                 <div className="flex items-center justify-center gap-1.5 mb-3">
                   {rollRequest!.bonusDiceSides!.map((sides, i) => {
                     const value = isRolling ? Math.floor(Math.random() * sides) + 1 : bonusDice[i]?.value;
-                    const annulled = !isRolling && value !== undefined && isAnnulled(value, pavorValue);
+                    const annulled = !isRolling && value !== undefined && isAnnulled(value, annulPavor);
                     return (
                       <div key={i} className="flex flex-col items-center gap-0.5">
                         <div
@@ -969,25 +1022,59 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
 
               {/* Dado de Pavor: anula os dados com valor menor que o dele */}
               {rollRequest?.pavorDie && (
-                <div className="pavor-row flex items-center gap-2 mb-3 border border-red-950 bg-red-950/20 p-1.5">
-                  <div
-                    className="pavor-die relative w-12 h-12 shrink-0 bg-black border overflow-hidden"
-                    style={{ borderColor: PAVOR_COLOR, boxShadow: isRolling ? `0 0 12px ${PAVOR_COLOR}` : `inset 0 0 14px ${PAVOR_COLOR}aa` }}
+                <div
+                  className="pavor-row flex items-center gap-2 mb-3 border p-1.5 transition-colors duration-500"
+                  style={{
+                    borderColor: pavorEmbraced ? `${BONUS_COLOR}88` : pavorOvercome ? '#52525b' : '#450a0a',
+                    backgroundColor: pavorEmbraced ? `${BONUS_COLOR}14` : 'rgba(69,10,10,0.2)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={embracePavor}
+                    disabled={!canClickPavor || !canEmbracePavor}
+                    title={
+                      !canClickPavor
+                        ? undefined
+                        : canEmbracePavor
+                          ? 'Abraçar o Pavor: gastar 5 de Determinação para somar este dado ao teste'
+                          : 'Abraçar o Pavor exige 5 de Determinação'
+                    }
+                    className={`pavor-die relative w-12 h-12 shrink-0 bg-black border overflow-hidden transition-shadow ${
+                      canClickPavor && canEmbracePavor ? 'cursor-pointer hover:shadow-[0_0_14px_rgba(245,158,11,0.6)]' : 'cursor-default'
+                    }`}
+                    style={{
+                      borderColor: pavorEmbraced ? BONUS_COLOR : PAVOR_COLOR,
+                      boxShadow: isRolling ? `0 0 12px ${PAVOR_COLOR}` : `inset 0 0 14px ${pavorEmbraced ? BONUS_COLOR : PAVOR_COLOR}aa`,
+                    }}
                   >
                     <HoloDie
                       sides={rollRequest.pavorDie}
                       label={isRolling ? Math.floor(Math.random() * rollRequest.pavorDie) + 1 : pavorValue ?? '–'}
                       rolling={isRolling}
-                      color={PAVOR_COLOR}
+                      color={pavorEmbraced ? BONUS_COLOR : PAVOR_COLOR}
                       opacity={2.4}
                       labelFontFamily={INSANITY_DIE_FONT}
                       className="absolute inset-0"
                     />
-                  </div>
+                  </button>
                   <div className="leading-tight min-w-0">
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-red-400/80">Pavor · d{rollRequest.pavorDie}</div>
+                    <div
+                      className="text-[10px] font-bold uppercase tracking-widest"
+                      style={{ color: pavorEmbraced ? BONUS_COLOR : pavorOvercome ? '#a1a1aa' : 'rgba(248,113,113,0.8)' }}
+                    >
+                      {pavorEmbraced ? 'Pavor abraçado' : pavorOvercome ? 'Pavor vencido' : `Pavor · d${rollRequest.pavorDie}`}
+                    </div>
                     <div className="text-[10px] font-mono text-white/40">
-                      {isRolling || pavorValue === null ? 'rolando…' : `anula dados abaixo de ${pavorValue}`}
+                      {isRolling || pavorValue === null
+                        ? 'rolando…'
+                        : pavorEmbraced
+                          ? `+${pavorValue} somado ao teste (−5 Determinação)`
+                          : pavorOvercome
+                            ? 'tirou 1: o efeito de medo termina'
+                            : canClickPavor
+                              ? `anula dados abaixo de ${pavorValue} · clique para abraçar`
+                              : `anula dados abaixo de ${pavorValue}`}
                     </div>
                   </div>
                 </div>
@@ -1028,9 +1115,12 @@ export default function DiceRoller({ rollRequest, damageRollRequest }: DiceRolle
                 {[displayRolls[0], displayRolls[1], ...bonusDice.map((die) => die.value)].map((v, i) => (
                   <span key={i}>
                     {i > 0 && ' + '}
-                    {isAnnulled(v, pavorValue) ? <s className="text-red-500/80">{v}</s> : v}
+                    {isAnnulled(v, annulPavor) ? <s className="text-red-500/80">{v}</s> : v}
                   </span>
                 ))}
+                {pavorEmbraced && pavorValue !== null && (
+                  <span style={{ color: BONUS_COLOR }}> + {pavorValue} pavor</span>
+                )}
                 {rollRequest?.modifier ? ` ${rollRequest.modifier > 0 ? '+' : '−'} ${Math.abs(rollRequest.modifier)}` : ''}
                 {woundPenalty !== null && (
                   <span style={{ color: rollRequest?.woundColor ?? '#ff1744' }}> − {woundPenalty} ferimento</span>
