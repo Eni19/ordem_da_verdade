@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronLeft, Trash2, Plus, Minus, Skull } from 'lucide-react';
+import { ChevronLeft, Trash2, Plus, Minus } from 'lucide-react';
 import anime from 'animejs';
 import TextMorph from './TextMorph';
-import HoloDie from './HoloDie';
+import InkDie from './InkDie';
 import { ATTRIBUTE_DICE, INSANITY_DIE_FONT } from '@/utils/dice';
 
 interface Insanity {
@@ -311,7 +311,7 @@ export default function InsanityPanel({
 
             <div
               className={`relative w-full min-h-[400px] bg-orange-950/5 border overflow-hidden transition-colors duration-500 ${
-                pavorDie ? 'border-red-900 shadow-[inset_0_0_60px_rgba(127,29,29,0.6)]' : 'border-dashed border-orange-500/30'
+                pavorDie ? 'border-[#4a4766] shadow-[inset_0_0_60px_rgba(141,125,202,0.25)]' : 'border-dashed border-orange-500/30'
               }`}
             >
               {/* Rorschach Video Background */}
@@ -323,21 +323,19 @@ export default function InsanityPanel({
                   loop
                   muted
                   playsInline
-                  className="min-w-full min-h-full object-cover mix-blend-screen"
+                  className="min-w-full min-h-full object-cover mix-blend-screen scale-125"
                 />
               </div>
               <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_transparent_40%,_rgba(0,0,0,0.8)_100%)] pointer-events-none z-0"></div>
 
               {/* Dado de Sanidade no centro do quadro (só renderiza com o painel aberto) */}
               {isOpen && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[5]">
-                  <HoloDie
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[5] pb-6">
+                  <InkDie
                     sides={sanityDie}
-                    color={pavorDie ? '#9a9ab4' : '#f97316'}
-                    opacity={2.2}
                     interactive
-                    labelFontFamily={INSANITY_DIE_FONT}
-                    className="w-72 h-72"
+                    paperColor={pavorDie ? '#c4c0d4' : '#d9d2c3'}
+                    className="w-80 h-80"
                   />
                 </div>
               )}
@@ -346,21 +344,21 @@ export default function InsanityPanel({
 
             {/* Pavor: faixa logo abaixo do quadro de Insanidade */}
             {pavorDie ? (
-              <div className="mt-2 relative overflow-hidden border border-red-900 bg-gradient-to-r from-red-950 via-black to-red-950">
-                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_left,_rgba(220,38,38,0.25),_transparent_60%)] animate-pulse pointer-events-none" />
+              <div className="mt-2 relative overflow-hidden border border-[#4a4766] bg-gradient-to-r from-[#15131f] via-black to-[#15131f]">
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_left,_rgba(141,125,202,0.22),_transparent_60%)] animate-pulse pointer-events-none" />
                 <div className="relative flex items-center gap-3 px-3 py-2">
-                  <span className="text-4xl leading-none text-red-300 drop-shadow-[0_0_8px_rgba(220,38,38,0.8)] w-12 text-center" style={{ fontFamily: INSANITY_DIE_FONT }}>
+                  <span className="text-3xl leading-none text-[#c9c2ec] drop-shadow-[0_0_8px_rgba(141,125,202,0.7)] w-12 text-center" style={{ fontFamily: INSANITY_DIE_FONT }}>
                     d{pavorDie}
                   </span>
                   <div className="flex-1 min-w-0 leading-tight">
-                    <div className="font-display text-lg uppercase text-red-300 leading-none">Pavor</div>
-                    <div className="text-[10px] font-mono text-red-200/60 mt-1">
+                    <div className="font-display text-lg uppercase text-[#c9c2ec] leading-none">Pavor</div>
+                    <div className="text-[10px] font-mono text-[#c9c2ec]/60 mt-1">
                       {pavorSource === 'fobia' ? 'Fobia · d6 até o pavor passar' : 'Dado de Insanidade'} · anula dados menores nos testes
                     </div>
                   </div>
                   <button
                     onClick={onEndPavor}
-                    className="shrink-0 h-8 px-3 text-[10px] font-bold uppercase tracking-widest border border-red-800 text-red-300 hover:bg-red-900/60 hover:text-red-100 transition-colors"
+                    className="shrink-0 h-8 px-3 text-[10px] font-bold uppercase tracking-widest border border-[#6b6690] text-[#c9c2ec] hover:bg-[#8d7dca]/20 hover:text-white transition-colors"
                     title="O pavor passou"
                   >
                     Encerrar
@@ -370,10 +368,9 @@ export default function InsanityPanel({
             ) : (
               <button
                 onClick={onActivatePavor}
-                className="group mt-2 w-full flex items-center justify-center gap-2 h-10 border border-dashed border-red-900/80 text-red-400/70 hover:border-red-700 hover:text-red-300 hover:bg-red-950/40 transition-colors"
+                className="mt-2 w-full flex items-center justify-center gap-2 h-10 border border-dashed border-orange-500/40 text-orange-300/80 hover:border-orange-500 hover:text-orange-200 hover:bg-orange-500/10 transition-colors"
                 title={`Ativa o Dado de Pavor com o dado de Insanidade atual (d${sanityDie})`}
               >
-                <Skull size={15} className="transition-transform group-hover:scale-110" />
                 <span className="font-display text-base uppercase tracking-wider leading-none">Ativar pavor</span>
                 <span className="text-sm leading-none" style={{ fontFamily: INSANITY_DIE_FONT }}>d{sanityDie}</span>
               </button>

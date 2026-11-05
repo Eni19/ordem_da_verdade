@@ -107,6 +107,8 @@ export default function DiceRoller({
   const [pavorEmbraced, setPavorEmbraced] = useState(false);
   const pavorEmbracedRef = useRef(false);
   pavorEmbracedRef.current = pavorEmbraced;
+  // Confirmação antes de gastar Determinação para abraçar o pavor
+  const [confirmingEmbrace, setConfirmingEmbrace] = useState(false);
   const pavorOvercome = pavorValue === 1;
   const [lastAttackWeapon, setLastAttackWeapon] = useState<SkillRollRequest | null>(null);
   const [woundPenalty, setWoundPenalty] = useState<number | null>(null);
@@ -485,6 +487,7 @@ export default function DiceRoller({
     setPavorValue(null);
     pavorValueRef.current = null;
     setPavorEmbraced(false);
+    setConfirmingEmbrace(false);
     pavorEmbracedRef.current = false;
     setBonusDice([]);
     bonusDiceRef.current = [];
@@ -749,6 +752,7 @@ export default function DiceRoller({
 
   // Abraçando o Pavor: gasta 5 de Determinação e converte o Dado de Pavor em dado bônus
   const embracePavor = () => {
+    setConfirmingEmbrace(false);
     if (!canClickPavor || !canEmbracePavor || !onEmbracePavor?.()) return;
     pavorEmbracedRef.current = true;
     setPavorEmbraced(true);
@@ -1031,7 +1035,7 @@ export default function DiceRoller({
                 >
                   <button
                     type="button"
-                    onClick={embracePavor}
+                    onClick={() => canClickPavor && canEmbracePavor && setConfirmingEmbrace(true)}
                     disabled={!canClickPavor || !canEmbracePavor}
                     title={
                       !canClickPavor
@@ -1058,13 +1062,35 @@ export default function DiceRoller({
                       className="absolute inset-0"
                     />
                   </button>
-                  <div className="leading-tight min-w-0">
+                  <div className="leading-tight min-w-0 flex-1">
                     <div
                       className="text-[10px] font-bold uppercase tracking-widest"
                       style={{ color: pavorEmbraced ? BONUS_COLOR : pavorOvercome ? '#a1a1aa' : 'rgba(248,113,113,0.8)' }}
                     >
                       {pavorEmbraced ? 'Pavor abraçado' : pavorOvercome ? 'Pavor vencido' : `Pavor · d${rollRequest.pavorDie}`}
                     </div>
+                    {confirmingEmbrace && canClickPavor ? (
+                      <div className="mt-0.5">
+                        <div className="text-[10px] font-mono text-white/70">Gastar 5 de Determinação para abraçar o pavor?</div>
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          <button
+                            type="button"
+                            onClick={embracePavor}
+                            className="h-5 px-1.5 text-[10px] font-bold uppercase text-black hover:brightness-110"
+                            style={{ backgroundColor: BONUS_COLOR }}
+                          >
+                            Abraçar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingEmbrace(false)}
+                            className="h-5 px-1.5 text-[10px] font-bold uppercase border border-white/20 text-white/60 hover:text-white hover:border-white/40"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
                     <div className="text-[10px] font-mono text-white/40">
                       {isRolling || pavorValue === null
                         ? 'rolando…'
@@ -1076,6 +1102,7 @@ export default function DiceRoller({
                               ? `anula dados abaixo de ${pavorValue} · clique para abraçar`
                               : `anula dados abaixo de ${pavorValue}`}
                     </div>
+                    )}
                   </div>
                 </div>
               )}

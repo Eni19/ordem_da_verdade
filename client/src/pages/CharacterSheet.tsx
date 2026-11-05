@@ -872,7 +872,7 @@ export default function CharacterSheet() {
       ...prev,
       evasion: {
         ...prev.evasion,
-        maxDefensiveCharges: Math.max(1, Math.min(4, value)),
+        maxDefensiveCharges: Math.max(1, Math.min(6, value)),
         defensiveCharges: Math.max(0, Math.min((1 << value) - 1, prev.evasion.defensiveCharges)),
       },
     }));
@@ -1445,6 +1445,7 @@ export default function CharacterSheet() {
     // Fobia ativa o Dado de Pavor d6 até o pavor passar
     if (insanity.type === 'fobia') {
       handleActivatePavor('fobia');
+      setOpenSidebar(null);
     }
   };
 
@@ -1583,7 +1584,7 @@ export default function CharacterSheet() {
         ),
         maxDefensiveCharges: Math.max(
           1,
-          Math.min(4, Number(data.evasion?.maxDefensiveCharges ?? prev.evasion.maxDefensiveCharges))
+          Math.min(6, Number(data.evasion?.maxDefensiveCharges ?? prev.evasion.maxDefensiveCharges))
         ),
       },
       pavor: {
@@ -1765,14 +1766,14 @@ export default function CharacterSheet() {
               type="text"
               value={character.name}
               onChange={handleNameChange}
-              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary flex-[3] min-w-0"
+              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary flex-[3] min-w-0 px-3 py-1"
               placeholder="Nome do Personagem"
             />
             <input
               type="text"
               value={character.vocation}
               onChange={handleVocationChange}
-              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary flex-[2] min-w-0"
+              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary flex-[2] min-w-0 px-3 py-1"
               placeholder="Vocação"
             />
           </div>
@@ -1812,12 +1813,12 @@ export default function CharacterSheet() {
             />
 
           </div>
-          <div className="w-full md:w-56 md:pr-4 flex-shrink-0">
+          <div className="w-full md:w-56 md:pr-4 flex-shrink-0 flex flex-col">
             <HopeCounter
               current={character.hope}
               onChange={handleHopeChange}
             />
-            <div className="mt-2">
+            <div className="mt-2 flex-1 flex flex-col">
               <EvasionPanel
                 agility={getAttributeStep(getEffectiveAttributeValue('físico'))}
                 protectionBonus={character.inventory.find(i => i.type === 'protection')?.defenseBonus || 0}

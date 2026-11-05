@@ -79,7 +79,7 @@ function createBaseGeometry(sides: number): THREE.BufferGeometry {
 // - 'face': apoiado numa face (a de maior valor fica virada para cima)
 // - 'base': apoiado numa face virada para baixo, com a ponta para cima (pirâmide do d4)
 // - 'axis': pontas para cima/baixo, girando só na horizontal em volta do eixo vertical
-interface DieConfig {
+export interface DieConfig {
   orientation: 'face' | 'base' | 'axis';
   scale: number; // ajuste de tamanho depois da normalização (raio 1)
   tilt: number; // inclinação do eixo de giro na direção do usuário (radianos)
@@ -92,7 +92,7 @@ interface DieConfig {
   rollWobble?: number;
 }
 
-const DIE_CONFIG: Record<number, DieConfig> = {
+export const DIE_CONFIG: Record<number, DieConfig> = {
   // A pirâmide gira quase só na horizontal ao rolar (tombos verticais ficam estranhos nela)
   4: { orientation: 'base', scale: 1.45, tilt: 0, labelHeight: -0.32, offsetY: 0.2, rollFlip: 0, rollWobble: 0.18 },
   6: { orientation: 'face', scale: 1, tilt: 0.25, labelHeight: -0.1 },
@@ -103,11 +103,11 @@ const DIE_CONFIG: Record<number, DieConfig> = {
   20: { orientation: 'face', scale: 1, tilt: 0.25, labelHeight: 0 },
 };
 
-const DEFAULT_DIE_CONFIG: DieConfig = { orientation: 'face', scale: 1, tilt: 0.25, labelHeight: 0 };
+export const DEFAULT_DIE_CONFIG: DieConfig = { orientation: 'face', scale: 1, tilt: 0.25, labelHeight: 0 };
 
 // Orienta o sólido, centraliza, normaliza o tamanho e retorna a normal (em
 // coordenadas do objeto) da face que representa o maior valor.
-function prepareDieGeometry(
+export function prepareDieGeometry(
   sides: number,
   config: DieConfig
 ): { geometry: THREE.BufferGeometry; highlightNormal: THREE.Vector3 } {

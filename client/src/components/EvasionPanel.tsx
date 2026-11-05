@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Settings2, Shield, ShieldHalf, Wind, Swords } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import anime from 'animejs';
 import type { DefenseType, DefenseEligibility } from '@/utils/activeDefenseLogic';
@@ -27,7 +28,7 @@ interface EvasionPanelProps {
   defenseEligibility?: Record<DefenseType, DefenseEligibility>;
 }
 
-const MAX_POSSIBLE_CHARGES = 4;
+const MAX_POSSIBLE_CHARGES = 6;
 
 export default function EvasionPanel({
   agility,
@@ -47,8 +48,16 @@ export default function EvasionPanel({
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [pendingChargeIndex, setPendingChargeIndex] = useState<number | null>(null);
 
-  const baseEvasion = 7 + agility;
-  const totalEvasion = baseEvasion + protectionBonus - evasionPenalty;
+  // O valor numérico da Evasão saiu do painel por enquanto (o quadro fica vazio),
+  // mas continua calculado na ficha para a defesa ativa.
+  void agility;
+  void protectionBonus;
+  void evasionPenalty;
+  const filledCount = Array.from({ length: maxDefensiveCharges }).filter((_, i) => (defensiveCharges & (1 << i)) !== 0).length;
+  const affected = isEvasionAffected || areChargesDisabled;
+  // Com mais de 3 pontos eles quebram em duas linhas: ficam menores para caber no painel
+  const compact = maxDefensiveCharges > 3;
+  const accent = affected ? '#c084fc' : '#ACBFA4';
 
   const handleChargeClick = (index: number) => {
     const isFilled = (defensiveCharges & (1 << index)) !== 0;
@@ -144,9 +153,12 @@ export default function EvasionPanel({
   }, [isEvasionAffected, areChargesDisabled]);
 
   return (
-    <div className={`card-occult space-y-2 transition-colors relative group pb-3 px-3 pt-3 ${isEvasionAffected || areChargesDisabled ? 'border-purple-500/60 bg-purple-950/20 shadow-[0_0_15px_rgba(168,85,247,0.3)]' : ''}`}>
+    <div
+      className={`card-occult relative group pb-3 px-3 pt-3 flex flex-col gap-2 flex-1 transition-colors ${affected ? 'border-purple-500/60 bg-purple-950/20 shadow-[0_0_15px_rgba(168,85,247,0.3)]' : ''}`}
+      style={{ '--evasion-accent': accent } as CSSProperties}
+    >
       {/* Container de partículas aninhado para permitir vazamento controlado sem gerar barras de rolagem */}
-      {(isEvasionAffected || areChargesDisabled) && (
+      {affected && (
         <div
           className="absolute pointer-events-none overflow-hidden z-20"
           style={{ left: '-40px', top: '-40px', right: '-12px', bottom: '-12px' }}
@@ -161,101 +173,90 @@ export default function EvasionPanel({
 
       {/* Header */}
       <div className="flex justify-between items-center pl-1 pr-0.5 relative z-10">
-        <h3 className={`font-display text-sm uppercase tracking-widest ${isEvasionAffected ? 'text-purple-300' : 'text-[#ACBFA4]'}`}>
-          Evasão
+        <h3 className="font-display text-sm uppercase tracking-widest" style={{ color: accent }}>
+          Defesa
         </h3>
-        <Popover open={configOpen} onOpenChange={setConfigOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className={`flex items-center justify-center w-5 h-5 rounded-sm border transition-all ${isEvasionAffected
-                ? 'border-purple-500 bg-purple-500 text-black hover:bg-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.5)]'
-                : 'border-primary bg-primary text-black hover:bg-primary/80 shadow-[0_0_8px_rgba(255,23,68,0.4)]'
-                }`}
-              aria-label="Configurar proteção da evasão"
-              title="Configurar cargas defensivas"
-            >
-              <Settings2 size={12} className="stroke-[2.5]" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent className="w-64 border-primary bg-black text-white p-3">
-            <div className="space-y-3">
-              <div className={`font-display text-xs uppercase mb-2 ${areChargesDisabled ? 'text-purple-300' : 'text-primary'}`}>Cargas defensivas</div>
-              <div className="grid grid-cols-4 gap-2">
-                {Array.from({ length: MAX_POSSIBLE_CHARGES }).map((_, index) => {
-                  const chargeCount = index + 1;
-                  const isActive = chargeCount === maxDefensiveCharges;
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10px] tracking-wider" style={{ color: accent, opacity: 0.7 }}>
+            {filledCount}/{maxDefensiveCharges}
+          </span>
+          <Popover open={configOpen} onOpenChange={setConfigOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className={`flex items-center justify-center w-5 h-5 rounded-sm border transition-all ${affected
+                  ? 'border-purple-500 bg-purple-500 text-black hover:bg-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.5)]'
+                  : 'border-primary bg-primary text-black hover:bg-primary/80 shadow-[0_0_8px_rgba(255,23,68,0.4)]'
+                  }`}
+                aria-label="Configurar pontos de defesa"
+                title="Configurar pontos de defesa"
+              >
+                <Settings2 size={12} className="stroke-[2.5]" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 border-primary bg-black text-white p-3">
+              <div className="space-y-3">
+                <div className={`font-display text-xs uppercase mb-2 ${areChargesDisabled ? 'text-purple-300' : 'text-primary'}`}>Pontos de defesa</div>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {Array.from({ length: MAX_POSSIBLE_CHARGES }).map((_, index) => {
+                    const chargeCount = index + 1;
+                    const isActive = chargeCount === maxDefensiveCharges;
 
-                  return (
-                    <button
-                      key={chargeCount}
-                      type="button"
-                      disabled={areChargesDisabled}
-                      onClick={() => onMaxDefensiveChargesChange(chargeCount)}
-                      className={`border px-2 py-2 text-xs uppercase transition-all flex items-center justify-center ${areChargesDisabled
-                        ? isActive
-                          ? 'border-purple-500 bg-purple-500 text-black'
-                          : 'border-purple-500/30 bg-black/70 text-purple-200/60 cursor-not-allowed'
-                        : isActive
-                          ? 'border-primary bg-primary text-black'
-                          : 'border-primary/40 bg-black text-primary hover:border-primary hover:bg-primary/10'
-                        }`}
-                    >
-                      {chargeCount}
-                    </button>
-                  );
-                })}
+                    return (
+                      <button
+                        key={chargeCount}
+                        type="button"
+                        disabled={areChargesDisabled}
+                        onClick={() => onMaxDefensiveChargesChange(chargeCount)}
+                        className={`border py-2 text-xs uppercase transition-all flex items-center justify-center ${areChargesDisabled
+                          ? isActive
+                            ? 'border-purple-500 bg-purple-500 text-black'
+                            : 'border-purple-500/30 bg-black/70 text-purple-200/60 cursor-not-allowed'
+                          : isActive
+                            ? 'border-primary bg-primary text-black'
+                            : 'border-primary/40 bg-black text-primary hover:border-primary hover:bg-primary/10'
+                          }`}
+                      >
+                        {chargeCount}
+                      </button>
+                    );
+                  })}
+                </div>
+                {areChargesDisabled && <div className="text-[10px] text-purple-200/80 uppercase mt-2">Sem reações ou pontos de defesa</div>}
               </div>
-              {areChargesDisabled && <div className="text-[10px] text-purple-200/80 uppercase mt-2">Sem reações ou cargas defensivas</div>}
-            </div>
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
+        </div>
       </div>
 
-      {/* Main Display HUD */}
-      <div className={`relative w-full h-[56px] rounded border ${isEvasionAffected ? 'border-purple-500/30 bg-[#0A050A]' : 'border-[#ACBFA4]/30 bg-[#050805]'} overflow-hidden flex shadow-[inset_0_0_15px_rgba(0,0,0,0.8)] z-10`}>
-        {/* Evasion Value */}
-        <div className={`w-[35%] flex items-center justify-center border-r ${isEvasionAffected ? 'border-purple-500/30 shadow-[10px_0_15px_-5px_rgba(168,85,247,0.2)]' : 'border-[#ACBFA4]/30 shadow-[10px_0_15px_-5px_rgba(172,191,164,0.2)]'} relative bg-black/60 backdrop-blur-sm`}>
-          <div className={`font-display text-4xl leading-none font-bold tracking-tighter ${isEvasionAffected ? 'text-purple-400 drop-shadow-[0_0_10px_rgba(168,85,247,0.8)]' : 'text-[#ACBFA4] drop-shadow-[0_0_10px_rgba(172,191,164,0.8)]'}`}>
-            {totalEvasion}
-          </div>
-        </div>
+      {/* Pontos de defesa ocupando todo o painel */}
+      <div className="relative flex-1 min-h-[56px] flex z-10">
+        <div
+          className={`flex-1 min-w-0 flex items-center justify-center px-3 border bg-black/40 shadow-[inset_0_0_15px_rgba(0,0,0,0.8)] ${compact ? 'py-2' : 'py-3'}`}
+          style={{ borderColor: `color-mix(in srgb, ${accent} 22%, transparent)` }}
+        >
+          {/* Com mais de 3 pontos, duas fileiras equilibradas (ex.: 3 + 3, 3 + 2) */}
+          <div
+            className={`flex flex-wrap items-center justify-center gap-x-5 ${compact ? 'gap-y-3' : ''}`}
+            style={compact ? { maxWidth: Math.ceil(maxDefensiveCharges / 2) * 22 + (Math.ceil(maxDefensiveCharges / 2) - 1) * 20 + 1 } : undefined}
+          >
+          {Array.from({ length: maxDefensiveCharges }).map((_, index) => {
+            const isFilled = (defensiveCharges & (1 << index)) !== 0;
 
-        {/* Defensive Charges HUD */}
-        <div className="flex-1 flex flex-col justify-center px-2 py-1.5 gap-1.5 relative bg-black/40">
-          <div className="flex gap-1 flex-1 items-stretch">
-            {Array.from({ length: maxDefensiveCharges }).map((_, index) => {
-              const isFilled = (defensiveCharges & (1 << index)) !== 0;
-
-              return (
-                <button
-                  key={index}
-                  type="button"
-                  disabled={areChargesDisabled}
-                  onClick={() => handleChargeClick(index)}
-                  className={`flex-1 transition-all border relative overflow-hidden group/charge skew-x-[-10deg] ml-1 first:ml-2 ${areChargesDisabled
-                    ? isFilled
-                      ? 'border-purple-500 bg-purple-500/30 cursor-not-allowed shadow-[0_0_10px_rgba(168,85,247,0.4)]'
-                      : 'border-purple-500/30 bg-black cursor-not-allowed'
-                    : isFilled
-                      ? 'border-[#ACBFA4] bg-[#ACBFA4]/40 hover:bg-[#ACBFA4]/60 shadow-[0_0_10px_rgba(172,191,164,0.5)]'
-                      : 'border-[#ACBFA4]/30 bg-black hover:border-[#ACBFA4]/70 hover:bg-[#ACBFA4]/10'
-                    }`}
-                  title={isFilled ? 'Gastar Carga Defensiva' : 'Recuperar Carga Defensiva'}
-                >
-                  {isFilled && (
-                    <div className={`absolute inset-0 ${isEvasionAffected ? 'bg-purple-400/20' : 'bg-[#ACBFA4]/20'} animate-pulse`} />
-                  )}
-                  <div className="absolute inset-0 flex items-center justify-center skew-x-[10deg]">
-                    {isFilled ? (
-                      <Shield size={10} className={isEvasionAffected ? 'text-purple-300 drop-shadow-[0_0_2px_rgba(168,85,247,0.8)]' : 'text-[#ACBFA4] drop-shadow-[0_0_2px_rgba(172,191,164,0.8)]'} />
-                    ) : (
-                      <div className={`w-1 h-px ${isEvasionAffected ? 'bg-purple-500/40' : 'bg-[#ACBFA4]/40'}`} />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+            return (
+              <button
+                key={index}
+                type="button"
+                disabled={areChargesDisabled}
+                onClick={() => handleChargeClick(index)}
+                className={`defense-point ${compact ? 'is-compact' : ''} ${isFilled ? 'is-filled' : ''} ${areChargesDisabled ? 'cursor-not-allowed' : ''}`}
+                title={isFilled ? 'Gastar ponto de defesa' : 'Recuperar ponto de defesa'}
+                aria-label={isFilled ? 'Ponto de defesa disponível' : 'Ponto de defesa gasto'}
+              >
+                <span className="defense-point-core" />
+              </button>
+            );
+          })}
           </div>
         </div>
       </div>
