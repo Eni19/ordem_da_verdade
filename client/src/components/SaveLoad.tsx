@@ -1,8 +1,11 @@
 import { Download, Upload, Cloud, HardDrive, FolderKanban, Loader2 } from "lucide-react";
 import { useRef } from "react";
+import { toast } from "sonner";
 
 interface SaveLoadProps {
-  characterData: any;
+  characterData: { name: string };
+  getExportData: () => object;
+  statusMessage?: string | null;
   onLoadCharacter: (data: any) => void;
   characterId: string | null;
   onSaveToCloud: () => void;
@@ -15,6 +18,8 @@ interface SaveLoadProps {
 
 export default function SaveLoad({
   characterData,
+  getExportData,
+  statusMessage,
   onLoadCharacter,
   characterId,
   onSaveToCloud,
@@ -27,22 +32,8 @@ export default function SaveLoad({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleSave = () => {
-    const dataToSave = {
-      name: characterData.name,
-      attributes: characterData.attributes,
-      skills: characterData.skills,
-      pericias: characterData.pericias,
-      hp: characterData.hp,
-      sanity: characterData.sanity,
-      hope: characterData.hope,
-      evasion: characterData.evasion,
-      inventory: characterData.inventory,
-      weapons: characterData.weapons,
-      insanities: characterData.insanities,
-      paranormalPowers: characterData.paranormalPowers,
-      rituals: characterData.rituals,
-      ritualComponents: characterData.ritualComponents,
-    };
+    // Mesmo formato salvo na nuvem (todos os campos da ficha)
+    const dataToSave = getExportData();
 
     const jsonString = JSON.stringify(dataToSave, null, 2);
     const blob = new Blob([jsonString], { type: "application/json" });
@@ -70,9 +61,9 @@ export default function SaveLoad({
         const content = e.target?.result as string;
         const data = JSON.parse(content);
         onLoadCharacter(data);
-        alert("Ficha carregada com sucesso!");
+        toast.success("Ficha carregada do arquivo.");
       } catch (error) {
-        alert("Erro ao carregar a ficha. Verifique se o arquivo é válido.");
+        toast.error("Erro ao carregar a ficha. Verifique se o arquivo é válido.");
         console.error(error);
       }
     };
@@ -126,10 +117,14 @@ export default function SaveLoad({
           </div>
 
           {/* Cloud Status Info */}
-          {characterId && lastCloudSave && (
-            <div className="w-full text-[10px] text-primary/50 font-mono text-center">
-              Último save: {formatLastCloudSave(lastCloudSave)}
-            </div>
+          {statusMessage ? (
+            <div className="w-full text-[10px] text-primary/70 font-mono text-center">{statusMessage}</div>
+          ) : (
+            characterId && lastCloudSave && (
+              <div className="w-full text-[10px] text-primary/50 font-mono text-center">
+                Último save: {formatLastCloudSave(lastCloudSave)}
+              </div>
+            )
           )}
 
           {/* Divider */}

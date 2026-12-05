@@ -205,18 +205,16 @@ Notas:
 ### 5.2 localStorage
 Só preferências e ponteiros, nunca a ficha: `odv_current_character_id`, `odv_auto_save_enabled`, `theme`.
 
-### 5.3 Arquivo JSON (exportar/importar)
-`components/SaveLoad.tsx#handleSave` monta **sua própria lista de campos** e baixa `ficha-<nome>-<data>.json`. Importar chama `handleLoadCharacter`.
+### 5.3 Cliente: salvar e carregar
+- **Formato único**: `serializeCharacter(character)` em `client/src/utils/characterPersistence.ts` = estado inteiro da ficha (`CharacterData`) + `attributeScale: 'dice'` + `schemaVersion`. É usado pela nuvem **e** pelo export JSON. Não há lista de campos à mão: campo novo em `CharacterData` é salvo sozinho.
+- **Abrir a página**: se há `odv_current_character_id`, a ficha é buscada no servidor antes de tudo. Estados (`cloudSync`): `loading` → `ready`; se a ficha não existe mais (404), o id é esquecido; se a busca falha, fica `load_failed` e o auto-save **não roda** (para não gravar a ficha padrão por cima).
+- **Auto-save**: 2 s após a última mudança, só com `cloudSync === 'ready'` e só se o JSON mudou desde o último salvamento (`lastSavedJsonRef`). Envia `revision`.
+- **Conflito (409)**: auto-save pausa e um aviso oferece "Carregar a salva" ou "Manter a minha" (a outra versão continua no histórico do servidor).
+- **Ficha apagada (404 ao salvar)**: o id é esquecido; "Salvar ficha" cria de novo.
+- **Carregar** (`handleLoadCharacter(data, cloudId?, meta?)`, nuvem e JSON) parte sempre de `createDefaultCharacter()` — nada da ficha anterior vaza — e converte formatos antigos: skills antigas (`source`/`description`/`damage`), `expertises` → `pericias`, rituais sem `versions`, 6 atributos legados, escala 0–5 (`detectAttributeScale` deduz a escala de JSONs exportados sem `attributeScale`), nomes de atributo legados nas armas, vitalidade sem marcos.
+- Importar um JSON com uma ficha da nuvem aberta substitui o conteúdo **dessa** ficha (o auto-save grava; a versão anterior fica no histórico).
 
-### 5.4 Carregamento no cliente
-`handleLoadCharacter(data, cloudId?)` é o único ponto de entrada (nuvem e JSON). Normaliza e converte formatos antigos: skills antigas (`source`/`description`/`damage`), `expertises` → `pericias`, rituais sem `versions`, atributos legados e escala 0–5, nomes de atributo legados nas armas, vitalidade sem marcos.
-
-### 5.5 Problemas conhecidos (lado do cliente, ainda abertos)
-1. **Recarregar a página sobrescreve a ficha aberta com o personagem padrão.** `characterId` volta do localStorage, mas a ficha não é buscada; o auto-save roda na montagem e faz `PUT` dos dados padrão 2 s depois. *Mitigado* pelo histórico (`character_snapshots`), mas não corrigido.
-2. **`mainContainer` não é enviado** por `extractCharacterData` nem pelo export JSON.
-3. **Export JSON incompleto** — sem `vocation`, `sanityDie`, `pavor`, `wounds`, `halfMarker`, `pendingWoundChoices`, `injuryTestPending`, `terminal`, `mainContainer`, `attributeScale` (atributos reimportados são convertidos como escala antiga: d6 vira d20). Exporta `ritualComponents`, que não existe mais.
-4. **Três listas de campos no cliente** (`extractCharacterData`, `SaveLoad.handleSave`, `handleLoadCharacter`).
-5. **Cliente não envia `revision`**: duas abas na mesma ficha ainda se sobrescrevem (o servidor já suporta o 409).
-6. **Sem autenticação**: qualquer visitante lista/edita/apaga fichas.
-7. **Arrays vazios não sobrescrevem** no carregamento (`skills`/`pericias`/`rituals` vazios herdam os da ficha anterior).
-8. **Estado de sessão não persistido** (conjurações suspensas, histórico de rolagens) — talvez intencional.
+### 5.4 Problemas conhecidos (ainda abertos)
+1. **Sem autenticação**: qualquer visitante lista/edita/apaga fichas (apagar é recuperável).
+2. **Sem tela de histórico** no cliente: restaurar uma cópia só pela API (`/api/characters/:id/snapshots`).
+3. **Estado de sessão não persistido** (conjurações suspensas, histórico de rolagens) — talvez intencional.

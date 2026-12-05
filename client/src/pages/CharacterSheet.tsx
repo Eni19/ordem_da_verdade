@@ -58,6 +58,14 @@ import {
   shiftAttributeDie,
   shiftPericiaDie,
 } from '@/utils/dice';
+import { toast } from 'sonner';
+import {
+  detectAttributeScale,
+  fetchCloudCharacter,
+  saveCloudCharacter,
+  serializeCharacter,
+  type CloudCharacter,
+} from '@/utils/characterPersistence';
 
 /**
  * Dark Occult Minimalism - Ficha de RPG Daggerheart
@@ -313,6 +321,52 @@ const ensureGenericPericia = (pericias: Pericia[]): Pericia[] => {
   return [genericPericia, ...nonGenericPericias];
 };
 
+const MAIN_CONTAINERS = ['bolsos', 'mochila_simples', 'mochila_tatica', 'mala', 'mochila_militar'] as const;
+
+// Ficha em branco: estado inicial, "Nova ficha" e base para carregar fichas salvas
+const createDefaultCharacter = (): CharacterData => ({
+  name: 'Novo Personagem',
+  vocation: '',
+  attributes: { físico: 6, mental: 6, emoção: 6 },
+  skills: [],
+  pericias: [
+    { id: GENERIC_PERICIA_ID, name: GENERIC_PERICIA_NAME, training: 4, isGeneric: true },
+    { id: '1', name: 'Luta', training: 6 },
+    { id: '2', name: 'Pontaria', training: 8 },
+  ],
+  hp: { current: 20, max: 20 },
+  sanity: { current: 10, max: 10 },
+  sanityDie: 6,
+  hope: 3,
+  evasion: { protection: 'none', defensiveCharges: 3, maxDefensiveCharges: 2 },
+  inventory: [],
+  weapons: [],
+  insanities: [],
+  paranormalPowers: [],
+  rituals: [],
+  pavor: { active: false, source: 'insanidade' },
+  wounds: { físico: 0, mental: 0 },
+  halfMarker: createHalfMarker(20),
+  pendingWoundChoices: 0,
+  injuryTestPending: false,
+  terminal: false,
+});
+
+const CURRENT_CHARACTER_KEY = 'odv_current_character_id';
+
+const readStoredCharacterId = (): string | null => {
+  try {
+    return localStorage.getItem(CURRENT_CHARACTER_KEY);
+  } catch {
+    return null;
+  }
+};
+
+// Estado da sincronização com o servidor:
+// loading = buscando a ficha aberta; ready = auto-save liberado;
+// load_failed / conflict = auto-save pausado para não sobrescrever a ficha salva.
+type CloudSyncState = 'loading' | 'ready' | 'load_failed' | 'conflict';
+
 export default function CharacterSheet() {
   const [pendingRoll, setPendingRoll] = useState<SkillRollRequest | null>(null);
   const [pendingDamageRoll, setPendingDamageRoll] = useState<DamageRollRequest | null>(null);
@@ -355,7 +409,6 @@ export default function CharacterSheet() {
       return next;
     });
   };
-  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const diceRollerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -378,197 +431,184 @@ export default function CharacterSheet() {
     }
   }, [pendingRoll, pendingDamageRoll]);
 
-  const [characterId, setCharacterId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('odv_current_character_id');
-    } catch {
-      return null;
-    }
-  });
+  const [initialCharacterId] = useState(readStoredCharacterId);
+  const [characterId, setCharacterId] = useState<string | null>(initialCharacterId);
+  const [cloudSync, setCloudSync] = useState<CloudSyncState>(initialCharacterId ? 'loading' : 'ready');
   const [isCloudSaving, setIsCloudSaving] = useState(false);
   const [lastCloudSave, setLastCloudSave] = useState<string | null>(null);
   const [isManagerOpen, setIsManagerOpen] = useState(false);
-  const [character, setCharacter] = useState<CharacterData>({
-    name: 'Seu Personagem',
-    vocation: '',
-    attributes: {
-      físico: 6,
-      mental: 6,
-      emoção: 6,
-    },
-    skills: [],
-    pericias: [
-      { id: GENERIC_PERICIA_ID, name: GENERIC_PERICIA_NAME, training: 4, isGeneric: true },
-      { id: '1', name: 'Luta', training: 6 },
-      { id: '2', name: 'Pontaria', training: 8 },
-    ],
-    hp: { current: 20, max: 20 },
-    sanity: { current: 10, max: 10 },
-    sanityDie: 6,
-    hope: 3,
-    evasion: {
-      protection: 'none',
-      defensiveCharges: 3,
-      maxDefensiveCharges: 2,
-    },
-    inventory: [],
-    weapons: [],
-    insanities: [],
-    paranormalPowers: [],
-    rituals: [],
-    pavor: { active: false, source: 'insanidade' },
-    wounds: { físico: 0, mental: 0 },
-    halfMarker: createHalfMarker(20),
-    pendingWoundChoices: 0,
-    injuryTestPending: false,
-    terminal: false,
-  });
+  const [character, setCharacter] = useState<CharacterData>(createDefaultCharacter);
+  // Revisão da ficha no servidor (o servidor recusa salvar por cima de uma revisão mais nova)
+  const revisionRef = useRef<number | null>(null);
+  // JSON do último estado salvo: evita salvar de novo o que não mudou
+  const lastSavedJsonRef = useRef<string | null>(null);
 
+  const rememberCloud = (id: string, revision: number | null, updatedAt: string, savedJson: string) => {
+    setCharacterId(id);
+    setLastCloudSave(updatedAt);
+    revisionRef.current = revision;
+    lastSavedJsonRef.current = savedJson;
+    try {
+      localStorage.setItem(CURRENT_CHARACTER_KEY, id);
+    } catch { /* ignore */ }
+  };
+
+  const forgetCloud = () => {
+    setCharacterId(null);
+    setLastCloudSave(null);
+    revisionRef.current = null;
+    lastSavedJsonRef.current = null;
+    try {
+      localStorage.removeItem(CURRENT_CHARACTER_KEY);
+    } catch { /* ignore */ }
+  };
+
+  const handleConflict = (current: CloudCharacter) => {
+    setCloudSync('conflict');
+    toast.error('Esta ficha foi alterada em outro lugar (outra aba ou dispositivo).', {
+      id: 'cloud-conflict',
+      duration: Infinity,
+      description: 'O auto-save foi pausado. Escolha qual versão fica.',
+      action: {
+        label: 'Carregar a salva',
+        onClick: () => {
+          handleLoadCharacter(current.data as any, current.id, current);
+          setCloudSync('ready');
+        },
+      },
+      cancel: {
+        label: 'Manter a minha',
+        onClick: () => {
+          // A versão do servidor continua no histórico de cópias
+          revisionRef.current = current.revision;
+          setCloudSync('ready');
+        },
+      },
+    });
+  };
+
+  /** Envia a ficha ao servidor. Retorna true se salvou. */
+  const persistToCloud = async (
+    payload: ReturnType<typeof serializeCharacter<CharacterData>>,
+    json: string,
+    mode: 'auto' | 'manual'
+  ): Promise<boolean> => {
+    const result = await saveCloudCharacter({
+      id: characterId,
+      name: payload.name,
+      data: payload,
+      revision: revisionRef.current,
+    });
+    switch (result.status) {
+      case 'ok':
+        rememberCloud(result.character.id, result.character.revision, result.character.updated_at, json);
+        return true;
+      case 'conflict':
+        handleConflict(result.current);
+        return false;
+      case 'not_found':
+        forgetCloud();
+        toast.warning('Esta ficha não existe mais no servidor.', {
+          description: 'Use "Salvar ficha" para salvá-la de novo.',
+        });
+        return false;
+      case 'error':
+        if (mode === 'manual') toast.error(`Erro ao salvar: ${result.message}`);
+        else console.warn('[CharacterSheet] Auto-save falhou:', result.message);
+        return false;
+    }
+  };
+
+  // Ao abrir a página com uma ficha da nuvem selecionada, busca a ficha antes de liberar o auto-save
   useEffect(() => {
-    return () => {
-      if (autoSaveTimerRef.current) {
-        clearTimeout(autoSaveTimerRef.current);
+    if (!initialCharacterId) return;
+    let cancelled = false;
+    (async () => {
+      const result = await fetchCloudCharacter(initialCharacterId);
+      if (cancelled) return;
+      if (result.status === 'ok') {
+        handleLoadCharacter(result.character.data as any, result.character.id, result.character);
+        setCloudSync('ready');
+      } else if (result.status === 'not_found') {
+        forgetCloud();
+        setCloudSync('ready');
+        toast.warning('A ficha que estava aberta não existe mais no servidor.');
+      } else if (result.status === 'error') {
+        setCloudSync('load_failed');
+        toast.error('Não foi possível carregar a ficha da nuvem.', {
+          id: 'cloud-load-failed',
+          duration: Infinity,
+          description: `${result.message}. O auto-save está pausado para não sobrescrever a ficha salva.`,
+          action: { label: 'Tentar de novo', onClick: () => window.location.reload() },
+        });
       }
+    })();
+    return () => {
+      cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Auto-save to cloud with debounce (2s after last change) when characterId exists
+  // Auto-save (2 s depois da última mudança), só com a ficha já carregada e se algo mudou
   useEffect(() => {
-    if (!characterId || !autoSaveEnabled) return;
-
-    if (autoSaveTimerRef.current) {
-      clearTimeout(autoSaveTimerRef.current);
-    }
-
-    autoSaveTimerRef.current = setTimeout(async () => {
-      try {
-        const dataToSave = extractCharacterData();
-        const res = await fetch(`/api/characters/${characterId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: character.name,
-            data: dataToSave,
-          }),
-        });
-        if (res.ok) {
-          setLastCloudSave(new Date().toISOString());
-        } else {
-          console.warn(`[CharacterSheet] Auto-save retornou status ${res.status}`);
-        }
-      } catch (err) {
-        console.warn('[CharacterSheet] Auto-save falhou:', err);
-      }
+    if (!characterId || !autoSaveEnabled || cloudSync !== 'ready') return;
+    const payload = serializeCharacter(character);
+    const json = JSON.stringify(payload);
+    if (json === lastSavedJsonRef.current) return;
+    const timer = setTimeout(() => {
+      void persistToCloud(payload, json, 'auto');
     }, 2000);
-
-    return () => {
-      if (autoSaveTimerRef.current) {
-        clearTimeout(autoSaveTimerRef.current);
-      }
-    };
-  }, [character, characterId]);
-
-  const extractCharacterData = useCallback(() => ({
-    name: character.name,
-    attributes: character.attributes,
-    attributeScale: 'dice' as const,
-    skills: character.skills,
-    pericias: character.pericias,
-    hp: character.hp,
-    sanity: character.sanity,
-    hope: character.hope,
-    evasion: character.evasion,
-    inventory: character.inventory,
-    weapons: character.weapons,
-    insanities: character.insanities,
-    paranormalPowers: character.paranormalPowers,
-    rituals: character.rituals,
-    pavor: character.pavor,
-    wounds: character.wounds,
-    halfMarker: character.halfMarker,
-    pendingWoundChoices: character.pendingWoundChoices,
-    injuryTestPending: character.injuryTestPending,
-    terminal: character.terminal,
-    vocation: character.vocation,
-    sanityDie: character.sanityDie,
-  }), [character]);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [character, characterId, autoSaveEnabled, cloudSync]);
 
   const handleSaveToCloud = async () => {
+    if (cloudSync === 'loading') {
+      toast.info('Aguarde a ficha terminar de carregar.');
+      return;
+    }
+    if (cloudSync === 'load_failed') {
+      toast.error('A ficha da nuvem não carregou; salvar agora apagaria a versão salva. Recarregue a página.');
+      return;
+    }
+    if (cloudSync === 'conflict') {
+      toast.error('Resolva o conflito primeiro: carregue a versão salva ou mantenha a sua.');
+      return;
+    }
     setIsCloudSaving(true);
     try {
-      const dataToSave = extractCharacterData();
-      if (characterId) {
-        // Update existing
-        const res = await fetch(`/api/characters/${characterId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: character.name, data: dataToSave }),
-        });
-        if (!res.ok) throw new Error('Falha ao atualizar');
-        const updated = await res.json();
-        setLastCloudSave(updated.updated_at);
-      } else {
-        // Create new
-        const res = await fetch('/api/characters', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: character.name, data: dataToSave }),
-        });
-        if (!res.ok) throw new Error('Falha ao criar');
-        const created = await res.json();
-        setCharacterId(created.id);
-        setLastCloudSave(created.updated_at);
-        try {
-          localStorage.setItem('odv_current_character_id', created.id);
-        } catch { /* ignore */ }
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro desconhecido';
-      alert(`Erro ao salvar na nuvem: ${msg}`);
-      console.error('[CharacterSheet] Erro ao salvar:', err);
+      const isNew = !characterId;
+      const payload = serializeCharacter(character);
+      const saved = await persistToCloud(payload, JSON.stringify(payload), 'manual');
+      if (saved) toast.success(isNew ? 'Ficha salva na nuvem.' : 'Ficha atualizada.');
     } finally {
       setIsCloudSaving(false);
     }
   };
 
-  const handleOpenFromCloud = (id: string, data: any) => {
-    handleLoadCharacter(data, id);
+  const handleOpenFromCloud = (id: string, data: any, meta?: Pick<CloudCharacter, 'revision' | 'updated_at'>) => {
+    handleLoadCharacter(data, id, meta);
+    setCloudSync('ready');
+    toast.dismiss('cloud-conflict');
+    toast.dismiss('cloud-load-failed');
   };
 
   const handleCreateNew = () => {
-    setCharacterId(null);
-    setLastCloudSave(null);
-    try {
-      localStorage.removeItem('odv_current_character_id');
-    } catch { /* ignore */ }
-    setCharacter({
-      name: 'Novo Personagem',
-      vocation: '',
-      attributes: { físico: 6, mental: 6, emoção: 6 },
-      skills: [],
-      pericias: [
-        { id: GENERIC_PERICIA_ID, name: GENERIC_PERICIA_NAME, training: 4, isGeneric: true },
-        { id: '1', name: 'Luta', training: 6 },
-        { id: '2', name: 'Pontaria', training: 8 },
-      ],
-      hp: { current: 20, max: 20 },
-      sanity: { current: 10, max: 10 },
-      sanityDie: 6,
-      hope: 3,
-      evasion: { protection: 'none', defensiveCharges: 3, maxDefensiveCharges: 2 },
-      inventory: [],
-      weapons: [],
-      insanities: [],
-      paranormalPowers: [],
-      rituals: [],
-      pavor: { active: false, source: 'insanidade' },
-        wounds: { físico: 0, mental: 0 },
-      halfMarker: createHalfMarker(20),
-      pendingWoundChoices: 0,
-      injuryTestPending: false,
-      terminal: false,
-    });
+    forgetCloud();
+    setCharacter(createDefaultCharacter());
+    setCloudSync('ready');
+    toast.dismiss('cloud-conflict');
+    toast.dismiss('cloud-load-failed');
   };
+
+  const cloudStatusMessage =
+    cloudSync === 'loading'
+      ? 'Carregando ficha da nuvem…'
+      : cloudSync === 'load_failed'
+        ? 'Falha ao carregar a ficha · auto-save pausado'
+        : cloudSync === 'conflict'
+          ? 'Conflito com outra versão · auto-save pausado'
+          : null;
 
   const getEffectiveAttributeValue = (attribute: AttributeKey): number => character.attributes[attribute] ?? 6;
 
@@ -1464,8 +1504,11 @@ export default function CharacterSheet() {
       >;
       rituals?: LoadedRitual[];
     },
-    cloudId?: string | null
+    cloudId?: string | null,
+    cloudMeta?: Pick<CloudCharacter, 'revision' | 'updated_at'>
   ) => {
+    // Sempre parte da ficha em branco: nada da ficha anterior "vaza" para a carregada
+    const base = createDefaultCharacter();
     const loadedSkills: Skill[] = Array.isArray(data.skills)
       ? data.skills.map((skill) => {
         const s = skill as any;
@@ -1542,65 +1585,73 @@ export default function CharacterSheet() {
       return values.length > 0 ? Math.max(...values) : undefined;
     };
     // Fichas salvas antes da escala de dados guardavam atributos de 0 a 5
-    const isDiceScale = (data as any).attributeScale === 'dice';
+    // (JSONs exportados sem attributeScale têm a escala deduzida pelos valores)
+    const isDiceScale = detectAttributeScale(data as any) === 'dice';
     const resolveAttributeDie = (attribute: AttributeKey): number | undefined => {
       const raw = loadedAttributes[attribute] ?? legacyAttributeValue(attribute);
       if (raw == null) return undefined;
       return isDiceScale ? Number(raw) : legacyAttributeValueToDie(Number(raw));
     };
 
-    setCharacter((prev) => ({
-      ...prev,
-      // Only spread known-safe scalar/object fields from loaded data
-      // Arrays are handled explicitly below to avoid undefined overwrites
-      name: typeof data.name === 'string' ? data.name : prev.name,
+    const next: CharacterData = {
+      ...base,
+      name: typeof data.name === 'string' ? data.name : base.name,
       vocation: typeof data.vocation === 'string' ? data.vocation : '',
-      sanityDie: typeof data.sanityDie === 'number' ? data.sanityDie : 6,
+      sanityDie: typeof data.sanityDie === 'number' ? data.sanityDie : base.sanityDie,
       sanity: data.sanity ? {
-        current: Number(data.sanity.current ?? prev.sanity.current),
-        max: Number(data.sanity.max ?? prev.sanity.max),
-      } : prev.sanity,
-      hope: typeof data.hope === 'number' ? data.hope : prev.hope,
-      inventory: Array.isArray(data.inventory) ? data.inventory : prev.inventory,
+        current: Number(data.sanity.current ?? base.sanity.current),
+        max: Number(data.sanity.max ?? base.sanity.max),
+      } : base.sanity,
+      hope: typeof data.hope === 'number' ? data.hope : base.hope,
+      inventory: Array.isArray(data.inventory) ? data.inventory : base.inventory,
+      mainContainer: MAIN_CONTAINERS.includes(data.mainContainer as (typeof MAIN_CONTAINERS)[number])
+        ? data.mainContainer
+        : undefined,
       weapons: Array.isArray(data.weapons)
         ? data.weapons.map((weapon) => ({ ...weapon, attribute: normalizeAttributeKey(weapon.attribute) ?? 'físico' }))
-        : prev.weapons,
-      insanities: Array.isArray(data.insanities) ? data.insanities : prev.insanities,
-      paranormalPowers: Array.isArray(data.paranormalPowers) ? data.paranormalPowers : prev.paranormalPowers,
+        : base.weapons,
+      insanities: Array.isArray(data.insanities) ? data.insanities : base.insanities,
+      paranormalPowers: Array.isArray(data.paranormalPowers) ? data.paranormalPowers : base.paranormalPowers,
       attributes: {
-        físico: resolveAttributeDie('físico') ?? prev.attributes.físico,
-        mental: resolveAttributeDie('mental') ?? prev.attributes.mental,
-        emoção: resolveAttributeDie('emoção') ?? prev.attributes.emoção,
+        físico: resolveAttributeDie('físico') ?? base.attributes.físico,
+        mental: resolveAttributeDie('mental') ?? base.attributes.mental,
+        emoção: resolveAttributeDie('emoção') ?? base.attributes.emoção,
       },
-      skills: loadedSkills.length > 0 ? loadedSkills : prev.skills,
-      pericias: ensureGenericPericia(loadedPericias.length > 0 ? loadedPericias : prev.pericias),
-      rituals: loadedRituals.length > 0 ? loadedRituals : prev.rituals,
+      // Lista presente (mesmo vazia) substitui a padrão; ausente usa a padrão
+      skills: Array.isArray(data.skills) ? loadedSkills : base.skills,
+      pericias: ensureGenericPericia(
+        Array.isArray(data.pericias) || Array.isArray(data.expertises) ? loadedPericias : base.pericias
+      ),
+      rituals: Array.isArray(data.rituals) ? loadedRituals : base.rituals,
 
       evasion: {
-        protection: data.evasion?.protection ?? prev.evasion.protection,
+        protection: data.evasion?.protection ?? base.evasion.protection,
         defensiveCharges: Math.max(
           0,
-          Math.min((1 << (data.evasion?.maxDefensiveCharges ?? prev.evasion.maxDefensiveCharges)) - 1, Number(data.evasion?.defensiveCharges ?? prev.evasion.defensiveCharges))
+          Math.min((1 << (data.evasion?.maxDefensiveCharges ?? base.evasion.maxDefensiveCharges)) - 1, Number(data.evasion?.defensiveCharges ?? base.evasion.defensiveCharges))
         ),
         maxDefensiveCharges: Math.max(
           1,
-          Math.min(6, Number(data.evasion?.maxDefensiveCharges ?? prev.evasion.maxDefensiveCharges))
+          Math.min(6, Number(data.evasion?.maxDefensiveCharges ?? base.evasion.maxDefensiveCharges))
         ),
       },
       pavor: {
         active: Boolean((data as any).pavor?.active),
         source: (data as any).pavor?.source === 'fobia' ? 'fobia' : 'insanidade',
       },
-      ...normalizeVitality({ ...(data as any), hp: data.hp ?? prev.hp }, prev.hp.max),
-    }));
+      ...normalizeVitality({ ...(data as any), hp: data.hp ?? base.hp }, base.hp.max),
+    };
 
-    // Update cloud tracking
+    setCharacter(next);
+
+    // Ficha da nuvem: guarda id/revisão; o estado carregado conta como "já salvo"
     if (cloudId) {
-      setCharacterId(cloudId);
-      setLastCloudSave(new Date().toISOString());
-      try {
-        localStorage.setItem('odv_current_character_id', cloudId);
-      } catch { /* ignore */ }
+      rememberCloud(
+        cloudId,
+        cloudMeta?.revision ?? null,
+        cloudMeta?.updated_at ?? new Date().toISOString(),
+        JSON.stringify(serializeCharacter(next))
+      );
     }
   };
 
@@ -1748,6 +1799,7 @@ export default function CharacterSheet() {
                 <div className="text-primary font-bold uppercase text-xs mb-2">Ações de Ficha</div>
                 <SaveLoad
                   characterData={character}
+                  getExportData={() => serializeCharacter(character)}
                   onLoadCharacter={handleLoadCharacter}
                   characterId={characterId}
                   onSaveToCloud={handleSaveToCloud}
@@ -1781,6 +1833,8 @@ export default function CharacterSheet() {
           {/* Save/Load Buttons (Cloud Only) */}
           <SaveLoad
             characterData={character}
+            getExportData={() => serializeCharacter(character)}
+            statusMessage={cloudStatusMessage}
             onLoadCharacter={handleLoadCharacter}
             characterId={characterId}
             onSaveToCloud={handleSaveToCloud}

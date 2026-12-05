@@ -20,7 +20,7 @@ export interface CloudCharacter {
 interface CharacterManagerProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpenCharacter: (id: string, data: any) => void;
+  onOpenCharacter: (id: string, data: any, meta: { revision: number; updated_at: string }) => void;
   onCreateNew: () => void;
   currentCharacterId: string | null;
 }
@@ -105,7 +105,7 @@ export default function CharacterManager({
       const character = await res.json();
       // Garantir que data é um objeto válido — nunca passar null/undefined para o handler
       const safeData = character.data && typeof character.data === 'object' ? character.data : {};
-      onOpenCharacter(id, safeData);
+      onOpenCharacter(id, safeData, { revision: character.revision, updated_at: character.updated_at });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao carregar ficha");

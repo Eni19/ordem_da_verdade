@@ -44,17 +44,17 @@ dev    ← integração. Base de todo trabalho novo.
 
 ## Receita: adicionar (ou renomear) um campo da ficha
 
-Enquanto a persistência não for unificada (ver `PROJECT.md`, Fase 1), um campo novo precisa passar por **todos** estes pontos em `client/src/pages/CharacterSheet.tsx` e `client/src/components/SaveLoad.tsx`:
+O salvamento usa o estado inteiro da ficha, então um campo novo passa por poucos pontos:
 
-1. Tipo: `interface CharacterData` (e tipos de componentes que o redeclaram).
-2. Valor inicial: `useState<CharacterData>({...})`.
-3. Nova ficha: `handleCreateNew`.
-4. Salvar na nuvem: `extractCharacterData`.
-5. Exportar JSON: `SaveLoad.handleSave`.
-6. Carregar: `handleLoadCharacter` — com valor padrão para fichas antigas que não têm o campo.
-7. Se o formato de um campo existente mudou: conversão do formato antigo no carregamento (nunca remova conversões existentes). Se a mudança for incompatível, suba `schemaVersion`/`CHARACTER_SCHEMA_VERSION`.
-8. **Banco: nada a fazer** — o campo é salvo automaticamente na coluna `extra`. Só se ele precisar ser consultado/filtrado no servidor, promova-o a coluna (receita abaixo).
-9. Documentar o campo em `CONTEXT.md §4`.
+1. Tipo: `interface CharacterData` em `client/src/pages/CharacterSheet.tsx` (e tipos de componentes que o redeclaram).
+2. Valor padrão: `createDefaultCharacter()` (vale para ficha nova e como base ao carregar).
+3. Carregar: `handleLoadCharacter` — leia o campo de `data` validando o tipo, com o padrão para fichas antigas que não têm o campo.
+4. Se o formato de um campo existente mudou: conversão do formato antigo em `handleLoadCharacter` (nunca remova conversões existentes). Se a mudança for incompatível, suba `CHARACTER_SCHEMA_VERSION` no cliente (`utils/characterPersistence.ts`) e no servidor (`server/storage/characterMapper.ts`).
+5. Salvar na nuvem e exportar JSON: **nada a fazer** (`serializeCharacter`).
+6. Banco: **nada a fazer** — o campo vai para a coluna `extra`. Só se precisar ser consultado/filtrado no servidor, promova-o a coluna (receita abaixo).
+7. Documentar o campo em `CONTEXT.md §4`.
+
+Estado temporário de tela (menus abertos, rolagem em andamento) **não** vai em `CharacterData`, senão passa a ser salvo.
 
 ## Receita: promover um campo de `extra` para coluna (ou criar tabela)
 
