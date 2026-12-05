@@ -93,6 +93,15 @@ Dados de dano (`damageDiceCount`×`d damageDiceSides`), margem e multiplicador d
 ### Poderes paranormais
 Lista simples `{ id, name, description }`.
 
+### Perfis psicológicos (`data/profiles.ts`, `utils/profiles.ts`)
+Fonte: "a engenharia reversa definitiva.md". O personagem escolhe um perfil no painel **Perfil** (abaixo da Vitalidade/Determinação) e recebe a habilidade de perfil como cartão na aba Habilidades. Trocar de perfil troca esse cartão e zera os recursos da cena.
+- **Habilidades no catálogo**: botão "+ PERFIL" na aba Habilidades lista a habilidade de perfil e as 8 habilidades do perfil escolhido. Cartões do catálogo têm `catalogId` e `rank` (Base/Aprimorado/Máximo — Máximo só na habilidade de perfil); nome, origem, custo e efeito vêm do catálogo e são só leitura. **O rank do cartão é o que a ficha usa** para todas as contas; sem o cartão, a habilidade de perfil vale Base.
+- **Executor — Ímpeto**: barra de 3/5/7 espaços (Base/Aprimorado/Máximo). Cada falha preenche 1 (2 no Máximo) — botão "Falhou · +N ímpeto" no resultado do teste (os testes não têm DT na ficha, então quem diz que falhou é o jogador) ou "Falha" no painel. Gastos: −1 → +1d4 (−2 → +1d8 com Aprimorado) no **próximo teste** (`pendingBonusDice`); −3 → atributo sobe um passo até o fim da cena (`sceneBoosts`, até d12); −3 → ação extra (só desconta). Ímpeto controlado libera comprar dados depois de rolar, no próprio resultado. Retaliação: perder PV (e PD, se Aprimorada) preenche 1 espaço. Carregar ímpeto: botões que gastam PD.
+- **Analista — Análise**: "Analisar" dá 2/3/4 marcadores, máximo 4/6/8. No resultado de um teste, botões −1/+1 sob cada dado gastam 1 marcador e mudam o resultado (entre 1 e o máximo do dado). Ponto fraco: teste de arma dá +1 marcador (+2 Aprimorado). Análise rápida: botões que gastam PD.
+- **Vigilante — Prontidão**: botão "Prontidão · 2 PD" no resultado; escolhe um dado para re-rolar (vários com Aprimorado). Resultado 1 só pode ser re-rolado no Máximo.
+- **Nova cena** (botão no painel): esvazia ímpeto, marcadores, aumentos de atributo e dados pendentes; depois aplica Ímpeto fervilhante (+1/+2) e Análise instintiva (+2).
+- As demais habilidades ficam como texto no cartão (o jogador aplica).
+
 ---
 
 ## 4. Modelo de dados
@@ -103,7 +112,7 @@ O tipo `CharacterData` está declarado **dentro** de `client/src/pages/Character
 CharacterData {
   name: string; vocation: string;
   attributes: { físico: number; mental: number; emoção: number };   // faces do dado
-  skills: { id, name, origin, cost, effect }[];                       // "Habilidades"
+  skills: { id, name, origin, cost, effect, catalogId?, rank? }[];    // "Habilidades"; catalogId = habilidade de perfil
   pericias: { id, name, training /* faces */, isGeneric? }[];
   hp: { current, max };  halfMarker: HalfMarker | null;
   wounds: { físico, mental };  pendingWoundChoices; injuryTestPending; terminal;
@@ -116,6 +125,8 @@ CharacterData {
   pavor: { active, source: 'fobia'|'insanidade' };
   paranormalPowers: { id, name, description }[];
   rituals: { id, versions: RitualVersion[], activeVersion }[];
+  profile: { id: 'executor'|'analista'|'vigilante'|null, impeto, analysisMarkers,
+             sceneBoosts: { físico?, mental?, emoção? }, pendingBonusDice: number[] };  // normalizeProfile ao carregar
 }
 ```
 

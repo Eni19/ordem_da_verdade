@@ -27,11 +27,11 @@ Princípios:
 
 ## Estado atual (dez/2026)
 
-Implementado: atributos em dados com dado holográfico 3D · perícias com dado de treino · testes com crítico/desastre · vitalidade com marcos de ferimento e Teste de Lesão · Determinação e dado de sanidade · esperança · insanidades (fobia/mania/surto) · pavor (vencer/abraçar) · evasão, cargas defensivas e defesa ativa (bloqueio/esquiva/aparar) · inventário em grid com formas, rotação, mochilas e sobrecarga · armas e proteções · rituais com versões e conjuração por poker · salvar no servidor (SQLite, com histórico e revisões), auto-save, gerenciador de fichas, exportar/importar JSON.
+Implementado: atributos em dados com dado holográfico 3D · perícias com dado de treino · testes com crítico/desastre · vitalidade com marcos de ferimento e Teste de Lesão · Determinação e dado de sanidade · esperança · insanidades (fobia/mania/surto) · pavor (vencer/abraçar) · evasão, cargas defensivas e defesa ativa (bloqueio/esquiva/aparar) · inventário em grid com formas, rotação, mochilas e sobrecarga · armas e proteções · rituais com versões e conjuração por poker · perfis psicológicos (Executor/ímpeto, Analista/análise, Vigilante/prontidão) com catálogo de habilidades · salvar no servidor (SQLite, com histórico e revisões), auto-save, gerenciador de fichas, exportar/importar JSON.
 
 Qualidade:
 - `pnpm check`: **10 erros de tipo pré-existentes** (baseline).
-- Testes automatizados só para o banco (`server/storage/`, vitest).
+- Testes automatizados para o banco (`server/storage/`) e para regras puras em `client/src/utils/` (vitest).
 - `CharacterSheet.tsx` concentra estado, regras e layout (~2000 linhas).
 
 ---
@@ -46,6 +46,7 @@ Detalhes da persistência em `CONTEXT.md §5`.
 | P6 | Médio | API sem autenticação: qualquer visitante lista/edita/apaga fichas (apagar agora é recuperável) | `server/` |
 | P7 | Alto | Hospedagem: SQLite em arquivo **não persiste na Vercel**; produção precisa de um servidor com disco (ver decisão pendente) | deploy |
 | P8 | Baixo | Tipos duplicados e divergentes entre componentes (10 erros do `tsc`) | vários |
+| P9 | Baixo | Perfis: limites "uma vez por rodada" (Retaliação, Análise rápida, Carregar ímpeto) não são controlados; marcadores de análise só ajustam os dados do painel de testes (não a rolagem livre); "falhou" é marcado à mão porque os testes não têm DT | `ProfilePanel.tsx`, `DiceRoller.tsx` |
 
 ---
 
@@ -78,7 +79,9 @@ Objetivo: nenhuma ficha perdida e um formato fácil de evoluir.
 - [ ] Backup automático periódico (`pnpm db:backup` agendado) na hospedagem escolhida
 
 ### Fase 2 — Novas regras
-A definir com o autor a partir do Codex Veritatis e da engenharia reversa (perfis, vocações com habilidade, NEX, afinidades, rituais por elemento, penalidades do Dado de Ferimento ainda não implementadas).
+- [x] Perfis psicológicos e habilidades de perfil (engenharia reversa)
+
+A definir com o autor a partir do Codex Veritatis e da engenharia reversa (vocações com habilidade, NEX, afinidades, rituais por elemento, penalidades do Dado de Ferimento ainda não implementadas).
 
 ### Fase 3 — Saúde do código
 - [ ] Extrair estado/handlers de `CharacterSheet.tsx` (ex.: `useCharacter` com reducer)
@@ -99,4 +102,6 @@ Formato: data — decisão — motivo.
 - 2026-12-04 — O servidor não interpreta regras nem converte formatos antigos; isso continua no cliente. O banco guarda `schemaVersion` para futuras migrações de formato.
 - 2026-12-04 — Escrita substitui a ficha inteira em transação; `revision` + 409 opcional; cópias em `character_snapshots` (1 a cada 10 min, 50 por ficha); `DELETE` lógico.
 - 2026-12-05 — Cliente salva o estado inteiro da ficha (`serializeCharacter`), sem lista de campos à mão; carregar parte de `createDefaultCharacter()`; auto-save só com a ficha carregada, só quando algo mudou, com `revision`.
+- 2026-12-05 — Perfis psicológicos: regras em `utils/profiles.ts`, textos em `data/profiles.ts`. O **rank** de cada habilidade fica no cartão da aba Habilidades (`skill.rank`), não no estado do perfil — uma única fonte, editável onde o jogador vê o texto. Recursos da cena (ímpeto, marcadores, aumentos, dados comprados) ficam em `profile` e são zerados pelo botão "Nova cena", já que a ficha não sabe quando a cena acaba.
+- 2026-12-05 — "Falhou" é um botão no resultado do teste: a ficha não conhece a DT, então o jogador declara a falha (uma vez por rolagem).
 - (anteriores) Atributos passaram de 6 valores 0–5 para 3 atributos em dados (d4–d20); fichas antigas são convertidas ao carregar.
