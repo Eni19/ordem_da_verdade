@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trash2, Zap } from 'lucide-react';
+import { PROFILES, RANK_LABELS, availableRanks, findProfileAbility, type AbilityRank } from '@/data/profiles';
 import anime from 'animejs';
 import {
   AlertDialog,
@@ -18,9 +19,12 @@ interface Skill {
   origin: string;
   cost: string;
   effect: string;
+  catalogId?: string; // habilidade de perfil (catálogo em data/profiles.ts)
+  rank?: AbilityRank;
 }
 
 interface SkillsListProps {
+  onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skills: Skill[];
   onUpdateSkill: (id: string, field: keyof Skill, value: string | number | boolean) => void;
   onDeleteSkill: (id: string) => void;
@@ -35,7 +39,9 @@ function DraggableSkillCard({
   onUpdateSkill,
   setPendingDeleteSkill,
   onReorderSkills,
+  onSetSkillRank,
 }: {
+  onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skill: Skill;
   draggedSkillId: string | null;
   setDraggedSkillId: (id: string | null) => void;
@@ -46,6 +52,10 @@ function DraggableSkillCard({
 }) {
   const elRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
+  // Habilidade do catálogo de perfis: nome/origem/custo/efeito vêm do catálogo
+  const catalog = findProfileAbility(skill.catalogId);
+  const catalogColor = catalog ? PROFILES[catalog.profile].color : undefined;
+  const rank = skill.rank ?? 'base';
   const startX = useRef(0);
   const startY = useRef(0);
   const currentTx = useRef(0);
@@ -147,12 +157,13 @@ function DraggableSkillCard({
       className={`border-2 p-5 bg-black space-y-3 flex-shrink-0 w-[20rem] min-h-[21.5rem] cursor-grab active:cursor-grabbing transition-opacity duration-300 relative select-none ${
         isExiting ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100'
       } ${isAnotherDragging ? 'opacity-40' : 'opacity-100'} ${draggedSkillId === skill.id ? 'border-secondary' : 'border-primary'}`}
-      style={{ touchAction: 'none' }}
+      style={{ touchAction: 'none', boxShadow: catalogColor ? `inset 0 4px 0 ${catalogColor}` : undefined }}
     >
       <div className="flex items-start justify-between gap-2">
         <input
           type="text"
           value={skill.name}
+          readOnly={!!catalog}
           onChange={(e) => onUpdateSkill(skill.id, 'name', e.target.value)}
           className="flex-1 min-w-0 bg-transparent border-b border-primary text-primary font-display text-base focus:outline-none focus:ring-0 uppercase"
           placeholder="Nome da Habilidade"
@@ -171,6 +182,7 @@ function DraggableSkillCard({
           <input
             type="text"
             value={skill.origin}
+            readOnly={!!catalog}
             onChange={(e) => onUpdateSkill(skill.id, 'origin', e.target.value)}
             className="w-full bg-input border border-primary text-primary text-sm p-1 focus:outline-none focus:ring-1 focus:ring-primary transition-colors duration-200"
             placeholder="Origem"
@@ -182,6 +194,7 @@ function DraggableSkillCard({
           <input
             type="text"
             value={skill.cost || ''}
+            readOnly={!!catalog}
             onChange={(e) => onUpdateSkill(skill.id, 'cost', e.target.value)}
             className="w-full bg-input border text-sm p-1 focus:outline-none transition-colors duration-200 border-primary text-primary focus:ring-1 focus:ring-primary"
             placeholder="Custo"
@@ -189,7 +202,37 @@ function DraggableSkillCard({
         </div>
       </div>
 
+      {catalog && (
+        <div className="space-y-1.5">
+          <div className="skill-rank flex gap-1" role="radiogroup" aria-label="Nível da habilidade">
+            {availableRanks(catalog).map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={rank === option}
+                onClick={() => onSetSkillRank(skill.id, option)}
+                className="flex-1 h-6 text-[10px] font-bold uppercase border transition-colors"
+                style={
+                  rank === option
+                    ? { backgroundColor: catalogColor, borderColor: catalogColor, color: '#000' }
+                    : { borderColor: `${catalogColor}66`, color: catalogColor }
+                }
+              >
+                {RANK_LABELS[option]}
+              </button>
+            ))}
+          </div>
+          {catalog.automation && (
+            <p className="text-[10px] font-mono leading-snug flex gap-1" style={{ color: catalogColor }}>
+              <Zap size={11} className="shrink-0 mt-px" /> {catalog.automation}
+            </p>
+          )}
+        </div>
+      )}
+
       <textarea
+        readOnly={!!catalog}
         value={skill.effect}
         onChange={(e) => {
           onUpdateSkill(skill.id, 'effect', e.target.value);
@@ -203,13 +246,13 @@ function DraggableSkillCard({
         className="w-full bg-transparent border border-primary text-muted-foreground text-xs p-1 focus:outline-none focus:ring-1 focus:ring-primary resize-none overflow-hidden transition-colors duration-200"
         placeholder="Efeito da habilidade"
         rows={4}
-        style={{ minHeight: '220px' }}
+        style={catalog ? { minHeight: '150px', height: '150px', overflowY: 'auto' } : { minHeight: '220px' }}
       />
     </div>
   );
 }
 
-export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills }: SkillsListProps) {
+export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills, onSetSkillRank }: SkillsListProps) {
   const carouselRef = useRef<HTMLDivElement>(null);
   const [draggedSkillId, setDraggedSkillId] = useState<string | null>(null);
   const [pendingDeleteSkill, setPendingDeleteSkill] = useState<Skill | null>(null);
@@ -259,6 +302,7 @@ export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReo
                 onUpdateSkill={onUpdateSkill}
                 setPendingDeleteSkill={setPendingDeleteSkill}
                 onReorderSkills={onReorderSkills}
+                onSetSkillRank={onSetSkillRank}
               />
             ))
           )}

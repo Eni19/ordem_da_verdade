@@ -3,6 +3,8 @@ import { Dice6 } from 'lucide-react';
 import anime from 'animejs';
 import HoloDie from '@/components/HoloDie';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
+import { PROFILES, type AbilityRank } from '@/data/profiles';
+import { adjustDieResult, canProntidaoReroll, prontidaoAllowsMultiple, PRONTIDAO_COST } from '@/utils/profiles';
 
 interface DiceResult {
   formula: string;
@@ -49,7 +51,29 @@ interface BonusDie {
   value: number;
 }
 
+// Ferramentas do perfil psicológico usadas no resultado de um teste
+export interface DiceProfileTools {
+  executor?: {
+    failAmount: number; // espaços preenchidos ao marcar a falha
+    onFail: () => void;
+    impeto: number;
+    // Ímpeto controlado: dados bônus comprados depois da rolagem (null = sem a habilidade)
+    postRollDice: Array<{ cost: number; sides: number }> | null;
+    onSpendImpeto: (cost: number) => boolean;
+  };
+  analista?: {
+    markers: number;
+    onSpendMarker: () => boolean;
+  };
+  vigilante?: {
+    rank: AbilityRank;
+    canPay: boolean;
+    onPay: () => boolean;
+  };
+}
+
 interface DiceRollerProps {
+  profileTools?: DiceProfileTools;
   // Vencendo o Pavor: o Dado de Pavor tirou 1 e o efeito de medo termina
   onPavorOvercome?: () => void;
   // Abraçando o Pavor: tenta gastar 5 de Determinação; retorna se conseguiu
@@ -80,7 +104,17 @@ export default function DiceRoller({
   onPavorOvercome,
   onEmbracePavor,
   canEmbracePavor = false,
+  profileTools,
 }: DiceRollerProps) {
+  const executorTools = profileTools?.executor;
+  const analysisTools = profileTools?.analista;
+  const prontidaoTools = profileTools?.vigilante;
+  // Executor: teste atual já marcado como falha (preenche ímpeto uma vez por teste)
+  const [failMarkedRollId, setFailMarkedRollId] = useState<number | null>(null);
+  // Vigilante: off → armed (escolha o dado; cobra 2 PD no primeiro) → paid (Aprimorado: mais dados)
+  const [prontidao, setProntidao] = useState<'off' | 'armed' | 'paid'>('off');
+  const [prontidaoUsed, setProntidaoUsed] = useState<Array<'attribute' | 'training'>>([]);
+  const [prontidaoHint, setProntidaoHint] = useState<string | null>(null);
   const [isRolling, setIsRolling] = useState(false);
   const [history, setHistory] = useState<DiceResult[]>([]);
   const [criticalHistory, setCriticalHistory] = useState<Array<{ value: number; timestamp: string }>>([]);
@@ -491,6 +525,9 @@ export default function DiceRoller({
     pavorEmbracedRef.current = false;
     setBonusDice([]);
     bonusDiceRef.current = [];
+    setProntidao('off');
+    setProntidaoUsed([]);
+    setProntidaoHint(null);
     setIsRolling(true);
 
     const animationDuration = 650;
@@ -769,6 +806,8 @@ export default function DiceRoller({
   };
 
   const hasSkillResult = displayMode === 'skill' && displayRolls.length >= 2 && !!rollRequest;
+  // Dados bônus mostrados: os do pedido enquanto rola; depois, os rolados (inclui os comprados com ímpeto)
+  const shownBonusSides = isRolling ? rollRequest?.bonusDiceSides ?? [] : bonusDice.map((die) => die.sides);
   const skillTotal = hasSkillResult
     ? effectiveValue(displayRolls[0], annulPavor) + effectiveValue(displayRolls[1], annulPavor)
       + bonusDice.reduce((sum, die) => sum + effectiveValue(die.value, annulPavor), 0)
@@ -868,6 +907,70 @@ export default function DiceRoller({
     anime({ targets: first, opacity: [0, 1], translateX: [-24, 0], duration: 450, easing: 'easeOutExpo' });
   }, [history]);
 
+  // Reescreve o registro do teste atual no histórico (depois de ajustes no resultado)
+  const rewriteCurrentResult = (attributeRoll: number, trainingRoll: number, bonus: BonusDie[]) => {
+    setHistory((prev) =>
+      prev.length
+        ? [{ ...buildSkillResult(attributeRoll, trainingRoll, woundPenalty, bonus), timestamp: prev[0].timestamp }, ...prev.slice(1)]
+        : prev
+    );
+  };
+
+  // Analista: gasta 1 marcador para mudar o dado em ±1 (entre 1 e o máximo do dado)
+  const adjustWithAnalysis = (kind: 'attribute' | 'training', delta: 1 | -1) => {
+    if (!analysisTools || !rollRequest || !hasSkillResult || isBusy) return;
+    const index = kind === 'attribute' ? 0 : 1;
+    const sides = kind === 'attribute' ? getAttributeRollConfig(rollRequest.attributeValue).animationDie : rollRequest.trainingDie;
+    const current = displayRolls[index];
+    const next = adjustDieResult(current, delta, sides);
+    if (next === current || !analysisTools.onSpendMarker()) return;
+    const rolls = [...displayRolls];
+    rolls[index] = next;
+    setDisplayRolls(rolls);
+    rewriteCurrentResult(rolls[0], rolls[1], bonusDiceRef.current);
+  };
+
+  // Executor (Ímpeto controlado): compra um dado bônus depois da rolagem
+  const addImpetoDie = (cost: number, sides: number) => {
+    if (!executorTools || !hasSkillResult || isBusy || !executorTools.onSpendImpeto(cost)) return;
+    const bonus = [...bonusDiceRef.current, { id: Date.now(), sides, value: Math.floor(Math.random() * sides) + 1 }];
+    setBonusDice(bonus);
+    bonusDiceRef.current = bonus;
+    rewriteCurrentResult(displayRolls[0], displayRolls[1], bonus);
+  };
+
+  const markFailure = () => {
+    if (!executorTools || !rollRequest || failMarkedRollId === rollRequest.id) return;
+    executorTools.onFail();
+    setFailMarkedRollId(rollRequest.id);
+  };
+
+  // Clique em um dado: com Prontidão armada, cobra 2 PD e re-rola; senão re-rola livre (como antes)
+  const handleDieClick = (kind: 'attribute' | 'training', value: number | undefined) => {
+    if (prontidao !== 'off' && prontidaoTools) {
+      if (value === undefined) return;
+      if (prontidaoUsed.includes(kind)) {
+        setProntidaoHint('Esse dado já foi re-rolado nesta Prontidão.');
+        return;
+      }
+      if (!canProntidaoReroll(value, prontidaoTools.rank)) {
+        setProntidaoHint('Dados com resultado 1 só com Prontidão no Máximo.');
+        return;
+      }
+      if (prontidao === 'armed' && !prontidaoTools.onPay()) {
+        setProntidaoHint(`Prontidão exige ${PRONTIDAO_COST} PD.`);
+        setProntidao('off');
+        return;
+      }
+      setProntidaoHint(null);
+      setProntidaoUsed((prev) => [...prev, kind]);
+      reRollDice(kind);
+      setProntidao(prontidaoAllowsMultiple(prontidaoTools.rank) ? 'paid' : 'off');
+      return;
+    }
+    reRollDice(kind);
+  };
+
   const dieCard = (
     kind: 'attribute' | 'training',
     sides: number,
@@ -882,15 +985,23 @@ export default function DiceRoller({
     return (
       <div className="flex flex-col items-center gap-1 min-w-0">
         <button
-          onClick={() => reRollDice(kind)}
+          onClick={() => handleDieClick(kind, value)}
           disabled={isBusy || !hasSkillResult}
-          title={hasSkillResult ? 'Clique para re-rolar este dado' : undefined}
+          title={
+            !hasSkillResult
+              ? undefined
+              : prontidao !== 'off'
+                ? 'Prontidão: re-rolar este dado'
+                : 'Clique para re-rolar este dado'
+          }
           className={`dice-${kind} group relative w-full aspect-square max-w-[120px] bg-black border-2 overflow-hidden transition-shadow disabled:cursor-default ${isFour ? 'dice-wound-four' : ''}`}
           style={{
             borderColor: color,
             boxShadow: isFour
               ? `0 0 0 2px ${rollRequest?.woundColor ?? '#ff1744'}, 0 0 18px ${rollRequest?.woundColor ?? '#ff1744'}`
-              : busy
+              : prontidao !== 'off' && !prontidaoUsed.includes(kind) && hasSkillResult
+                ? `0 0 0 2px ${PROFILES.vigilante.color}, 0 0 16px ${PROFILES.vigilante.color}88`
+                : busy
                 ? `0 0 18px ${color}aa`
                 : `inset 0 0 18px ${color}33`,
           }}
@@ -917,6 +1028,24 @@ export default function DiceRoller({
           <div className="text-[10px] font-bold uppercase tracking-widest" style={{ color }}>{caption}</div>
           <div className="text-[10px] font-mono text-white/50 truncate max-w-[110px]">{detail}</div>
         </div>
+        {/* Analista: marcadores de análise mudam o dado em ±1 */}
+        {analysisTools && analysisTools.markers > 0 && hasSkillResult && !isBusy && value !== undefined && (
+          <div className="analysis-adjust flex items-center gap-1">
+            {([-1, 1] as const).map((delta) => (
+              <button
+                key={delta}
+                type="button"
+                onClick={() => adjustWithAnalysis(kind, delta)}
+                disabled={adjustDieResult(value, delta, sides) === value}
+                title={`Gastar 1 marcador de análise: ${delta > 0 ? '+1' : '−1'} neste dado`}
+                className="w-6 h-5 text-[11px] font-mono font-bold border leading-none disabled:opacity-25"
+                style={{ borderColor: PROFILES.analista.color, color: PROFILES.analista.color }}
+              >
+                {delta > 0 ? '+1' : '−1'}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   };
@@ -963,7 +1092,7 @@ export default function DiceRoller({
                 <div className="font-display text-lg leading-none text-white uppercase truncate">{rollRequest.periciaName}</div>
                 <div className="text-[10px] font-mono text-white/50 mt-1">
                   {getAttributeRollConfig(rollRequest.attributeValue).formula} + 1d{rollRequest.trainingDie}
-                  {(rollRequest.bonusDiceSides ?? []).map((sides) => ` + 1d${sides}`).join('')}
+                  {shownBonusSides.map((sides) => ` + 1d${sides}`).join('')}
                   {rollRequest.modifier ? ` ${rollRequest.modifier > 0 ? '+' : '−'} ${Math.abs(rollRequest.modifier)}` : ''}
                 </div>
               </>
@@ -1001,9 +1130,9 @@ export default function DiceRoller({
               </div>
 
               {/* Dados extras escolhidos no menu da perícia (rolam junto com o teste) */}
-              {(rollRequest?.bonusDiceSides?.length ?? 0) > 0 && (
-                <div className="flex items-center justify-center gap-1.5 mb-3">
-                  {rollRequest!.bonusDiceSides!.map((sides, i) => {
+              {shownBonusSides.length > 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5 mb-3">
+                  {shownBonusSides.map((sides, i) => {
                     const value = isRolling ? Math.floor(Math.random() * sides) + 1 : bonusDice[i]?.value;
                     const annulled = !isRolling && value !== undefined && isAnnulled(value, annulPavor);
                     return (
@@ -1155,6 +1284,82 @@ export default function DiceRoller({
               </div>
             )}
           </div>
+
+          {/* Ferramentas do perfil psicológico */}
+          {displayMode === 'skill' && hasSkillResult && !isBusy && (executorTools || analysisTools || prontidaoTools) && (
+            <div className="profile-tools mb-3 space-y-1.5">
+              {executorTools && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={markFailure}
+                    disabled={failMarkedRollId === rollRequest!.id}
+                    className="flex-1 min-w-[7rem] h-6 px-1.5 text-[10px] font-bold uppercase border disabled:opacity-40"
+                    style={{ borderColor: PROFILES.executor.color, color: PROFILES.executor.color }}
+                    title="Falhou no teste: preenche a barra de ímpeto"
+                  >
+                    {failMarkedRollId === rollRequest!.id ? 'Ímpeto preenchido' : `Falhou · +${executorTools.failAmount} ímpeto`}
+                  </button>
+                  {executorTools.postRollDice?.map(({ cost, sides }) => (
+                    <button
+                      key={sides}
+                      type="button"
+                      onClick={() => addImpetoDie(cost, sides)}
+                      disabled={executorTools.impeto < cost}
+                      className="h-6 px-1.5 text-[10px] font-mono font-bold text-black disabled:opacity-30"
+                      style={{ backgroundColor: PROFILES.executor.color }}
+                      title={`Ímpeto controlado: apaga ${cost} espaço(s) e soma 1d${sides} a este teste`}
+                    >
+                      −{cost} · +1d{sides}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {analysisTools && (
+                <div className="text-[10px] font-mono text-center" style={{ color: PROFILES.analista.color }}>
+                  {analysisTools.markers > 0
+                    ? `${analysisTools.markers} marcador(es) · use −1/+1 nos dados`
+                    : 'Sem marcadores de análise'}
+                </div>
+              )}
+              {prontidaoTools && (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1">
+                    {prontidao === 'off' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProntidaoUsed([]);
+                          setProntidaoHint(null);
+                          setProntidao('armed');
+                        }}
+                        disabled={!prontidaoTools.canPay}
+                        className="flex-1 h-6 px-1.5 text-[10px] font-bold uppercase border disabled:opacity-40"
+                        style={{ borderColor: PROFILES.vigilante.color, color: PROFILES.vigilante.color }}
+                        title={prontidaoTools.canPay ? 'Prontidão: gaste 2 PD para re-rolar dados deste teste' : 'Prontidão exige 2 PD'}
+                      >
+                        Prontidão · {PRONTIDAO_COST} PD
+                      </button>
+                    ) : (
+                      <>
+                        <span className="flex-1 text-[10px] font-mono" style={{ color: PROFILES.vigilante.color }}>
+                          {prontidao === 'armed' ? 'Escolha o dado para re-rolar' : 'Escolha outro dado ou conclua'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setProntidao('off')}
+                          className="h-6 px-1.5 text-[10px] font-bold uppercase border border-white/20 text-white/60 hover:text-white"
+                        >
+                          {prontidao === 'armed' ? 'Cancelar' : 'Concluir'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {prontidaoHint && <div className="text-[10px] font-mono text-white/50">{prontidaoHint}</div>}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Marca 4: Ferimento */}
           {displayMode === 'skill' && !isRolling && woundPenalty !== null && rollRequest && (

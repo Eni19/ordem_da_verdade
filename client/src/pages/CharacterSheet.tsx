@@ -23,6 +23,30 @@ import RitualsPanel from '@/components/RitualsPanel';
 import ConjurationOverlay from '@/components/ConjurationOverlay';
 import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
+import ProfilePanel from '@/components/ProfilePanel';
+import ProfileAbilityPicker from '@/components/ProfileAbilityPicker';
+import type { DiceProfileTools } from '@/components/DiceRoller';
+import { PROFILES, RANK_LABELS, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
+import {
+  PRONTIDAO_COST,
+  abilityToSkillFields,
+  analysisMax,
+  boostedAttributeDie,
+  createProfileState,
+  fillImpeto,
+  gainAnalysis,
+  getAbilityRank,
+  getCoreRank,
+  impetoCapacity,
+  impetoDiceOptions,
+  impetoPerFailure,
+  normalizeProfile,
+  spendAnalysis,
+  spendImpeto,
+  startNewScene,
+  swapCoreSkill,
+  type ProfileState,
+} from '@/utils/profiles';
 import PavorGradient from '@/components/PavorGradient';
 import { runPavorWave } from '@/utils/pavorWave';
 import type { Card, HandGrade, SpellEffect } from '@/utils/pokerLogic';
@@ -84,6 +108,8 @@ interface Skill {
   origin: string;
   cost: string;
   effect: string;
+  catalogId?: string; // habilidade de perfil do catálogo (data/profiles.ts)
+  rank?: AbilityRank;
 }
 
 interface Pericia {
@@ -245,6 +271,7 @@ interface CharacterData {
   pendingWoundChoices: number; // Ferimentos aguardando escolha de atributo
   injuryTestPending: boolean;
   terminal: boolean; // quarto Ferimento: fora de combate
+  profile: ProfileState; // perfil psicológico e recursos da cena (ímpeto, análise)
 }
 
 interface SkillRollRequest {
@@ -350,6 +377,7 @@ const createDefaultCharacter = (): CharacterData => ({
   pendingWoundChoices: 0,
   injuryTestPending: false,
   terminal: false,
+  profile: createProfileState(),
 });
 
 const CURRENT_CHARACTER_KEY = 'odv_current_character_id';
@@ -610,7 +638,117 @@ export default function CharacterSheet() {
           ? 'Conflito com outra versão · auto-save pausado'
           : null;
 
-  const getEffectiveAttributeValue = (attribute: AttributeKey): number => character.attributes[attribute] ?? 6;
+  // Atributo usado nos testes: valor da ficha + aumentos até o fim da cena (Ímpeto −3)
+  const getEffectiveAttributeValue = (attribute: AttributeKey): number =>
+    boostedAttributeDie(character.attributes[attribute] ?? 6, character.profile.sceneBoosts[attribute]);
+
+  // ---------- Perfil psicológico ----------
+  const coreRank = getCoreRank(character.profile, character.skills);
+  const [isAbilityPickerOpen, setIsAbilityPickerOpen] = useState(false);
+
+  const makeProfileSkill = (fields: ReturnType<typeof abilityToSkillFields>): Skill => ({
+    id: `${Date.now()}-${fields.catalogId}`,
+    ...fields,
+  });
+
+  const updateProfile = (update: (profile: ProfileState, prev: CharacterData) => ProfileState) =>
+    setCharacter((prev) => ({ ...prev, profile: update(prev.profile, prev) }));
+
+  /** Gasta PD (Determinação) como custo de habilidade. Retorna false se não houver o bastante. */
+  const spendPD = (amount: number): boolean => {
+    if (character.sanity.current < amount) return false;
+    setCharacter((prev) => ({ ...prev, sanity: { ...prev.sanity, current: Math.max(0, prev.sanity.current - amount) } }));
+    return true;
+  };
+
+  const handleSelectProfile = (id: ProfileId | null) => {
+    if (id === character.profile.id) return;
+    setCharacter((prev) => ({
+      ...prev,
+      profile: createProfileState(id),
+      skills: swapCoreSkill(prev.skills, prev.profile.id, id, makeProfileSkill),
+    }));
+    if (id) toast.success(`Perfil ${PROFILES[id].name}: ${PROFILES[id].core.name} adicionada às habilidades.`);
+  };
+
+  const handleAddProfileAbility = (ability: ProfileAbility) => {
+    setCharacter((prev) =>
+      prev.skills.some((s) => s.catalogId === ability.id)
+        ? prev
+        : { ...prev, skills: [...prev.skills, makeProfileSkill(abilityToSkillFields(ability, 'base'))] }
+    );
+    toast.success(`${ability.name} adicionada às habilidades.`);
+  };
+
+  const handleSetSkillRank = (id: string, rank: AbilityRank) => {
+    setCharacter((prev) => {
+      const skills = prev.skills.map((skill) => {
+        const ability = skill.id === id ? findProfileAbility(skill.catalogId) : undefined;
+        return ability ? { ...skill, ...abilityToSkillFields(ability, rank) } : skill;
+      });
+      // Rebaixar a habilidade de perfil reduz a barra/marcadores ao novo limite
+      const nextRank = getCoreRank(prev.profile, skills);
+      const profile = {
+        ...prev.profile,
+        impeto: Math.min(prev.profile.impeto, impetoCapacity(nextRank)),
+        analysisMarkers: Math.min(prev.profile.analysisMarkers, analysisMax(nextRank)),
+      };
+      return { ...prev, skills, profile };
+    });
+  };
+
+  const handleNewScene = () => {
+    const { state, applied } = startNewScene(character.profile, character.skills);
+    setCharacter((prev) => ({ ...prev, profile: state }));
+    toast.info('Nova cena', { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
+  };
+
+  // Executor com Retaliação: perder PV (e PD, se aprimorada) preenche 1 espaço de ímpeto
+  const retaliationRank = (c: CharacterData) =>
+    c.profile.id === 'executor' ? getAbilityRank(c.skills, 'executor.retaliacao') : null;
+
+  // Dados comprados com ímpeto entram no próximo teste
+  const takePendingBonusDice = (): number[] => {
+    const pending = character.profile.pendingBonusDice;
+    if (pending.length) updateProfile((p) => ({ ...p, pendingBonusDice: [] }));
+    return pending;
+  };
+
+  const diceProfileTools: DiceProfileTools | undefined =
+    character.profile.id === 'executor'
+      ? {
+        executor: {
+          failAmount: impetoPerFailure(coreRank),
+          onFail: () => updateProfile((p, prev) => fillImpeto(p, impetoPerFailure(getCoreRank(p, prev.skills)), getCoreRank(p, prev.skills))),
+          impeto: character.profile.impeto,
+          postRollDice: getAbilityRank(character.skills, 'executor.impeto-controlado') ? impetoDiceOptions(coreRank) : null,
+          onSpendImpeto: (cost) => {
+            if (character.profile.impeto < cost) return false;
+            updateProfile((p) => spendImpeto(p, cost) ?? p);
+            return true;
+          },
+        },
+      }
+      : character.profile.id === 'analista'
+        ? {
+          analista: {
+            markers: character.profile.analysisMarkers,
+            onSpendMarker: () => {
+              if (character.profile.analysisMarkers < 1) return false;
+              updateProfile((p) => spendAnalysis(p) ?? p);
+              return true;
+            },
+          },
+        }
+        : character.profile.id === 'vigilante'
+          ? {
+            vigilante: {
+              rank: coreRank ?? 'base',
+              canPay: character.sanity.current >= PRONTIDAO_COST,
+              onPay: () => spendPD(PRONTIDAO_COST),
+            },
+          }
+          : undefined;
 
   // Dado de Pavor ativo (null = sem pavor)
   const pavorDie = character.pavor?.active
@@ -816,7 +954,7 @@ export default function CharacterSheet() {
       modifier: 0,
       pavorDie,
       ...getWoundRollInfo(selectedAttributeKey),
-      bonusDiceSides,
+      bonusDiceSides: [...bonusDiceSides, ...takePendingBonusDice()],
     });
   };
 
@@ -844,7 +982,16 @@ export default function CharacterSheet() {
       modifier: 0,
       pavorDie,
       ...getWoundRollInfo(attributeKey),
+      bonusDiceSides: takePendingBonusDice(),
     });
+
+    // Analista com Ponto fraco: atacar dá marcadores de análise
+    const pontoFraco = character.profile.id === 'analista' ? getAbilityRank(character.skills, 'analista.ponto-fraco') : null;
+    if (pontoFraco) {
+      const amount = pontoFraco === 'aprimorado' ? 2 : 1;
+      updateProfile((p, prev) => gainAnalysis(p, amount, getCoreRank(p, prev.skills)));
+      toast.info(`Ponto fraco: +${amount} marcador(es) de análise`);
+    }
 
     // Minimiza/fecha o menu lateral quando fazer um ataque
     setOpenSidebar(null);
@@ -854,6 +1001,9 @@ export default function CharacterSheet() {
     setCharacter((prev) => {
       const nextChar = { ...prev };
       nextChar[type] = { ...prev[type], [field]: value };
+      if (field === 'current' && value < prev[type].current && retaliationRank(prev) === 'aprimorado') {
+        nextChar.profile = fillImpeto(prev.profile, 1, getCoreRank(prev.profile, prev.skills));
+      }
       return nextChar;
     });
   };
@@ -871,7 +1021,14 @@ export default function CharacterSheet() {
     setCharacter((prev) => ({ ...prev, ...update(pickVitality(prev)) }));
   };
 
-  const handleDamage = (amount: number) => updateVitality((s) => applyDamage(s, amount));
+  const handleDamage = (amount: number) =>
+    setCharacter((prev) => {
+      const next = { ...prev, ...applyDamage(pickVitality(prev), amount) };
+      if (next.hp.current < prev.hp.current && retaliationRank(prev)) {
+        next.profile = fillImpeto(prev.profile, 1, getCoreRank(prev.profile, prev.skills));
+      }
+      return next;
+    });
 
   const vitalityHandlers: VitalityHandlers = {
     onDamage: handleDamage,
@@ -1518,6 +1675,8 @@ export default function CharacterSheet() {
           origin: s.origin ?? s.source ?? '',
           cost: s.cost != null ? String(s.cost) : '',
           effect: s.effect ?? s.description ?? s.damage ?? '',
+          catalogId: typeof s.catalogId === 'string' && findProfileAbility(s.catalogId) ? s.catalogId : undefined,
+          rank: typeof s.rank === 'string' && s.rank in RANK_LABELS ? (s.rank as AbilityRank) : undefined,
         };
       })
       : [];
@@ -1640,6 +1799,7 @@ export default function CharacterSheet() {
         source: (data as any).pavor?.source === 'fobia' ? 'fobia' : 'insanidade',
       },
       ...normalizeVitality({ ...(data as any), hp: data.hp ?? base.hp }, base.hp.max),
+      profile: normalizeProfile((data as any).profile),
     };
 
     setCharacter(next);
@@ -1865,6 +2025,18 @@ export default function CharacterSheet() {
               sanity={character.sanity}
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
             />
+            <div className="mt-2">
+              <ProfilePanel
+                profile={character.profile}
+                coreRank={coreRank}
+                skills={character.skills}
+                pd={character.sanity.current}
+                onSelectProfile={handleSelectProfile}
+                onChange={(next) => setCharacter((prev) => ({ ...prev, profile: next }))}
+                onSpendPD={spendPD}
+                onNewScene={handleNewScene}
+              />
+            </div>
 
           </div>
           <div className="w-full md:w-56 md:pr-4 flex-shrink-0 flex flex-col">
@@ -1901,7 +2073,7 @@ export default function CharacterSheet() {
               <AttributeHexagon
                 key={attr}
                 attribute={attr}
-                value={getEffectiveAttributeValue(attr)}
+                value={character.attributes[attr]}
                 dieColor={pavorDie ? PAVOR_THEME_COLOR : '#ff1744'}
                 onChange={(val) => handleAttributeChange(attr, val)}
                 woundDie={
@@ -1939,18 +2111,36 @@ export default function CharacterSheet() {
           <div className="flex-1 flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-2 flex-shrink-0">
               <h2 className="font-display text-2xl leading-[0.75] text-primary uppercase">HABILIDADES</h2>
-              <button
-                onClick={handleAddSkill}
-                className="btn-occult text-xs px-2 py-1"
-              >
-                + ADD
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setIsAbilityPickerOpen(true)}
+                  className="btn-occult text-xs px-2 py-1"
+                  title="Adicionar habilidade do perfil psicológico"
+                  style={character.profile.id ? { borderColor: PROFILES[character.profile.id].color, color: PROFILES[character.profile.id].color } : undefined}
+                >
+                  + PERFIL
+                </button>
+                <button
+                  onClick={handleAddSkill}
+                  className="btn-occult text-xs px-2 py-1"
+                >
+                  + ADD
+                </button>
+              </div>
             </div>
             <SkillsList
               skills={character.skills}
               onUpdateSkill={handleUpdateSkill}
               onDeleteSkill={handleDeleteSkill}
               onReorderSkills={handleReorderSkills}
+              onSetSkillRank={handleSetSkillRank}
+            />
+            <ProfileAbilityPicker
+              open={isAbilityPickerOpen}
+              onOpenChange={setIsAbilityPickerOpen}
+              profileId={character.profile.id}
+              knownAbilityIds={character.skills.map((s) => s.catalogId).filter((id): id is string => !!id)}
+              onAdd={handleAddProfileAbility}
             />
           </div>
         </div>
@@ -1963,6 +2153,7 @@ export default function CharacterSheet() {
             onPavorOvercome={handleEndPavor}
             onEmbracePavor={handleEmbracePavor}
             canEmbracePavor={character.sanity.current >= PAVOR_EMBRACE_COST}
+            profileTools={diceProfileTools}
           />
         </div>
       </div>
