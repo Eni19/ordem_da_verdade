@@ -1,19 +1,9 @@
 /**
- * Catch-all de API no Vercel: responde 404 para qualquer rota /api/*
- * que não seja coberta por um handler explícito (ex: characters.ts, characters/[id].ts).
+ * Função da Vercel: delega para o mesmo app Express de server/app.ts,
+ * para que as rotas existam num lugar só.
  *
- * Handlers explícitos do Vercel (roteamento por arquivo):
- *   /api/characters       → api/characters.ts
- *   /api/characters/:id   → api/characters/[id].ts
- *   /api/*                → este arquivo (fallback 404)
+ * ATENÇÃO: o banco agora é um arquivo SQLite local. Na Vercel o disco das
+ * funções é temporário, então as fichas NÃO persistem lá. Ver PROJECT.md
+ * (decisão de hospedagem) antes de publicar.
  */
-import type { VercelRequest, VercelResponse } from "@vercel/node";
-
-export default function handler(req: VercelRequest, res: VercelResponse) {
-  console.log(`[vercel:catch-all] ${req.method} ${req.url} → 404 (no handler)`);
-  return res.status(404).json({
-    error: "Not found",
-    path: req.url,
-    hint: "This API route is not implemented. Available: /api/characters, /api/characters/:id, /api/health",
-  });
-}
+export { default } from "../server/app.js";

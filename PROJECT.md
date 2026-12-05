@@ -27,13 +27,12 @@ Princípios:
 
 ## Estado atual (dez/2026)
 
-Implementado: atributos em dados com dado holográfico 3D · perícias com dado de treino · testes com crítico/desastre · vitalidade com marcos de ferimento e Teste de Lesão · Determinação e dado de sanidade · esperança · insanidades (fobia/mania/surto) · pavor (vencer/abraçar) · evasão, cargas defensivas e defesa ativa (bloqueio/esquiva/aparar) · inventário em grid com formas, rotação, mochilas e sobrecarga · armas e proteções · rituais com versões e conjuração por poker · salvar na nuvem (Turso), auto-save, gerenciador de fichas, exportar/importar JSON.
+Implementado: atributos em dados com dado holográfico 3D · perícias com dado de treino · testes com crítico/desastre · vitalidade com marcos de ferimento e Teste de Lesão · Determinação e dado de sanidade · esperança · insanidades (fobia/mania/surto) · pavor (vencer/abraçar) · evasão, cargas defensivas e defesa ativa (bloqueio/esquiva/aparar) · inventário em grid com formas, rotação, mochilas e sobrecarga · armas e proteções · rituais com versões e conjuração por poker · salvar no servidor (SQLite, com histórico e revisões), auto-save, gerenciador de fichas, exportar/importar JSON.
 
 Qualidade:
 - `pnpm check`: **10 erros de tipo pré-existentes** (baseline).
-- Sem testes automatizados.
+- Testes automatizados só para o banco (`server/storage/`, vitest).
 - `CharacterSheet.tsx` concentra estado, regras e layout (~2000 linhas).
-- API duplicada entre `server/app.ts` e `api/`.
 
 ---
 
@@ -43,13 +42,14 @@ Detalhes da persistência em `CONTEXT.md §5.5`.
 
 | # | Severidade | Problema | Onde |
 |---|---|---|---|
-| P1 | **Crítico** | Recarregar a página com uma ficha da nuvem aberta sobrescreve a ficha com os dados padrão (auto-save roda antes de qualquer load) | `CharacterSheet.tsx` efeito de auto-save + `characterId` inicial |
+| P1 | **Crítico** | Recarregar a página com uma ficha da nuvem aberta sobrescreve a ficha com os dados padrão (auto-save roda antes de qualquer load). Mitigado: o servidor guarda cópia em `character_snapshots` e dá para restaurar | `CharacterSheet.tsx` efeito de auto-save + `characterId` inicial |
 | P2 | Alto | `mainContainer` não é salvo nem exportado | `extractCharacterData`, `SaveLoad.handleSave` |
 | P3 | Alto | Export JSON omite vários campos e `attributeScale` → importar converte atributos errado (d6 vira d20) | `SaveLoad.handleSave` |
 | P4 | Médio | Carregar ficha sem skills/perícias/rituais herda os da ficha anterior | `handleLoadCharacter` |
 | P5 | Médio | `autoResizeTextarea` não existe → erro ao digitar na descrição de uma nova modificação (tag) da arma | `WeaponEditor.tsx:350` |
-| P6 | Médio | API sem autenticação: qualquer visitante lista/edita/apaga fichas | `server/`, `api/` |
-| P7 | Baixo | `/api/health` não existe na Vercel | `api/` |
+| P6 | Médio | API sem autenticação: qualquer visitante lista/edita/apaga fichas (apagar agora é recuperável) | `server/` |
+| P7 | Alto | Hospedagem: SQLite em arquivo **não persiste na Vercel**; produção precisa de um servidor com disco (ver decisão pendente) | deploy |
+| P9 | Médio | Cliente não envia `revision`, então duas abas ainda se sobrescrevem (servidor já devolve 409 se receber) | `CharacterSheet.tsx` |
 | P8 | Baixo | Tipos duplicados e divergentes entre componentes (10 erros do `tsc`) | vários |
 
 ---
@@ -64,20 +64,27 @@ Detalhes da persistência em `CONTEXT.md §5.5`.
 
 ### Fase 1 — Persistência confiável (prioridade)
 Objetivo: nenhuma ficha perdida e um formato fácil de evoluir.
+- [x] Migrar do Turso para SQLite local (`node:sqlite`), esquema híbrido colunas + `extra`, migrações versionadas
+- [x] Transações, `revision` com 409, histórico (`character_snapshots`), apagar lógico, restauração
+- [x] Rotas num lugar só (`api/` reexporta `server/app.ts`)
+- [x] Scripts `db:import` (Turso/JSON) e `db:backup`; testes de ida e volta
+- [ ] Rodar `pnpm db:import --turso` com as credenciais reais e conferir as fichas (não testado contra o Turso de verdade)
+- [ ] **Decidir a hospedagem** (servidor com disco: VPS, Railway/Fly/Render com volume, ou máquina própria) — **decisão pendente do autor**
+- [ ] Cliente: enviar `revision` e tratar 409; tela de histórico/restauração
 - [ ] Corrigir P1 (buscar a ficha ao abrir; auto-save só depois de carregar)
 - [ ] Uma única função de serialização usada por nuvem **e** JSON (resolve P2, P3)
 - [ ] Mover `CharacterData` para um módulo de tipos compartilhado (`shared/` ou `client/src/types/`)
 - [ ] Campo `schemaVersion` + migrações explícitas por versão, com testes (substitui as heurísticas)
-- [ ] Validação com `zod` (já é dependência) no carregamento e na API
+- [ ] Validação com `zod` (já é dependência) no carregamento do cliente
+- [ ] Remover `@libsql/client` depois que a importação do Turso for feita
 - [ ] Decidir: identidade/dono das fichas (login? link secreto? senha por ficha?) — **decisão pendente do autor**
-- [ ] Decidir: controle de concorrência (`updated_at` como versão otimista) e histórico/backup
+- [ ] Backup automático periódico (`pnpm db:backup` agendado) na hospedagem escolhida
 
 ### Fase 2 — Novas regras
 A definir com o autor a partir do Codex Veritatis e da engenharia reversa (perfis, vocações com habilidade, NEX, afinidades, rituais por elemento, penalidades do Dado de Ferimento ainda não implementadas).
 
 ### Fase 3 — Saúde do código
 - [ ] Extrair estado/handlers de `CharacterSheet.tsx` (ex.: `useCharacter` com reducer)
-- [ ] Unificar a API: as funções Vercel chamam um único roteador
 - [ ] Zerar os erros de `pnpm check` e colocar no CI
 - [ ] Testes de `utils/` com vitest
 
@@ -89,4 +96,9 @@ Formato: data — decisão — motivo.
 
 - 2026-12-04 — Criada a branch `dev` a partir de `atributos-dados-holograficos` (5 commits à frente de `main`) — preservar o trabalho mais recente como base.
 - 2026-12-04 — Adotados `AGENTS.md` (regras para IA), `CONTEXT.md` (o que o código é), `PROJECT.md` (para onde vai), `CONTRIBUTING.md` (como contribuir); `CLAUDE.md` apenas importa `AGENTS.md` — uma única fonte de instruções para qualquer agente.
+- 2026-12-04 — Banco migra de Turso para **SQLite em arquivo** via `node:sqlite` (zero dependência nativa; exige Node ≥ 22.13) — pedido do autor; Turso deve ser abandonado.
+- 2026-12-04 — Esquema **híbrido**: partes estáveis da ficha em colunas tipadas, todo o resto em `extra` (JSON) por tabela — a ficha ainda vai mudar muito; campo novo não exige migração, e nada é perdido (testado).
+- 2026-12-04 — Listas com chave `(character_id, id)` — ids vêm do cliente (`Date.now()`) e só são únicos dentro da ficha.
+- 2026-12-04 — O servidor não interpreta regras nem converte formatos antigos; isso continua no cliente. O banco guarda `schemaVersion` para futuras migrações de formato.
+- 2026-12-04 — Escrita substitui a ficha inteira em transação; `revision` + 409 opcional; cópias em `character_snapshots` (1 a cada 10 min, 50 por ficha); `DELETE` lógico.
 - (anteriores) Atributos passaram de 6 valores 0–5 para 3 atributos em dados (d4–d20); fichas antigas são convertidas ao carregar.

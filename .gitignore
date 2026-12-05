@@ -25,3 +25,9 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
+
+# Banco SQLite local (fichas) e backups
+data/
+*.db
+*.db-wal
+*.db-shm

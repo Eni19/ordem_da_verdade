@@ -4,15 +4,15 @@ Como trabalhar neste repositório — vale para pessoas e para agentes de IA.
 
 ## Ambiente
 
-1. Node 20+ e pnpm (`corepack enable` ou `npm i -g pnpm`).
+1. Node 22.13+ (para o `node:sqlite`; testado no 24) e pnpm (`corepack enable` ou `npm i -g pnpm`).
 2. `pnpm install`
-3. Para a nuvem: crie `.env` na raiz com `TURSO_DATABASE_URL` e `TURSO_AUTH_TOKEN` (peça ao dono do projeto; **nunca commite**).
-4. `pnpm dev` (front em :3000) e, se precisar da API, `pnpm dev:server` (:3005) em outro terminal.
+3. `pnpm dev` (front em :3000) e, se precisar salvar fichas, `pnpm dev:server` (:3005) em outro terminal. O banco SQLite é criado sozinho em `data/ordem_da_verdade.db` (troque com `DATABASE_PATH`).
+4. Opcional: para trazer fichas antigas, `pnpm db:import --turso` (com `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` no `.env`, **nunca commite**) ou `pnpm db:import --json <pasta>`.
 
 ## Branches
 
 ```
-main   ← produção (deploy da Vercel). Só recebe merge de dev.
+main   ← produção. Só recebe merge de dev.
 dev    ← integração. Base de todo trabalho novo.
   └─ feat/<assunto>   nova funcionalidade   (ex.: feat/perfis-psicologicos)
   └─ fix/<assunto>    correção              (ex.: fix/autosave-sobrescreve-ficha)
@@ -35,6 +35,7 @@ dev    ← integração. Base de todo trabalho novo.
 ## Checklist do PR
 
 - [ ] `pnpm check` não aumentou a contagem de erros (baseline em `AGENTS.md`)
+- [ ] `pnpm test` passa
 - [ ] `pnpm build` passa
 - [ ] Testado no navegador, incluindo viewport de celular (375px) se mexeu em layout
 - [ ] Se tocou na ficha: salvar → recarregar → valor continua; exportar JSON → importar → valor continua
@@ -51,8 +52,17 @@ Enquanto a persistência não for unificada (ver `PROJECT.md`, Fase 1), um campo
 4. Salvar na nuvem: `extractCharacterData`.
 5. Exportar JSON: `SaveLoad.handleSave`.
 6. Carregar: `handleLoadCharacter` — com valor padrão para fichas antigas que não têm o campo.
-7. Se o formato de um campo existente mudou: conversão do formato antigo no carregamento (nunca remova conversões existentes).
-8. Documentar o campo em `CONTEXT.md §4`.
+7. Se o formato de um campo existente mudou: conversão do formato antigo no carregamento (nunca remova conversões existentes). Se a mudança for incompatível, suba `schemaVersion`/`CHARACTER_SCHEMA_VERSION`.
+8. **Banco: nada a fazer** — o campo é salvo automaticamente na coluna `extra`. Só se ele precisar ser consultado/filtrado no servidor, promova-o a coluna (receita abaixo).
+9. Documentar o campo em `CONTEXT.md §4`.
+
+## Receita: promover um campo de `extra` para coluna (ou criar tabela)
+
+1. `pnpm db:backup`.
+2. Nova entrada no fim de `MIGRATIONS` em `server/storage/migrations.ts` (versão seguinte; nunca edite as anteriores): `ALTER TABLE ... ADD COLUMN`, depois `UPDATE ... SET col = json_extract(extra, '$.campo'), extra = json_remove(extra, '$.campo')` (e `NULLIF(..., '{}')` para limpar `extra` vazio).
+3. Adicione o campo nas specs da tabela em `server/storage/characterMapper.ts`.
+4. Acrescente o campo à ficha de exemplo em `server/storage/fixtures.ts` e rode `pnpm test`.
+5. Atualize a tabela em `CONTEXT.md §5.1`.
 
 ## Receita: implementar uma regra de jogo
 

@@ -23,14 +23,14 @@ Navegador (React SPA)
        └─ fetch('/api/characters...') ◀───────────────────────────┘
                      │
         dev: Vite proxy /api -> Express :3005 (server/app.ts)
-        prod: Vercel -> funções em api/*.ts
+        prod: node dist/index.js (Express servindo dist/public + /api)
                      │
-              server/db.ts  ── @libsql/client ──▶  Turso (SQLite na nuvem)
+              server/db.ts → server/storage/  ── node:sqlite ──▶  data/ordem_da_verdade.db
 ```
 
 - **Cliente** (`client/`): Vite com `root = client/`, alias `@` → `client/src`, `@shared` → `shared/`. Build vai para `dist/public`.
 - **Servidor dev/próprio** (`server/`): `index.ts` sobe o Express (porta `API_PORT`/`PORT`/3005) e, em produção, serve `dist/public`.
-- **Vercel** (`api/`, `vercel.json`): `api/characters.ts` e `api/characters/[id].ts` reimplementam as mesmas rotas de `server/app.ts` importando `server/db.ts`. `api/[[...path]].ts` devolve 404 para o resto (inclusive `/api/health`, que só existe no Express).
+- **Vercel** (`api/`, `vercel.json`): os arquivos em `api/` só reexportam o app Express de `server/app.ts`. **Atenção:** com SQLite em arquivo, a Vercel não persiste as fichas (disco temporário) — ver decisão de hospedagem em `PROJECT.md`.
 - **Estado**: não há store global (Redux/Zustand/Context). Tudo vive no `useState<CharacterData>` de `CharacterSheet.tsx` e desce por props.
 - **Rotas cliente**: `wouter` (patch em `patches/wouter@3.7.1.patch`).
 
@@ -119,44 +119,104 @@ CharacterData {
 }
 ```
 
-IDs de itens são gerados com `Date.now().toString()` no cliente; IDs de ficha com `nanoid(12)` no servidor.
+IDs de itens são gerados com `Date.now().toString()` no cliente; IDs de ficha com `nanoid(12)` no servidor. O servidor acrescenta `schemaVersion` (versão do formato do JSON, hoje 1) ao devolver a ficha.
 
 ---
 
-## 5. Persistência (como os dados são salvos hoje)
+## 5. Persistência
 
-Existem **três mecanismos independentes**, cada um com sua própria lista de campos:
+Três mecanismos: **banco SQLite no servidor** (principal), **localStorage** (só preferências) e **arquivo JSON** (exportar/importar).
 
-### 5.1 Nuvem (Turso)
-- Tabela única, criada sob demanda em cada chamada (`ensureTable`):
-  ```sql
-  characters(id TEXT PK, name TEXT, data TEXT /* JSON da ficha */, created_at TEXT, updated_at TEXT)
-  ```
-- A ficha inteira é um **blob JSON** em `data`. Não há versão de esquema, usuário, dono, nem histórico. `PUT` sobrescreve tudo (último a salvar vence).
-- Endpoints: `GET /api/characters` (lista id/nome/updated_at), `GET/PUT/DELETE /api/characters/:id`, `POST /api/characters`. Limite de corpo 2 MB.
-- O cliente serializa com `extractCharacterData()` (`CharacterSheet.tsx`), que **lista os campos à mão** e adiciona `attributeScale: 'dice'`.
-- Botões: "Salvar ficha" (cria → recebe id), "Atualizar ficha" (PUT), "Gerenciar fichas" (`CharacterManager`: listar, buscar, abrir, duplicar, excluir).
-- **Auto-save**: com auto-save ligado e um `characterId` atual, cada mudança no estado agenda um `PUT` 2 s depois (debounce).
+### 5.1 Banco SQLite (servidor)
+
+- Driver: `node:sqlite` (embutido no Node ≥ 22.13, sem dependência nativa). Arquivo em `DATABASE_PATH` (padrão `data/ordem_da_verdade.db`, ignorado pelo git). Modo WAL, chaves estrangeiras ligadas.
+- Código em `server/storage/`:
+  | Arquivo | Papel |
+  |---|---|
+  | `migrations.ts` | Migrações numeradas (tabela `schema_migrations`). Rodam sozinhas ao abrir o banco. |
+  | `codec.ts` | Codificação sem perdas campo ↔ coluna; o que não é reconhecido vai para `extra`. |
+  | `characterMapper.ts` | JSON da ficha ↔ linhas das tabelas (funções puras). Define quais campos viram colunas. |
+  | `characterRepository.ts` | CRUD em transação, revisão, histórico, apagar lógico. |
+  | `sqlite.ts` | Abre o banco, pragmas, migrações, helper de transação. |
+- `server/db.ts` expõe `getRepository()`; `server/app.ts` é a única implementação das rotas (as funções em `api/` só reexportam o app Express).
+
+#### Princípio do esquema: híbrido "colunas + extra"
+O que é estável vira **coluna tipada** (consultável); cada tabela tem uma coluna **`extra` (JSON)** que recebe automaticamente qualquer campo que o mapeamento não conhece ou que chegou com tipo inesperado. Consequências:
+- **Campo novo na ficha não precisa de migração** — é salvo em `extra` e volta igual.
+- **Nada se perde**: `ler(salvar(ficha)) === ficha` (+ `schemaVersion`), testado em `server/storage/characterRepository.test.ts`, inclusive para fichas em formatos antigos e com tipos estranhos.
+- Quando um campo ficar importante (filtrar, ordenar, relatório), **promova** de `extra` para coluna: nova migração + mover os dados com `json_extract`/`json_remove` + adicionar o campo no `characterMapper.ts`.
+- O servidor **não interpreta regras**: guarda o que o cliente manda. Conversões de formato antigo continuam no cliente (`handleLoadCharacter`).
+
+#### Tabelas
+```
+characters            id PK · name · vocation · main_container · collections(JSON: listas presentes)
+                      · schema_version · revision · created_at · updated_at · deleted_at · extra
+character_attributes  (character_id, attribute) PK · value · sort_order        ← attributes {físico, mental, emoção…}
+character_resources   (character_id, resource) PK · current · max · die · extra
+                        hp ← hp{current,max} · sanity ← sanity{current,max} · sanity_die ← sanityDie
+                        hope ← hope · defensive_charges ← evasion{defensiveCharges(bitmask)→current,
+                        maxDefensiveCharges→max, resto (protection)→extra}
+character_wounds      (character_id, attribute) PK · count                     ← wounds
+character_vitality    character_id PK · half_marker(JSON) · pending_wound_choices · injury_test_pending · terminal · extra
+character_conditions  (character_id, condition) PK · active · source · extra   ← pavor (e futuras condições)
+pericias              (character_id, id) PK · sort_order · name · training · is_generic · extra
+skills                (character_id, id) PK · sort_order · name · origin · cost · effect · extra   (Habilidades)
+inventory_items       (character_id, id) PK · sort_order · name · description · type · container_id
+                      · grid_position(JSON {x,y}|null) · rotation · shape(JSON) · extra (icon, defenseBonus, protectionType…)
+weapons               (character_id, id) PK · sort_order · name · category · damage_dice_count · damage_dice_sides
+                      · critical_threshold · critical_multiplier · skill · attribute · range · is_active
+                      · has_extra_effect · extra_effect · tags(JSON) · extra
+insanities            (character_id, id) PK · sort_order · name · description · type · compulsoes · extra
+paranormal_powers     (character_id, id) PK · sort_order · name · description · extra
+rituals               (character_id, id) PK · sort_order · active_version · slot_index · extra
+ritual_versions       (character_id, ritual_id, version_index) PK · name · circle · cost · duration
+                      · resistance · type · description · retained · extra
+character_snapshots   id PK · character_id · revision · schema_version · reason · data(JSON da ficha inteira) · created_at
+schema_migrations     version PK · name · applied_at
+```
+Notas:
+- Itens de lista têm chave **(character_id, id)** porque os ids são gerados no cliente (`Date.now()`) e só são únicos dentro de uma ficha. Uma lista com id ausente/duplicado/não-texto é guardada inteira em `characters.extra` (sem perda).
+- Arma do inventário e seu item compartilham o **mesmo id** (`weapons.id = inventory_items.id`), sem FK.
+- `collections` distingue lista vazia (`[]`) de lista ausente — o carregamento do cliente trata os dois casos de forma diferente.
+- Tabelas são `STRICT`; colunas numéricas usam `ANY` para preservar exatamente o valor enviado.
+
+#### Escrita, revisão e histórico
+- Toda escrita substitui a ficha inteira numa transação (`BEGIN IMMEDIATE`); erro = rollback, nunca ficha pela metade.
+- `revision` sobe a cada alteração. Se o `PUT` trouxer `revision` (corpo) ou `If-Match` diferente da atual → **409** com a versão atual em `current`. Sem revisão, o último a salvar vence (comportamento do cliente atual).
+- Antes de alterar, guarda uma cópia em `character_snapshots` (no máximo 1 a cada 10 min, mantém as 50 últimas). Apagar e restaurar sempre geram cópia.
+- `DELETE` é lógico (`deleted_at`); a ficha sai da lista, mas pode voltar restaurando uma cópia.
+
+#### API
+| Método e rota | Resultado |
+|---|---|
+| `GET /api/health` | `{ ok, database }` |
+| `GET /api/characters` | `[{ id, name, revision, updated_at }]` (sem apagadas, mais recente primeiro) |
+| `GET /api/characters/:id` | `{ id, name, revision, schema_version, created_at, updated_at, data }` |
+| `POST /api/characters` `{ name?, data }` | 201 + ficha |
+| `PUT /api/characters/:id` `{ name?, data, revision? }` | ficha · 404 · 409 |
+| `DELETE /api/characters/:id` | `{ success: true }` |
+| `GET /api/characters/:id/snapshots` | `[{ id, revision, reason, created_at }]` |
+| `POST /api/characters/:id/snapshots/:snapshotId/restore` | ficha restaurada |
+
+#### Scripts
+- `pnpm db:import --turso` — copia as fichas do Turso (precisa de `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` no `.env`), mantendo ids e datas. `--json <arquivos|pasta>` importa exportações JSON. `--overwrite` substitui ids existentes.
+- `pnpm db:backup [destino]` — cópia consistente (`VACUUM INTO`), funciona com o servidor rodando.
 
 ### 5.2 localStorage
-Só guarda preferências e ponteiros, nunca a ficha:
-- `odv_current_character_id` — id da ficha aberta na nuvem.
-- `odv_auto_save_enabled` — `'false'` desliga o auto-save.
-- `theme` — tema (ThemeContext).
+Só preferências e ponteiros, nunca a ficha: `odv_current_character_id`, `odv_auto_save_enabled`, `theme`.
 
 ### 5.3 Arquivo JSON (exportar/importar)
-`components/SaveLoad.tsx#handleSave` monta **sua própria lista de campos** e baixa `ficha-<nome>-<data>.json`. Importar chama o mesmo `handleLoadCharacter` da nuvem.
+`components/SaveLoad.tsx#handleSave` monta **sua própria lista de campos** e baixa `ficha-<nome>-<data>.json`. Importar chama `handleLoadCharacter`.
 
-### 5.4 Carregamento
-`handleLoadCharacter(data, cloudId?)` é o único ponto de entrada (nuvem e JSON). Ele normaliza e converte formatos antigos: skills antigas (`source`/`description`/`damage`), `expertises` → `pericias`, rituais sem `versions`, atributos legados e escala 0–5, nomes de atributo legados nas armas, vitalidade sem marcos.
+### 5.4 Carregamento no cliente
+`handleLoadCharacter(data, cloudId?)` é o único ponto de entrada (nuvem e JSON). Normaliza e converte formatos antigos: skills antigas (`source`/`description`/`damage`), `expertises` → `pericias`, rituais sem `versions`, atributos legados e escala 0–5, nomes de atributo legados nas armas, vitalidade sem marcos.
 
-### 5.5 Problemas conhecidos da persistência (confirmados no código)
-1. **Recarregar a página pode apagar a ficha da nuvem.** `characterId` é restaurado do localStorage, mas a ficha **não é buscada** ao abrir: o estado começa com o personagem padrão ("Seu Personagem") e o efeito de auto-save roda na montagem — 2 s depois faz `PUT` dos dados padrão por cima da ficha salva.
-2. **`mainContainer` não é salvo** — falta em `extractCharacterData` e no export JSON; ao carregar a mochila volta para `mochila_simples`.
-3. **Export JSON incompleto** — não inclui `vocation`, `sanityDie`, `pavor`, `wounds`, `halfMarker`, `pendingWoundChoices`, `injuryTestPending`, `terminal`, `mainContainer`, nem `attributeScale` (então atributos importados de um JSON exportado são tratados como escala antiga 0–5 e convertidos errado). Exporta `ritualComponents`, que não existe mais.
-4. **Três listas de campos para manter em sincronia** (`extractCharacterData`, `SaveLoad.handleSave`, `handleLoadCharacter`). Esquecer uma = campo perdido.
-5. **Sem versão de esquema**: a detecção de formato antigo é por heurística (`attributeScale`, presença de campos).
-6. **Sem controle de concorrência**: duas abas/dispositivos na mesma ficha sobrescrevem um ao outro.
-7. **Sem autenticação**: a API lista, altera e apaga qualquer ficha.
-8. **Arrays vazios não sobrescrevem**: ao carregar, `skills`/`pericias`/`rituals` vazios mantêm os da ficha anterior em memória (`loaded.length > 0 ? loaded : prev`), então abrir uma ficha sem rituais depois de uma com rituais "herda" os rituais.
-9. **Estado de sessão não persistido**: conjurações suspensas, último efeito conjurado e histórico de rolagens se perdem ao recarregar (pode ser intencional).
+### 5.5 Problemas conhecidos (lado do cliente, ainda abertos)
+1. **Recarregar a página sobrescreve a ficha aberta com o personagem padrão.** `characterId` volta do localStorage, mas a ficha não é buscada; o auto-save roda na montagem e faz `PUT` dos dados padrão 2 s depois. *Mitigado* pelo histórico (`character_snapshots`), mas não corrigido.
+2. **`mainContainer` não é enviado** por `extractCharacterData` nem pelo export JSON.
+3. **Export JSON incompleto** — sem `vocation`, `sanityDie`, `pavor`, `wounds`, `halfMarker`, `pendingWoundChoices`, `injuryTestPending`, `terminal`, `mainContainer`, `attributeScale` (atributos reimportados são convertidos como escala antiga: d6 vira d20). Exporta `ritualComponents`, que não existe mais.
+4. **Três listas de campos no cliente** (`extractCharacterData`, `SaveLoad.handleSave`, `handleLoadCharacter`).
+5. **Cliente não envia `revision`**: duas abas na mesma ficha ainda se sobrescrevem (o servidor já suporta o 409).
+6. **Sem autenticação**: qualquer visitante lista/edita/apaga fichas.
+7. **Arrays vazios não sobrescrevem** no carregamento (`skills`/`pericias`/`rituals` vazios herdam os da ficha anterior).
+8. **Estado de sessão não persistido** (conjurações suspensas, histórico de rolagens) — talvez intencional.
