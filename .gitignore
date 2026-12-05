@@ -27,7 +27,7 @@ Thumbs.db
 *.tsbuildinfo
 
 # Banco SQLite local (fichas) e backups
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm
