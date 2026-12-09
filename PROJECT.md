@@ -82,7 +82,7 @@ Objetivo: nenhuma ficha perdida e um formato fácil de evoluir.
 ### Fase 2 — Novas regras
 - [x] Perfis psicológicos e habilidades de perfil (engenharia reversa)
 
-Pendentes do sistema do autor: insanidade (`docs/regras/engenharia-reversa/13-insanidade.md` — responder as perguntas em aberto antes) e catálogo de perícias com atributo-base (`02-pericias.md`).
+Pendentes do sistema do autor: insanidade (`docs/regras/engenharia-reversa/13-insanidade.md` — responder as perguntas em aberto antes). Perícias fixas com atributo-base: **feito**.
 
 Ordem sugerida para a engenharia reversa (cada tema tem seu arquivo em `docs/regras/engenharia-reversa/`): nível e patamar (`03`) → vocações (`05`) → PV/PD calculados (`01`, `09`) → NEX e habilidades de elemento (`09`, `10`, `11`). Antes de equipamento (`06`, `07`) e rituais (`12`), decidir as divergências listadas em `docs/regras/README.md`.
 
@@ -111,4 +111,6 @@ Formato: data — decisão — motivo.
 - 2026-12-05 — "Falhou" é um botão no resultado do teste: a ficha não conhece a DT, então o jogador declara a falha (uma vez por rolagem).
 - 2026-12-09 — O livro "engenharia reversa" foi dividido em 13 arquivos por tema (criaturas descartado: não serve à ficha) em `docs/regras/engenharia-reversa/`, cada um com resumo para implementação, situação na ficha e o texto original literal; o arquivo inteiro continua na raiz como referência. Termos não definidos no livro (RA, RB, crítico) ficaram marcados como *inferidos* no glossário até o autor confirmar.
 - 2026-12-09 — Regras do próprio autor ficam na mesma pasta das outras (`docs/regras/engenharia-reversa/`), marcadas "Fonte: autor" no topo, e têm precedência sobre a engenharia reversa. Primeiros temas: insanidade (texto do autor) e perícias (transcritas de `Pericias.pdf`, p. 99). Perguntas em aberto da insanidade listadas no próprio arquivo.
+- 2026-12-09 — Perícias viraram **lista fixa** do sistema do autor (21 perícias; Aptidão e Ofício com **um** campo escolhido por personagem; Bruxaria → Ocultismo, Inspecionar → Pesquisar, + Tecnologia com atributo-base Mente provisório). A ficha não permite mais criar/apagar/renomear perícias. Fichas antigas convertem por nome; o que não tem equivalente fica em `legacyPericias` para não perder dado.
+- 2026-12-09 — Decisão do autor: Bloqueio usa Vigor e Esquiva usa Acrobacia (eram Fortitude e Reflexos); só perícia treinada (acima de d4) habilita a defesa. Rituais usam Ocultismo.
 - (anteriores) Atributos passaram de 6 valores 0–5 para 3 atributos em dados (d4–d20); fichas antigas são convertidas ao carregar.

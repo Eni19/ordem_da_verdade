@@ -43,7 +43,7 @@ Navegador (React SPA)
 
 > Fonte de verdade das regras implementadas = o código em `client/src/utils/`. Fonte das regras desejadas = livros em `docs/`: todas separadas por tema em `docs/regras/engenharia-reversa/` — textos do próprio autor (vigentes: `02-pericias`, `13-insanidade`) e o livro "engenharia reversa do Ordem 2" (índice, precedência, glossário e divergências em `docs/regras/README.md`).
 >
-> **Visão geral do sistema-alvo** (engenharia reversa): personagem tem 3 atributos e 20 perícias em dados (d4–d12, "passos"); um teste rola atributo + perícia e usa o maior (RA) e o menor (RB) resultado; nível 1–10 em 4 patamares libera Treinamentos (habilidades Base → Aprimorado → Máximo); perfil psicológico + vocação dão as habilidades iniciais; PV/PD crescem por nível e por NEX; o NEX (0–99%) libera poderes de elemento, alterações e, aos 50%, uma afinidade (Sangue, Morte, Conhecimento, Energia); rituais acumulam pontuação alvo com testes de Ocultismo. Do sistema do autor: as 20 perícias têm atributo-base fixo (cenário de época: Bruxaria, Ofício, Nobreza…), e a insanidade usa uma **Reserva de Sanidade** de dados apostados contra um Dado de Horror, com 6 graus (8d4 → 3d20), Pavor ao falhar e teste de Trauma ao zerar a Determinação. A ficha atual mistura isso com regras do Codex Veritatis (pavor, ferimentos, defesa ativa, conjuração por poker).
+> **Visão geral do sistema-alvo** (engenharia reversa): personagem tem 3 atributos e 20 perícias em dados (d4–d12, "passos"); um teste rola atributo + perícia e usa o maior (RA) e o menor (RB) resultado; nível 1–10 em 4 patamares libera Treinamentos (habilidades Base → Aprimorado → Máximo); perfil psicológico + vocação dão as habilidades iniciais; PV/PD crescem por nível e por NEX; o NEX (0–99%) libera poderes de elemento, alterações e, aos 50%, uma afinidade (Sangue, Morte, Conhecimento, Energia); rituais acumulam pontuação alvo com testes de Ocultismo. Do sistema do autor: as 21 perícias têm atributo-base fixo, e Aptidão/Ofício têm um campo escolhido por personagem, e a insanidade usa uma **Reserva de Sanidade** de dados apostados contra um Dado de Horror, com 6 graus (8d4 → 3d20), Pavor ao falhar e teste de Trauma ao zerar a Determinação. A ficha atual mistura isso com regras do Codex Veritatis (pavor, ferimentos, defesa ativa, conjuração por poker).
 
 ### Atributos
 Três atributos: **Físico**, **Mental**, **Emoção**. O valor é o **número de faces do dado** (`d4, d6, d8, d10, d12, d20`; d20 = sobre-humano). Ver `utils/dice.ts`.
@@ -51,7 +51,9 @@ Três atributos: **Físico**, **Mental**, **Emoção**. O valor é o **número d
 - Fichas antigas tinham 6 atributos (força, agilidade, vigor → físico; inteligência → mental; presença, vontade → emoção) e escala 0–5. A conversão acontece no carregamento.
 
 ### Perícias
-Lista livre com dado de treino `d4–d12` (`PERICIA_DICE`). A perícia `id: '0'` "Teste sem treinamento" (d4) é obrigatória e sempre recolocada no topo (`ensureGenericPericia`). Algumas regras procuram perícias **pelo nome**: `Fortitude` (bloqueio), `Reflexos` (esquiva), `Luta` (aparar).
+**Lista fixa** do sistema do autor (`data/pericias.ts`, regra em `docs/regras/engenharia-reversa/02-pericias.md`): 21 perícias. Cada uma tem **atributo-base** (botão destacado no menu de rolagem; os outros atributos continuam disponíveis). Editáveis: o dado de treino (`d4` = destreinado … `d12`) e, em **Aptidão** e **Ofício**, o **campo** — o personagem tem um só (`field`), e o teste sai como "Aptidão (Exatas)". Não há adicionar, apagar, renomear nem reordenar.
+- `utils/pericias.ts`: `createDefaultPericias`, `buildPericias` (carregar: treino por id; fichas antigas por nome, com apelidos Bruxaria → Ocultismo, Inspecionar → Pesquisar, Fortitude → Vigor, Reflexos → Acrobacia, Guerra → Aptidão (Tática); várias linhas de campos antigas viram uma, a de maior treino; sem equivalente → `legacyPericias`, só guardadas), `isPericiaTrained` (acima de d4), `getPericiaDie`.
+- Regras que usam perícias: Bloqueio = **Vigor**, Esquiva = **Acrobacia**, Aparar = **Luta** (precisam estar treinadas; `REQUIRED_PERICIA` em `activeDefenseLogic.ts`); Transe ritualístico e conjuração = **Ocultismo** (`PERICIA_IDS.rituais`); teste de arma = perícia da arma (Luta/Pontaria/Ocultismo) pelo treino da ficha.
 
 ### Teste
 Rola dado de Atributo + dado de Perícia (+ dados extras escolhidos no menu da perícia) e um dado de interferência (d20: 20 = **Crítico**, 1 = **Desastre**). Implementado em `components/DiceRoller.tsx`.
@@ -79,7 +81,7 @@ Contador numérico com usos tabelados em `data/hope_use.ts` (ex.: "Forçar a Sor
 ### Evasão e Defesa ativa (`utils/activeDefenseLogic.ts`)
 - **Evasão** = 7 + degrau de Físico + bônus da proteção − 3 se o inventário estiver sobrecarregado.
 - **Cargas Defensivas**: guardadas como **bitmask** (`defensiveCharges`), com `maxDefensiveCharges` de 1 a 6 slots; gastar = limpar o bit mais baixo (`current & (current - 1)`).
-- Defesas: **Bloqueio** (proteção leve/pesada + Fortitude; pesada pega o maior dado, leve o menor), **Esquiva** (sem proteção/leve + Reflexos; reduz o total do atacante), **Aparar** (Luta + arma corpo a corpo equipada; choque de armas, brecha, contra-ataque).
+- Defesas: **Bloqueio** (proteção leve/pesada + Vigor; pesada pega o maior dado, leve o menor), **Esquiva** (sem proteção/leve + Acrobacia; reduz o total do atacante), **Aparar** (Luta + arma corpo a corpo equipada; choque de armas, brecha, contra-ataque).
 
 ### Inventário (grid estilo Tetris)
 Itens têm `shape` (matriz booleana até 5×5), `rotation`, `containerId` (`main`, `pocket`, `unassigned` ou id de mochila) e `position`. O contêiner principal (`mainContainer`) define as linhas (bolsos 2 … mochila militar 10); o degrau de Físico define as colunas seguras (4–8). Item além das colunas seguras = **sobrecarga** (−3 Defesa, −3 m de deslocamento). Tipos: `common`, `dead_weight`, `backpack`, `quick_draw`, `weapon`, `protection`. Armas do inventário são espelhadas em `weapons`.
@@ -115,7 +117,8 @@ CharacterData {
   name: string; vocation: string;
   attributes: { físico: number; mental: number; emoção: number };   // faces do dado
   skills: { id, name, origin, cost, effect, catalogId?, rank? }[];    // "Habilidades"; catalogId = habilidade de perfil
-  pericias: { id, name, training /* faces */, isGeneric? }[];
+  pericias: { id /* do catálogo */, name, training /* faces */, field? /* Aptidão/Ofício */ }[];  // sempre as 21 do catálogo, na ordem dele
+  legacyPericias: { id, name, training }[];                            // perícias antigas sem equivalente (não aparecem)
   hp: { current, max };  halfMarker: HalfMarker | null;
   wounds: { físico, mental };  pendingWoundChoices; injuryTestPending; terminal;
   sanity: { current, max };  sanityDie: number;                       // Determinação

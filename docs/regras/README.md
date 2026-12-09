@@ -20,7 +20,7 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 |---|---|---|---|
 | [00-introducao](engenharia-reversa/00-introducao.md) | engenharia reversa | Apresentação do livro | — |
 | [01-criacao-de-personagem](engenharia-reversa/01-criacao-de-personagem.md) | engenharia reversa | Passos de criação, atributos, PV/PD iniciais | Parcial (atributos em dado) |
-| [02-pericias](engenharia-reversa/02-pericias.md) | **autor** | As 20 perícias com atributo-base (substitui a lista da engenharia reversa) | Lista livre, sem atributo-base |
+| [02-pericias](engenharia-reversa/02-pericias.md) | **autor** | As 21 perícias com atributo-base; Aptidão/Ofício com um campo (substitui a lista da engenharia reversa) | **Sim** (lista fixa) |
 | [03-niveis-e-progressao](engenharia-reversa/03-niveis-e-progressao.md) | engenharia reversa | Nível 1–10, patamares, treinamento | Não |
 | [04-perfis-psicologicos](engenharia-reversa/04-perfis-psicologicos.md) | engenharia reversa | Executor, Analista, Vigilante | **Sim** |
 | [05-vocacoes](engenharia-reversa/05-vocacoes.md) | engenharia reversa | 30 vocações e suas habilidades | Não |
@@ -67,8 +67,6 @@ Não "corrija" nenhuma delas por conta própria (regra do `AGENTS.md`): pergunte
 | Armadura | Pontos de armadura (−10 de dano por ponto) | Proteção leve/pesada que entra na Evasão e no Bloqueio |
 | Inventário | Nº de itens = valor de Físico; sobrecarga = −1 passo em Físico | Grid estilo Tetris; sobrecarga = −3 Defesa e −3 m |
 | Rituais | Pontuação alvo, teste de Ocultismo por fase | Mão de poker, círculo |
-| Perícias (`02-pericias`, autor) | 20 perícias com atributo-base (Bruxaria, Ofício, Animais, Persuasão…) | Lista livre; atributo escolhido no teste |
-| Perícias de defesa | Vigor, Acrobacia | Procura `Fortitude` e `Reflexos` pelo nome |
 | Ferimentos | "Testes de lesão/trauma" e tabelas de lesões (não descritas no livro) | Marcos de metade/zero, Ferimentos físico/mental, Teste de Lesão |
 | Insanidade (`13-insanidade`, autor) | Reserva de dados apostados, 6 graus (d4 → d20), Trauma ao zerar PD, Forçar o Limite, Ruptura | Dado de sanidade ajustado à mão, Pavor (mesma regra de descarte), Vencendo/Abraçando o Pavor, lista fobia/mania/surto. Perguntas em aberto no próprio arquivo |
 | Esperança | Não existe nos livros | Implementada (Codex Veritatis) |

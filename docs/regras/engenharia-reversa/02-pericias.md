@@ -3,49 +3,67 @@
 > **Fonte: autor** (vigente). `Pericias.pdf`, página 99 do livro, fornecida pelo autor em 2026-12-09 e transcrita abaixo.
 > Substitui a lista de perícias da engenharia reversa (guardada no fim deste arquivo só como referência). A escala de treino (d4 destreinado … d12 grão-mestre) e as regras de pontos de perícia continuam as de `01-criacao-de-personagem.md` e `03-niveis-e-progressao.md` até o autor dizer o contrário.
 
+## Mudanças do autor (2026-12-09)
+
+Sobre a lista do PDF (texto original abaixo), o autor pediu:
+1. **Aptidão** passa a ter os campos Artes, Atualidades, Burocracia, Exatas, Humanas e Tática (texto novo logo abaixo; substitui Artes/Erudição/Folclore/Guerra/Nobreza/Religião).
+2. **Inspecionar** vira **Pesquisar**.
+3. **Bruxaria** vira **Ocultismo**.
+4. Entra **Tecnologia**.
+5. **Aptidão e Ofício: cada personagem tem UM campo** (não todos). Na ficha ele escolhe o campo e os outros não aparecem.
+
+> Texto novo de Aptidão, fornecido pelo autor:
+>
+> APTIDÃO. Conhecimento em um campo específico (veja a seguir). Mente
+> • ARTES. Formas de arte, como música, dança, escrita, pintura, atuação e outras.
+> • ATUALIDADES. Assuntos gerais, como esporte, entretenimento e cultura popular.
+> • BUROCRACIA. Direito, política, economia, contabilidade e estruturas governamentais e corporativas.
+> • EXATAS. Ciências exatas, como matemática, física, química, biologia, astronomia e geologia.
+> • HUMANAS. Ciências humanas, como história, geografia, filosofia, sociologia, teologia e linguística.
+> • TÁTICA. Educação militar e estratégica.
+
 ## Resumo para implementação
 
-20 perícias, cada uma com um **atributo-base** fixo (usado nos testes dela; o mestre pode pedir outro atributo numa ação específica).
+21 perícias, cada uma com um **atributo-base** fixo (usado nos testes dela; o mestre pode pedir outro atributo numa ação específica).
 
-| Perícia | Atributo-base | Especializações |
+| Perícia | Atributo-base | Campos (escolhe um) |
 |---|---|---|
 | Acrobacia | Físico | |
 | Animais | Emoção | |
-| Aptidão | Mente | Artes, Erudição, Folclore, Guerra, Nobreza, Religião |
+| Aptidão | Mente | Artes, Atualidades, Burocracia, Exatas, Humanas, Tática |
 | Atletismo | Físico | |
-| Bruxaria | Mente | |
 | Crime | Físico | |
 | Disciplina | Emoção | |
 | Enganação | Emoção | |
 | Furtividade | Físico | |
-| Inspecionar | Mente | |
 | Intimidar | Emoção | |
 | Intuição | Emoção | |
 | Luta | Físico | |
 | Medicina | Mente | |
+| Ocultismo | Mente | |
 | Ofício | Mente | Alquimia, Carpintaria, Metalurgia (exemplos) |
 | Percepção | Mente | |
 | Persuasão | Emoção | |
+| Pesquisar | Mente | |
 | Pontaria | Físico | |
 | Sobrevivência | Mente | |
+| Tecnologia | **Mente (provisório — o autor não informou)** | |
 | Vigor | Físico | |
 
-Por atributo: **Físico** 7 (Acrobacia, Atletismo, Crime, Furtividade, Luta, Pontaria, Vigor) · **Mente** 7 (Aptidão, Bruxaria, Inspecionar, Medicina, Ofício, Percepção, Sobrevivência) · **Emoção** 6 (Animais, Disciplina, Enganação, Intimidar, Intuição, Persuasão).
-
-- **Aptidão** e **Ofício** têm especialização: cada campo é treinado separadamente (ex.: "Aptidão (Guerra)"). A lista de Ofício é só de exemplos; a de Aptidão parece fechada.
-- **Erudição d6+** = alfabetizado; abaixo disso, analfabeto.
-- Diferenças em relação à engenharia reversa: sai Carisma, Máquinas, Tecnologia e Ocultismo; entram Animais, Bruxaria (no lugar de Ocultismo), Ofício e Persuasão (no lugar de Carisma). Aptidão troca Atualidades/Exatas/Humanas/Tática por Erudição/Folclore/Guerra/Nobreza. O cenário é de época (pergaminhos, clãs, heráldica).
+- A regra de alfabetização (Erudição d6+) saiu junto com Erudição.
+- Descrições ainda do PDF: Pesquisar ("pesquisar selos e pergaminhos"), Crime ("falsificar pergaminhos"), Sobrevivência ("guiar-se pelas estrelas"), Medicina ("ervas curativas"). A descrição de Tecnologia veio da engenharia reversa ("operar dispositivos tecnológicos, hackear redes"). Revisar com o autor se o cenário for moderno.
 
 ## Na ficha hoje
 
-- A lista de perícias é **livre** (nome + dado de treino), sem atributo-base: no teste o jogador escolhe Físico, Mental ou Emoção. Um catálogo com atributo-base poderia pré-selecionar o atributo.
-- Regras da ficha procuram perícias por nome que **não existem** nesta lista: `Fortitude` (Bloqueio) e `Reflexos` (Esquiva). Candidatas: Vigor e Acrobacia. `Luta` (Aparar) existe. Confirmar com o autor antes de trocar.
-- Referências a "Ocultismo" em outros textos (rituais, alterações paranormais da engenharia reversa) provavelmente viram **Bruxaria** — confirmar.
+- **Implementado**: lista fixa em `client/src/data/pericias.ts` (21 linhas), regras em `client/src/utils/pericias.ts`, painel `components/Pericias.tsx`. Atributo-base aparece na linha e é o botão destacado ao rolar. Editáveis: o dado de treino e, em Aptidão/Ofício, o campo (seletor na própria linha; o teste sai como "Aptidão (Exatas)").
+- Decisão do autor: Bloqueio usa **Vigor**, Esquiva usa **Acrobacia** (antes Fortitude/Reflexos). Rituais e conjuração usam **Ocultismo**.
+- Fichas antigas: treino passa por nome (Bruxaria → Ocultismo, Inspecionar → Pesquisar, Guerra → Aptidão (Tática); várias linhas de campos viram uma só, a de maior treino). Perícias sem equivalente ficam guardadas em `legacyPericias`.
+- Ainda não: limite de treino por patamar, contagem de pontos de perícia, campos livres em Ofício (hoje só os 3 exemplos).
 - O atributo se chama `mental` no código; o livro diz "Mente".
 
 ---
 
-## Texto original
+## Texto original (PDF, antes das mudanças acima)
 
 **Lista de Perícias**
 
