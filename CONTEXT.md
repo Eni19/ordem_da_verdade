@@ -41,7 +41,9 @@ Navegador (React SPA)
 
 ## 3. Glossário do domínio (regras implementadas)
 
-> Fonte de verdade das regras implementadas = o código em `client/src/utils/`. Fonte das regras desejadas = livros em `docs/` e `a engenharia reversa definitiva.md`.
+> Fonte de verdade das regras implementadas = o código em `client/src/utils/`. Fonte das regras desejadas = livros em `docs/`: todas separadas por tema em `docs/regras/engenharia-reversa/` — textos do próprio autor (vigentes: `02-pericias`, `13-insanidade`) e o livro "engenharia reversa do Ordem 2" (índice, precedência, glossário e divergências em `docs/regras/README.md`).
+>
+> **Visão geral do sistema-alvo** (engenharia reversa): personagem tem 3 atributos e 20 perícias em dados (d4–d12, "passos"); um teste rola atributo + perícia e usa o maior (RA) e o menor (RB) resultado; nível 1–10 em 4 patamares libera Treinamentos (habilidades Base → Aprimorado → Máximo); perfil psicológico + vocação dão as habilidades iniciais; PV/PD crescem por nível e por NEX; o NEX (0–99%) libera poderes de elemento, alterações e, aos 50%, uma afinidade (Sangue, Morte, Conhecimento, Energia); rituais acumulam pontuação alvo com testes de Ocultismo. Do sistema do autor: as 20 perícias têm atributo-base fixo (cenário de época: Bruxaria, Ofício, Nobreza…), e a insanidade usa uma **Reserva de Sanidade** de dados apostados contra um Dado de Horror, com 6 graus (8d4 → 3d20), Pavor ao falhar e teste de Trauma ao zerar a Determinação. A ficha atual mistura isso com regras do Codex Veritatis (pavor, ferimentos, defesa ativa, conjuração por poker).
 
 ### Atributos
 Três atributos: **Físico**, **Mental**, **Emoção**. O valor é o **número de faces do dado** (`d4, d6, d8, d10, d12, d20`; d20 = sobre-humano). Ver `utils/dice.ts`.
@@ -94,7 +96,7 @@ Dados de dano (`damageDiceCount`×`d damageDiceSides`), margem e multiplicador d
 Lista simples `{ id, name, description }`.
 
 ### Perfis psicológicos (`data/profiles.ts`, `utils/profiles.ts`)
-Fonte: "a engenharia reversa definitiva.md". O personagem escolhe um perfil no painel **Perfil** (abaixo da Vitalidade/Determinação) e recebe a habilidade de perfil como cartão na aba Habilidades. Trocar de perfil troca esse cartão e zera os recursos da cena.
+Fonte: `docs/regras/engenharia-reversa/04-perfis-psicologicos.md`. O personagem escolhe um perfil no painel **Perfil** (abaixo da Vitalidade/Determinação) e recebe a habilidade de perfil como cartão na aba Habilidades. Trocar de perfil troca esse cartão e zera os recursos da cena.
 - **Habilidades no catálogo**: botão "+ PERFIL" na aba Habilidades lista a habilidade de perfil e as 8 habilidades do perfil escolhido. Cartões do catálogo têm `catalogId` e `rank` (Base/Aprimorado/Máximo — Máximo só na habilidade de perfil); nome, origem, custo e efeito vêm do catálogo e são só leitura. **O rank do cartão é o que a ficha usa** para todas as contas; sem o cartão, a habilidade de perfil vale Base.
 - **Executor — Ímpeto**: barra de 3/5/7 espaços (Base/Aprimorado/Máximo). Cada falha preenche 1 (2 no Máximo) — botão "Falhou · +N ímpeto" no resultado do teste (os testes não têm DT na ficha, então quem diz que falhou é o jogador) ou "Falha" no painel. Gastos: −1 → +1d4 (−2 → +1d8 com Aprimorado) no **próximo teste** (`pendingBonusDice`); −3 → atributo sobe um passo até o fim da cena (`sceneBoosts`, até d12); −3 → ação extra (só desconta). Ímpeto controlado libera comprar dados depois de rolar, no próprio resultado. Retaliação: perder PV (e PD, se Aprimorada) preenche 1 espaço. Carregar ímpeto: botões que gastam PD.
 - **Analista — Análise**: "Analisar" dá 2/3/4 marcadores, máximo 4/6/8. No resultado de um teste, botões −1/+1 sob cada dado gastam 1 marcador e mudam o resultado (entre 1 e o máximo do dado). Ponto fraco: teste de arma dá +1 marcador (+2 Aprimorado). Análise rápida: botões que gastam PD.

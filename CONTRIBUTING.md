@@ -66,7 +66,7 @@ Estado temporário de tela (menus abertos, rolagem em andamento) **não** vai em
 
 ## Receita: implementar uma regra de jogo
 
-1. Confirme a regra na fonte (`docs/`, `a engenharia reversa definitiva.md`) ou com o autor.
+1. Confirme a regra na fonte (`docs/regras/` — arquivo do tema — ou `docs/main.tex`) ou com o autor.
 2. Escreva a lógica como funções puras em `client/src/utils/<regra>.ts` (modelo: `utils/vitality.ts` — comentário no topo explicando a regra em português).
 3. Teste com vitest em `client/src/utils/<regra>.test.ts`.
 4. Ligue a lógica ao estado em `CharacterSheet.tsx` com handlers que usam `setCharacter(prev => ...)` (forma funcional, sempre).

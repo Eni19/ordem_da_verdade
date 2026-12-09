@@ -20,7 +20,8 @@ Princípios:
 | Fonte | Arquivo | Status |
 |---|---|---|
 | Codex Veritatis (sistema do autor) | `docs/main.tex`, `docs/Codex_Veritatis.pdf` | Principal |
-| "A engenharia reversa definitiva do Ordem 2" (homebrew da comunidade) | `a engenharia reversa definitiva.md` | Ideias a avaliar: perfis psicológicos (Executor/Analista/Vigilante), 30 vocações, equipamento, NEX, afinidades, rituais por elemento |
+| Regras do autor por tema | junto com as demais em `docs/regras/engenharia-reversa/` (marcadas "Fonte: autor": `02-pericias`, `13-insanidade`) | **Vigente**: tem precedência sobre a engenharia reversa |
+| "A engenharia reversa definitiva do Ordem 2" (homebrew da comunidade) | dividido por tema em `docs/regras/engenharia-reversa/` (original em `a engenharia reversa definitiva.md`) | Sistema-alvo das regras novas. Perfis já implementados; faltam níveis, vocações, equipamento, NEX, afinidades, rituais por pontuação alvo |
 | Daggerheart | — | Inspiração (Esperança, marcos de dano) |
 
 ---
@@ -55,7 +56,7 @@ Detalhes da persistência em `CONTEXT.md §5`.
 ### Fase 0 — Fundação (em andamento)
 - [x] Branch `dev` para desenvolvimento
 - [x] `AGENTS.md`, `CONTEXT.md`, `PROJECT.md`, `CONTRIBUTING.md`
-- [ ] Commitar o livro de regras de referência (ou movê-lo para `docs/`)
+- [x] Livro de regras de referência commitado e dividido por tema em `docs/regras/`
 - [ ] Limpar arquivos soltos e componentes sem uso (lista em `CONTEXT.md §2`)
 
 ### Fase 1 — Persistência confiável (prioridade)
@@ -81,6 +82,10 @@ Objetivo: nenhuma ficha perdida e um formato fácil de evoluir.
 ### Fase 2 — Novas regras
 - [x] Perfis psicológicos e habilidades de perfil (engenharia reversa)
 
+Pendentes do sistema do autor: insanidade (`docs/regras/engenharia-reversa/13-insanidade.md` — responder as perguntas em aberto antes) e catálogo de perícias com atributo-base (`02-pericias.md`).
+
+Ordem sugerida para a engenharia reversa (cada tema tem seu arquivo em `docs/regras/engenharia-reversa/`): nível e patamar (`03`) → vocações (`05`) → PV/PD calculados (`01`, `09`) → NEX e habilidades de elemento (`09`, `10`, `11`). Antes de equipamento (`06`, `07`) e rituais (`12`), decidir as divergências listadas em `docs/regras/README.md`.
+
 A definir com o autor a partir do Codex Veritatis e da engenharia reversa (vocações com habilidade, NEX, afinidades, rituais por elemento, penalidades do Dado de Ferimento ainda não implementadas).
 
 ### Fase 3 — Saúde do código
@@ -104,4 +109,6 @@ Formato: data — decisão — motivo.
 - 2026-12-05 — Cliente salva o estado inteiro da ficha (`serializeCharacter`), sem lista de campos à mão; carregar parte de `createDefaultCharacter()`; auto-save só com a ficha carregada, só quando algo mudou, com `revision`.
 - 2026-12-05 — Perfis psicológicos: regras em `utils/profiles.ts`, textos em `data/profiles.ts`. O **rank** de cada habilidade fica no cartão da aba Habilidades (`skill.rank`), não no estado do perfil — uma única fonte, editável onde o jogador vê o texto. Recursos da cena (ímpeto, marcadores, aumentos, dados comprados) ficam em `profile` e são zerados pelo botão "Nova cena", já que a ficha não sabe quando a cena acaba.
 - 2026-12-05 — "Falhou" é um botão no resultado do teste: a ficha não conhece a DT, então o jogador declara a falha (uma vez por rolagem).
+- 2026-12-09 — O livro "engenharia reversa" foi dividido em 13 arquivos por tema (criaturas descartado: não serve à ficha) em `docs/regras/engenharia-reversa/`, cada um com resumo para implementação, situação na ficha e o texto original literal; o arquivo inteiro continua na raiz como referência. Termos não definidos no livro (RA, RB, crítico) ficaram marcados como *inferidos* no glossário até o autor confirmar.
+- 2026-12-09 — Regras do próprio autor ficam na mesma pasta das outras (`docs/regras/engenharia-reversa/`), marcadas "Fonte: autor" no topo, e têm precedência sobre a engenharia reversa. Primeiros temas: insanidade (texto do autor) e perícias (transcritas de `Pericias.pdf`, p. 99). Perguntas em aberto da insanidade listadas no próprio arquivo.
 - (anteriores) Atributos passaram de 6 valores 0–5 para 3 atributos em dados (d4–d20); fichas antigas são convertidas ao carregar.

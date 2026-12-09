@@ -11,10 +11,12 @@ Leia este arquivo inteiro antes de mudar qualquer coisa. Ele é curto de propós
 | `CONTEXT.md` | Domínio do RPG (glossário de regras) + arquitetura + modelo de dados e persistência | Antes de mexer em regra de jogo, ficha ou salvamento |
 | `PROJECT.md` | Visão, estado atual, roadmap, decisões e problemas conhecidos | Antes de planejar uma feature |
 | `CONTRIBUTING.md` | Fluxo de branches, commits, checklist de PR, como adicionar um campo à ficha | Antes de commitar |
-| `a engenharia reversa definitiva.md` | Livro de regras de referência (homebrew do Ordem 2) | Quando a regra a implementar vier dele |
+| `docs/regras/README.md` | Índice das regras por tema, glossário (RA, RB, PA, passo…) e divergências livro × ficha | Antes de implementar qualquer regra nova |
+| `docs/regras/engenharia-reversa/*.md` | Todas as regras separadas por tema (criação, perícias, níveis, perfis, vocações, equipamento, NEX, rituais, insanidade…). O topo de cada arquivo diz a fonte: **autor** (vale sobre as outras) ou **engenharia reversa** | Leia **só o arquivo do tema** que vai implementar |
+| `a engenharia reversa definitiva.md` | O mesmo livro, inteiro e original | Só para conferir o texto original |
 | `docs/main.tex` / `docs/Codex_Veritatis.pdf` | Livro de regras próprio do autor (Codex Veritatis) | Quando a regra a implementar vier dele |
 
-Se uma regra de jogo do código divergir de um livro de regras, **não "corrija" por conta própria**: pergunte ao usuário qual é a versão vigente e registre a decisão em `PROJECT.md`.
+Se uma regra de jogo do código divergir de um livro de regras, **não "corrija" por conta própria** (as divergências já conhecidas estão em `docs/regras/README.md`): pergunte ao usuário qual é a versão vigente e registre a decisão em `PROJECT.md`.
 
 ## Idioma e tom
 
@@ -80,5 +82,5 @@ scripts/                              # db:import e db:backup
 
 - `pnpm check` não piorou a contagem de erros e `pnpm test` passa.
 - Se mexeu na ficha: abriu no navegador (`pnpm dev`), editou o campo, recarregou a página e o valor continuou lá; exportou/importou JSON e o valor sobreviveu.
-- Se mudou regra de jogo: documentou a regra no glossário de `CONTEXT.md`.
+- Se mudou regra de jogo: documentou a regra no glossário de `CONTEXT.md` e atualizou "Na ficha hoje" no arquivo do tema em `docs/regras/` (e o índice do README de lá).
 - Se tomou uma decisão de design ou descobriu um bug não resolvido: registrou em `PROJECT.md`.
