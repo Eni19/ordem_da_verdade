@@ -1,0 +1,133 @@
+// Cartas de habilidade ("figurinhas"): dados que a carta mostra, sem React nem canvas.
+// A arte é gerada a partir de uma semente fixa por habilidade, então a mesma
+// habilidade sempre tem a mesma carta.
+
+import {
+  PROFILES,
+  RANK_LABELS,
+  findProfileAbility,
+  type AbilityRank,
+  type ProfileAbility,
+  type ProfileId,
+} from '@/data/profiles';
+
+export interface SkillCardModel {
+  key: string; // id da habilidade do catálogo, ou "blank" / id da habilidade livre
+  abilityId?: string;
+  profile: ProfileId | null;
+  name: string;
+  tag: string; // etiqueta acima do nome
+  stats: Array<{ label: string; value: string }>; // linha de 3 estatísticas
+  color: string; // cor de destaque (perfil ou vermelho do tema)
+  seed: number;
+  core: boolean;
+}
+
+export const THEME_RED = '#ff1744';
+
+/** Hash FNV-1a de 32 bits: semente estável a partir de um texto. */
+export function hashSeed(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/** Gerador pseudoaleatório determinístico (mulberry32), valores em [0, 1). */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Custo curto para caber na carta ("Espaços de ímpeto" → "Ímpeto", "—" → "Livre"). */
+export function shortCost(cost: string): string {
+  const trimmed = cost.trim();
+  if (!trimmed || trimmed === '—' || trimmed === '-' || trimmed === '0') return 'Livre';
+  if (/espa[çc]os de [íi]mpeto/i.test(trimmed)) return 'Ímpeto';
+  return trimmed.length > 9 ? `${trimmed.slice(0, 8)}…` : trimmed;
+}
+
+export function cardFromAbility(ability: ProfileAbility, rank: AbilityRank = 'base'): SkillCardModel {
+  const profile = PROFILES[ability.profile];
+  return {
+    key: ability.id,
+    abilityId: ability.id,
+    profile: ability.profile,
+    name: ability.name,
+    tag: ability.core ? 'Habilidade de perfil' : profile.name,
+    stats: [
+      { label: 'Custo', value: shortCost(ability.cost) },
+      { label: 'Nível', value: RANK_LABELS[rank] },
+      { label: 'Perfil', value: profile.name },
+    ],
+    color: profile.color,
+    seed: hashSeed(ability.id),
+    core: !!ability.core,
+  };
+}
+
+/** Carta em branco: cria uma habilidade livre (nome, custo e efeito editáveis). */
+export const BLANK_CARD: SkillCardModel = {
+  key: 'blank',
+  profile: null,
+  name: 'Habilidade livre',
+  tag: 'Carta em branco',
+  stats: [
+    { label: 'Custo', value: '?' },
+    { label: 'Nível', value: '—' },
+    { label: 'Origem', value: 'Livre' },
+  ],
+  color: THEME_RED,
+  seed: hashSeed('blank'),
+  core: false,
+};
+
+interface SkillLike {
+  id: string;
+  name: string;
+  origin: string;
+  cost: string;
+  catalogId?: string;
+  rank?: AbilityRank;
+}
+
+/** Carta de uma habilidade já na ficha (do catálogo ou livre). */
+export function cardFromSkill(skill: SkillLike): SkillCardModel {
+  const ability = findProfileAbility(skill.catalogId);
+  if (ability) return cardFromAbility(ability, skill.rank ?? 'base');
+  return {
+    key: skill.id,
+    profile: null,
+    name: skill.name || 'Habilidade',
+    tag: 'Habilidade livre',
+    stats: [
+      { label: 'Custo', value: shortCost(skill.cost || '') },
+      { label: 'Nível', value: '—' },
+      { label: 'Origem', value: skill.origin?.trim() ? skill.origin.trim().slice(0, 10) : 'Livre' },
+    ],
+    color: THEME_RED,
+    // semente pelo id: a arte não muda enquanto o jogador digita o nome
+    seed: hashSeed(skill.id),
+    core: false,
+  };
+}
+
+/** Cartas da vitrine: habilidades do perfil (a de perfil primeiro) e, por último, a carta em branco. */
+export function pickerCards(
+  profileId: ProfileId | null,
+  knownAbilityIds: string[],
+): Array<{ card: SkillCardModel; known: boolean }> {
+  const abilities = profileId ? [PROFILES[profileId].core, ...PROFILES[profileId].abilities] : [];
+  return [
+    ...abilities.map((ability) => ({ card: cardFromAbility(ability), known: knownAbilityIds.includes(ability.id) })),
+    { card: BLANK_CARD, known: false },
+  ];
+}

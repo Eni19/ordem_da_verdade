@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Settings, X, BookOpen, Settings2, Trash2 } from 'lucide-react';
 import anime from 'animejs';
 import AttributeHexagon from '@/components/AttributeHexagon';
@@ -27,7 +27,7 @@ import CharacterManager from '@/components/CharacterManager';
 import ProfilePanel, { ProfileSelect } from '@/components/ProfilePanel';
 import { PERICIA_IDS } from '@/data/pericias';
 import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
-import ProfileAbilityPicker from '@/components/ProfileAbilityPicker';
+import SkillCardPicker from '@/components/SkillCardPicker';
 import type { DiceProfileTools } from '@/components/DiceRoller';
 import { PROFILES, RANK_LABELS, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
 import {
@@ -622,6 +622,11 @@ export default function CharacterSheet() {
   // ---------- Perfil psicológico ----------
   const coreRank = getCoreRank(character.profile, character.skills);
   const [isAbilityPickerOpen, setIsAbilityPickerOpen] = useState(false);
+  // lista estável: a vitrine 3D só recria as cartas quando ela muda
+  const knownAbilityIds = useMemo(
+    () => character.skills.map((s) => s.catalogId).filter((id): id is string => !!id),
+    [character.skills],
+  );
 
   const makeProfileSkill = (fields: ReturnType<typeof abilityToSkillFields>): Skill => ({
     id: `${Date.now()}-${fields.catalogId}`,
@@ -790,10 +795,10 @@ export default function CharacterSheet() {
   const handleAddSkill = () => {
     const newSkill: Skill = {
       id: Date.now().toString(),
-      name: 'Nova Habilidade',
-      origin: 'Origem da habilidade',
-      cost: '0',
-      effect: 'Descricao da habilidade',
+      name: 'Nova habilidade',
+      origin: '',
+      cost: '',
+      effect: '',
     };
     setCharacter((prev) => ({ ...prev, skills: [...prev.skills, newSkill] }));
   };
@@ -2029,22 +2034,13 @@ export default function CharacterSheet() {
           <div className="flex-1 flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-2 flex-shrink-0">
               <h2 className="font-display text-2xl leading-[0.75] text-primary uppercase">HABILIDADES</h2>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setIsAbilityPickerOpen(true)}
-                  className="btn-occult text-xs px-2 py-1"
-                  title="Adicionar habilidade do perfil psicológico"
-                  style={character.profile.id ? { borderColor: PROFILES[character.profile.id].color, color: PROFILES[character.profile.id].color } : undefined}
-                >
-                  + PERFIL
-                </button>
-                <button
-                  onClick={handleAddSkill}
-                  className="btn-occult text-xs px-2 py-1"
-                >
-                  + ADD
-                </button>
-              </div>
+              <button
+                onClick={() => setIsAbilityPickerOpen(true)}
+                className="btn-occult text-xs px-2 py-1"
+                title="Escolher uma carta de habilidade (do perfil ou em branco)"
+              >
+                + HABILIDADE
+              </button>
             </div>
             <SkillsList
               skills={character.skills}
@@ -2053,12 +2049,13 @@ export default function CharacterSheet() {
               onReorderSkills={handleReorderSkills}
               onSetSkillRank={handleSetSkillRank}
             />
-            <ProfileAbilityPicker
+            <SkillCardPicker
               open={isAbilityPickerOpen}
               onOpenChange={setIsAbilityPickerOpen}
               profileId={character.profile.id}
-              knownAbilityIds={character.skills.map((s) => s.catalogId).filter((id): id is string => !!id)}
-              onAdd={handleAddProfileAbility}
+              knownAbilityIds={knownAbilityIds}
+              onPickAbility={handleAddProfileAbility}
+              onPickBlank={handleAddSkill}
             />
           </div>
         </div>
