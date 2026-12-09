@@ -1,36 +1,33 @@
-import { Plus, Trash2 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import anime from 'animejs';
 import { PERICIA_DICE } from '@/utils/dice';
-type AttributeKey = 'físico' | 'mental' | 'emoção';
+import { findPericiaDefinition, findPericiaField, type PericiaAttribute } from '@/data/pericias';
+
+type AttributeKey = PericiaAttribute;
 
 interface Pericia {
   id: string;
   name: string;
-  training: number; // faces do dado da perícia (4-12)
-  isGeneric?: boolean;
+  training: number; // faces do dado da perícia (4 = destreinado … 12)
+  field?: string; // Aptidão / Ofício: campo escolhido
 }
 
 interface PericiasProps {
   pericias: Pericia[];
-  onAddPericia: () => void;
-  onUpdatePericia: (id: string, field: keyof Pericia, value: string | number) => void;
-  onDeletePericia: (id: string) => void;
+  onSetTraining: (id: string, training: number) => void;
+  onSetField: (id: string, field: string | undefined) => void;
   onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
-  onReorderPericias?: (draggedId: string, targetId: string) => void;
 }
 
-const ATTRIBUTE_OPTIONS: Array<{ value: AttributeKey; label: string }> = [
-  { value: 'físico', label: 'Fisico' },
-  { value: 'mental', label: 'Mental' },
-  { value: 'emoção', label: 'Emocao' },
+const ATTRIBUTE_OPTIONS: Array<{ value: AttributeKey; label: string; short: string }> = [
+  { value: 'físico', label: 'Físico', short: 'FÍS' },
+  { value: 'mental', label: 'Mente', short: 'MEN' },
+  { value: 'emoção', label: 'Emoção', short: 'EMO' },
 ];
 
 // Menu de rolagem aberto: atributo e dados extras escolhidos antes de rolar
 interface PendingPericiaRoll {
   periciaId: string;
-  attribute: AttributeKey;
   bonusDice: number[];
 }
 
@@ -39,247 +36,126 @@ const MAX_BONUS_DICE = 4;
 
 const TRAINING_OPTIONS: Array<{ value: number; label: string }> = PERICIA_DICE.map((die) => ({
   value: die,
-  label: `1d${die}`,
+  label: `1d${die}`, // d4 = sem treino (o nome da perícia fica apagado)
 }));
 
-function DraggablePericiaItem({
+function PericiaRow({
   pericia,
-  draggedPericiaId,
-  setDraggedPericiaId,
   pendingRoll,
   setPendingRoll,
   isAffected,
-  isGeneric,
-  adjustedTraining,
-  isEffectivelyUntrained,
-  onUpdatePericia,
+  onSetTraining,
+  onSetField,
   onRollPericia,
-  onDeletePericia,
-  onReorderPericias,
 }: {
   pericia: Pericia;
-  draggedPericiaId: string | null;
-  setDraggedPericiaId: (id: string | null) => void;
   pendingRoll: PendingPericiaRoll | null;
   setPendingRoll: React.Dispatch<React.SetStateAction<PendingPericiaRoll | null>>;
   isAffected: boolean;
-  isGeneric: boolean;
-  adjustedTraining: number;
-  isEffectivelyUntrained: boolean;
-  onUpdatePericia: (id: string, field: keyof Pericia, value: string | number) => void;
+  onSetTraining: (id: string, training: number) => void;
+  onSetField: (id: string, field: string | undefined) => void;
   onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
-  onDeletePericia: (id: string) => void;
-  onReorderPericias?: (draggedId: string, targetId: string) => void;
 }) {
-  const elRef = useRef<HTMLDivElement>(null);
-  const isDragging = useRef(false);
-  const startY = useRef(0);
-  const currentTy = useRef(0);
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-
-    const target = e.target as HTMLElement;
-    if (
-      target.tagName === 'INPUT' ||
-      target.tagName === 'SELECT' ||
-      target.tagName === 'BUTTON' ||
-      target.closest('button')
-    ) {
-      return;
-    }
-
-    isDragging.current = true;
-    startY.current = e.clientY;
-    currentTy.current = 0;
-
-    setDraggedPericiaId(pericia.id);
-
-    if (elRef.current) {
-      elRef.current.setPointerCapture(e.pointerId);
-      elRef.current.style.zIndex = '50';
-      anime({
-        targets: elRef.current,
-        scale: 1.02,
-        boxShadow: isAffected
-          ? '0 0 15px rgba(168,85,247,0.5)'
-          : '0 0 15px rgba(255, 23, 68, 0.4)',
-        duration: 50,
-        easing: 'easeOutQuad',
-      });
-    }
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging.current || !elRef.current) return;
-    const dy = e.clientY - startY.current;
-    currentTy.current = dy;
-    anime.set(elRef.current, { translateY: currentTy.current });
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging.current || !elRef.current) return;
-    isDragging.current = false;
-
-    elRef.current.releasePointerCapture(e.pointerId);
-    elRef.current.style.zIndex = '1';
-
-    setDraggedPericiaId(null);
-
-    anime({
-      targets: elRef.current,
-      scale: 1,
-      translateY: 0,
-      boxShadow: '0 0 0px rgba(0,0,0,0)',
-      duration: 400,
-      easing: 'easeOutElastic(1, .8)',
-    });
-
-    const parent = elRef.current.parentElement;
-    if (parent && onReorderPericias) {
-      const myRect = elRef.current.getBoundingClientRect();
-      const myCenter = myRect.top + myRect.height / 2;
-
-      const children = Array.from(parent.children) as HTMLElement[];
-      let targetId: string | null = null;
-
-      for (const child of children) {
-        if (child === elRef.current) continue;
-        const rect = child.getBoundingClientRect();
-        if (myCenter > rect.top && myCenter < rect.bottom) {
-          targetId = child.getAttribute('data-pericia-id');
-          break;
-        }
-      }
-
-      if (targetId && targetId !== pericia.id) {
-        onReorderPericias(pericia.id, targetId);
-      }
-    }
-  };
-
+  const definition = findPericiaDefinition(pericia.id);
+  const baseAttribute = definition?.attribute ?? 'físico';
+  const baseOption = ATTRIBUTE_OPTIONS.find((o) => o.value === baseAttribute)!;
   const isRollMenuActive = pendingRoll?.periciaId === pericia.id;
-  const isAnotherDragging = draggedPericiaId && draggedPericiaId !== pericia.id;
+  const untrained = pericia.training <= 4;
+  const field = findPericiaField(definition, pericia.field);
 
   return (
     <div
-      ref={elRef}
       data-pericia-id={pericia.id}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      className={`group border p-2 space-y-2 flex-shrink-0 transition-opacity duration-200 cursor-grab active:cursor-grabbing relative select-none ${
-        isAnotherDragging ? 'opacity-40' : 'opacity-100'
-      } ${
+      title={field ? `${definition?.description} ${field.name}: ${field.description}` : definition?.description}
+      className={`group px-1 py-0.5 space-y-1 flex-shrink-0 relative transition-colors ${
         isAffected
-          ? `fear-affected-skill border-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.3)] ${
+          ? `fear-affected-skill shadow-[0_0_10px_rgba(168,85,247,0.3)] ${
               isRollMenuActive ? 'bg-purple-500' : 'bg-purple-950/20 hover:bg-purple-900/40'
             }`
-          : `border-primary ${isRollMenuActive ? 'bg-primary' : 'bg-black hover:bg-primary'}`
+          : isRollMenuActive
+            ? 'bg-primary'
+            : 'hover:bg-primary'
       }`}
-      style={{ touchAction: 'none' }}
     >
-      <div className="flex items-center gap-2 relative z-10">
-        <input
-          type="text"
-          value={pericia.name}
-          onChange={(e) => onUpdatePericia(pericia.id, 'name', e.target.value)}
-          disabled={isGeneric}
-          className={`flex-1 min-w-0 bg-transparent border font-display text-base focus:outline-none focus:ring-0 uppercase px-2 py-1 h-8 transition-colors duration-200 ${
-            isGeneric ? 'cursor-not-allowed opacity-75' : ''
-          } ${
-            isRollMenuActive
-              ? 'border-black text-black placeholder:text-black'
-              : isAffected
-              ? 'border-purple-500 text-purple-200 group-hover:border-purple-400 group-hover:text-purple-100 placeholder:text-purple-400'
-              : 'border-primary text-primary group-hover:border-black group-hover:text-black group-hover:placeholder:text-black'
-          }`}
-          placeholder="Nome"
-        />
+      <div className="flex items-center gap-2 lg:gap-1.5 relative z-10">
+        <div
+          className={`flex-1 min-w-0 flex items-center gap-1.5 px-1 h-7 transition-colors duration-200 ${
+            isRollMenuActive ? 'text-black' : 'text-primary group-hover:text-black'
+          } ${untrained && !isRollMenuActive ? 'opacity-60 group-hover:opacity-100' : ''}`}
+        >
+          {definition?.fields ? (
+            <>
+              {/* Aptidão/Ofício: o personagem escolhe UM campo */}
+              <span className="font-display text-base uppercase flex-shrink-0 lg:text-sm xl:text-base" title={definition.name}>
+                {/* nas duas colunas estreitas (lg) o nome vira sigla para sobrar espaço ao campo */}
+                <span className="lg:hidden xl:inline">{definition.name}</span>
+                <span className="hidden lg:inline xl:hidden">{definition.name.slice(0, 3)}.</span>
+              </span>
+              <select
+                value={pericia.field ?? ''}
+                onChange={(e) => onSetField(pericia.id, e.target.value || undefined)}
+                aria-label={`Campo de ${definition.name}`}
+                className="min-w-0 flex-1 bg-transparent font-mono text-xs lg:text-[11px] xl:text-xs uppercase outline-none cursor-pointer"
+              >
+                <option value="" className="bg-black text-primary">— campo —</option>
+                {definition.fields.map((f) => (
+                  <option key={f.id} value={f.id} className="bg-black text-primary">
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <span className="font-display text-base uppercase truncate lg:text-sm xl:text-base" title={pericia.name}>
+              {pericia.name}
+            </span>
+          )}
+          <span
+            className="ml-auto text-[10px] font-mono font-bold tracking-wider flex-shrink-0 lg:hidden xl:inline"
+            title={`Atributo-base: ${baseOption.label}`}
+          >
+            {baseOption.short}
+          </span>
+        </div>
 
         <div
-          className={`w-24 sm:w-36 border text-sm sm:text-base p-1 focus:outline-none h-8 transition-colors duration-200 relative overflow-hidden ${
-            isRollMenuActive
-              ? isAffected
-                ? 'bg-purple-500 border-black text-black'
-                : 'bg-primary border-black text-black'
-              : isAffected
-              ? 'bg-purple-950/40 border-purple-500 text-purple-200 shadow-[0_0_10px_rgba(168,85,247,0.3)] group-hover:bg-purple-900/50 group-hover:border-purple-400 group-hover:text-purple-100'
-              : 'bg-input border-primary text-primary group-hover:bg-primary group-hover:border-black group-hover:text-black'
+          className={`w-14 sm:w-16 lg:w-12 flex-shrink-0 text-sm sm:text-base lg:text-sm h-7 transition-colors duration-200 relative overflow-hidden ${
+            isRollMenuActive ? 'text-black' : 'text-primary group-hover:text-black'
           }`}
         >
-          {isEffectivelyUntrained ? (
-            <span className={`h-full flex items-center text-xs ${isAffected ? 'text-purple-200' : ''}`}>
-              Sem treino (1d4)
-            </span>
-          ) : (
-            <select
-              value={adjustedTraining}
-              disabled={isAffected}
-              onChange={(e) => onUpdatePericia(pericia.id, 'training', Number(e.target.value))}
-              className={`w-full bg-transparent h-full outline-none ${
-                isAffected ? 'text-purple-100 opacity-80 cursor-not-allowed' : ''
-              }`}
-            >
-              {TRAINING_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value} className="bg-black text-primary">
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            value={pericia.training}
+            onChange={(e) => onSetTraining(pericia.id, Number(e.target.value))}
+            aria-label={`Treino de ${pericia.name}`}
+            className="w-full bg-transparent h-full outline-none"
+          >
+            {TRAINING_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value} className="bg-black text-primary">
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <button
           onClick={() =>
-            setPendingRoll((prev) =>
-              prev?.periciaId === pericia.id ? null : { periciaId: pericia.id, attribute: 'físico', bonusDice: [] }
-            )
+            setPendingRoll((prev) => (prev?.periciaId === pericia.id ? null : { periciaId: pericia.id, bonusDice: [] }))
           }
-          className={`w-16 sm:w-20 h-8 font-bold uppercase text-sm sm:text-base border-2 transition-all ${
+          className={`w-16 sm:w-20 lg:w-14 flex-shrink-0 h-7 font-bold uppercase text-sm sm:text-base lg:text-sm border-2 transition-all ${
             isRollMenuActive
-              ? isAffected
-                ? 'bg-black text-purple-400 border-black hover:bg-black hover:text-purple-300'
-                : 'bg-black text-primary border-black hover:bg-black hover:text-primary'
-              : isAffected
-              ? 'bg-purple-500 text-black border-purple-500 group-hover:bg-black group-hover:text-purple-400 group-hover:border-purple-500 hover:bg-black hover:text-purple-400'
+              ? 'bg-black text-primary border-black hover:bg-black hover:text-primary'
               : 'bg-primary text-black border-primary group-hover:bg-black group-hover:text-primary group-hover:border-black hover:bg-black hover:text-primary'
           }`}
         >
           Rolar
         </button>
-
-        {!isGeneric && (
-          <button
-            onClick={() => onDeletePericia(pericia.id)}
-            className={`transition-colors p-0 flex-shrink-0 h-8 w-8 border flex items-center justify-center ${
-              isRollMenuActive
-                ? 'text-black border-black hover:text-secondary'
-                : isAffected
-                ? 'text-purple-300 border-purple-500 hover:text-purple-100 group-hover:text-purple-300 group-hover:border-purple-400'
-                : 'text-primary border-primary hover:text-secondary group-hover:text-black group-hover:border-black'
-            }`}
-            aria-label="Remover pericia"
-          >
-            <Trash2 size={12} />
-          </button>
-        )}
-
-        {isGeneric && <div className="h-8 w-8 flex-shrink-0" aria-hidden="true" />}
       </div>
 
-      {pendingRoll?.periciaId === pericia.id && (
-        <div
-          className={`border p-2 space-y-2 ${
-            isAffected ? 'border-purple-500/60 bg-purple-950/90' : 'border-primary/60 bg-black/70'
-          }`}
-        >
+      {isRollMenuActive && (
+        <div className="p-2 space-y-2 bg-black/80">
           {/* Dados extras: clique para adicionar; clique na etiqueta para remover */}
           <div className="flex items-center gap-1 flex-wrap">
-            <span className={`text-[10px] font-mono uppercase tracking-wider mr-1 ${isAffected ? 'text-purple-300/70' : 'text-primary/70'}`}>
-              Dado extra
-            </span>
+            <span className="text-[10px] font-mono uppercase tracking-wider mr-1 text-primary/70">Dado extra</span>
             {BONUS_DICE.map((sides) => (
               <button
                 key={sides}
@@ -291,15 +167,9 @@ function DraggablePericiaItem({
                 }
                 disabled={pendingRoll.bonusDice.length >= MAX_BONUS_DICE}
                 title={
-                  pendingRoll.bonusDice.length >= MAX_BONUS_DICE
-                    ? `Limite de ${MAX_BONUS_DICE} dados extras`
-                    : `Somar 1d${sides} ao teste`
+                  pendingRoll.bonusDice.length >= MAX_BONUS_DICE ? `Limite de ${MAX_BONUS_DICE} dados extras` : `Somar 1d${sides} ao teste`
                 }
-                className={`h-6 px-1.5 text-[11px] font-mono font-bold border transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
-                  isAffected
-                    ? 'border-purple-500/50 text-purple-300 hover:bg-purple-500/20'
-                    : 'border-primary/50 text-primary hover:bg-primary/20'
-                }`}
+                className="h-6 px-1.5 text-[11px] font-mono font-bold border transition-colors disabled:opacity-30 disabled:cursor-not-allowed border-primary/50 text-primary hover:bg-primary/20"
               >
                 +d{sides}
               </button>
@@ -309,36 +179,37 @@ function DraggablePericiaItem({
                 key={index}
                 type="button"
                 onClick={() =>
-                  setPendingRoll((prev) =>
-                    prev ? { ...prev, bonusDice: prev.bonusDice.filter((_, i) => i !== index) } : prev
-                  )
+                  setPendingRoll((prev) => (prev ? { ...prev, bonusDice: prev.bonusDice.filter((_, i) => i !== index) } : prev))
                 }
                 title="Remover este dado"
-                className={`h-6 px-1.5 text-[11px] font-mono font-bold ${
-                  isAffected ? 'bg-purple-500 text-black' : 'bg-primary text-black'
-                }`}
+                className="h-6 px-1.5 text-[11px] font-mono font-bold bg-primary text-black"
               >
                 d{sides} ×
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-            {ATTRIBUTE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                onClick={() => {
-                  onRollPericia(pericia.id, option.value, pendingRoll.bonusDice);
-                  setPendingRoll(null);
-                }}
-                className={`h-8 px-2 text-sm uppercase font-bold border transition-all ${
-                  isAffected
-                    ? 'bg-black text-purple-300 border-purple-500 hover:bg-purple-500 hover:text-black'
-                    : 'bg-black text-primary border-primary hover:bg-primary hover:text-black'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
+          {/* Atributo-base primeiro e destacado; o mestre pode pedir outro */}
+          <div className="grid grid-cols-3 gap-2">
+            {[baseOption, ...ATTRIBUTE_OPTIONS.filter((o) => o.value !== baseAttribute)].map((option) => {
+              const isBase = option.value === baseAttribute;
+              return (
+                <button
+                  key={option.value}
+                  onClick={() => {
+                    onRollPericia(pericia.id, option.value, pendingRoll.bonusDice);
+                    setPendingRoll(null);
+                  }}
+                  title={isBase ? 'Atributo-base da perícia' : 'Outro atributo (se o mestre pedir)'}
+                  className={`h-8 px-2 text-sm uppercase font-bold border transition-all ${
+                    isBase
+                      ? 'bg-primary text-black border-primary hover:bg-black hover:text-primary'
+                      : 'bg-black text-primary/70 border-primary/50 hover:bg-primary hover:text-black'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -346,17 +217,10 @@ function DraggablePericiaItem({
   );
 }
 
-export default function Pericias({
-  pericias,
-  onAddPericia,
-  onUpdatePericia,
-  onDeletePericia,
-  onRollPericia,
-  onReorderPericias,
-}: PericiasProps) {
+export default function Pericias({ pericias, onSetTraining, onSetField, onRollPericia }: PericiasProps) {
   const [pendingRoll, setPendingRoll] = useState<PendingPericiaRoll | null>(null);
-  const [draggedPericiaId, setDraggedPericiaId] = useState<string | null>(null);
-
+  const half = Math.ceil(pericias.length / 2);
+  const columns = [pericias.slice(0, half), pericias.slice(half)];
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -430,53 +294,32 @@ export default function Pericias({
   }, []);
 
   return (
-    <div className="card-occult flex flex-col gap-2 h-full min-h-0" ref={containerRef}>
+    <div className="card-occult flex flex-col gap-2" ref={containerRef}>
       <div className="flex items-center justify-between flex-shrink-0">
         <h3 className="font-display text-2xl leading-[0.75] text-primary uppercase">Pericias</h3>
-        <button
-          onClick={onAddPericia}
-          className="btn-occult text-sm px-2 py-1 flex items-center gap-1 flex-shrink-0"
-        >
-          <Plus size={12} />
-          ADD
-        </button>
       </div>
 
-      <ScrollArea className="flex-1 border border-primary bg-black p-2 min-h-0">
-        <div className="space-y-2 pr-3 pb-4">
-          {pericias.length === 0 ? (
-            <div className="flex items-center justify-center text-muted-foreground text-center py-4">
-              <p className="font-mono text-xs">Adicione pericias para rolar testes.</p>
-            </div>
-          ) : (
-            pericias.map((pericia) => {
-              const isGeneric = pericia.isGeneric ?? false;
-              const isAffected = false;
-              const adjustedTraining = pericia.training;
-              const isEffectivelyUntrained = isGeneric;
-
-              return (
-                <DraggablePericiaItem
+      <div>
+        {/* Duas colunas a partir de lg (ordem alfabética desce a 1ª coluna e continua na 2ª); uma no celular */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-0.5 items-start">
+          {columns.map((column, index) => (
+            <div key={index} className="space-y-0.5 min-w-0">
+              {column.map((pericia) => (
+                <PericiaRow
                   key={pericia.id}
                   pericia={pericia}
-                  draggedPericiaId={draggedPericiaId}
-                  setDraggedPericiaId={setDraggedPericiaId}
                   pendingRoll={pendingRoll}
                   setPendingRoll={setPendingRoll}
-                  isAffected={isAffected}
-                  isGeneric={isGeneric}
-                  adjustedTraining={adjustedTraining}
-                  isEffectivelyUntrained={isEffectivelyUntrained}
-                  onUpdatePericia={onUpdatePericia}
+                  isAffected={false}
+                  onSetTraining={onSetTraining}
+                  onSetField={onSetField}
                   onRollPericia={onRollPericia}
-                  onDeletePericia={onDeletePericia}
-                  onReorderPericias={onReorderPericias}
                 />
-              );
-            })
-          )}
+              ))}
+            </div>
+          ))}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   isDefenseEligible,
   spendDefensiveCharge,
   findPericiaTrainingDie,
+  REQUIRED_PERICIA,
   getProtectionCategory,
 } from '@/utils/activeDefenseLogic';
 import InventoryPanel from '@/components/InventoryPanel';
@@ -24,6 +25,8 @@ import ConjurationOverlay from '@/components/ConjurationOverlay';
 import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
 import ProfilePanel from '@/components/ProfilePanel';
+import { PERICIA_IDS } from '@/data/pericias';
+import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
 import ProfileAbilityPicker from '@/components/ProfileAbilityPicker';
 import type { DiceProfileTools } from '@/components/DiceRoller';
 import { PROFILES, RANK_LABELS, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
@@ -77,7 +80,6 @@ import {
   INSANITY_DIE_FONT,
   getAttributeStep,
   legacyAttributeValueToDie,
-  normalizePericiaDie,
   rollDie,
   shiftAttributeDie,
   shiftPericiaDie,
@@ -112,11 +114,12 @@ interface Skill {
   rank?: AbilityRank;
 }
 
+// Perícias são fixas (catálogo em data/pericias.ts); só o treino muda
 interface Pericia {
   id: string;
   name: string;
-  training: number; // faces do dado da perícia (4-12)
-  isGeneric?: boolean;
+  training: number; // faces do dado da perícia (4 = destreinado … 12)
+  field?: string; // Aptidão / Ofício: campo escolhido (um só)
 }
 
 interface InventoryItem {
@@ -250,6 +253,7 @@ interface CharacterData {
   };
   skills: Skill[];
   pericias: Pericia[];
+  legacyPericias: Pericia[]; // perícias de fichas antigas sem equivalente na lista nova (só guardadas)
   hp: { current: number; max: number };
   sanity: { current: number; max: number };
   sanityDie: number; // faces do dado de Sanidade (4-20)
@@ -324,30 +328,6 @@ const normalizeAttributeKey = (key: string | undefined): AttributeKey | undefine
 
 const getTrainingLabelForDie = (trainingDie: number): string => `1d${trainingDie}`;
 
-const SKILL_DICE: Record<string, number> = {
-  'Luta': 6,
-  'Pontaria': 8,
-  'Ocultismo': 10,
-};
-
-const GENERIC_PERICIA_ID = '0';
-const GENERIC_PERICIA_NAME = 'Teste sem treinamento';
-
-const ensureGenericPericia = (pericias: Pericia[]): Pericia[] => {
-  const genericPericia: Pericia = {
-    id: GENERIC_PERICIA_ID,
-    name: GENERIC_PERICIA_NAME,
-    training: 4,
-    isGeneric: true,
-  };
-
-  const nonGenericPericias = pericias.filter(
-    (pericia) => !pericia.isGeneric && pericia.id !== GENERIC_PERICIA_ID
-  );
-
-  return [genericPericia, ...nonGenericPericias];
-};
-
 const MAIN_CONTAINERS = ['bolsos', 'mochila_simples', 'mochila_tatica', 'mala', 'mochila_militar'] as const;
 
 // Ficha em branco: estado inicial, "Nova ficha" e base para carregar fichas salvas
@@ -356,11 +336,8 @@ const createDefaultCharacter = (): CharacterData => ({
   vocation: '',
   attributes: { físico: 6, mental: 6, emoção: 6 },
   skills: [],
-  pericias: [
-    { id: GENERIC_PERICIA_ID, name: GENERIC_PERICIA_NAME, training: 4, isGeneric: true },
-    { id: '1', name: 'Luta', training: 6 },
-    { id: '2', name: 'Pontaria', training: 8 },
-  ],
+  pericias: createDefaultPericias(),
+  legacyPericias: [],
   hp: { current: 20, max: 20 },
   sanity: { current: 10, max: 10 },
   sanityDie: 6,
@@ -857,70 +834,21 @@ export default function CharacterSheet() {
     });
   };
 
-  const handleReorderPericias = (draggedId: string, targetId: string) => {
-    if (draggedId === targetId) return;
-
-    setCharacter((prev) => {
-      const fromIndex = prev.pericias.findIndex((p) => p.id === draggedId);
-      const toIndex = prev.pericias.findIndex((p) => p.id === targetId);
-
-      if (fromIndex === -1 || toIndex === -1) return prev;
-
-      const reordered = [...prev.pericias];
-      const [moved] = reordered.splice(fromIndex, 1);
-      reordered.splice(toIndex, 0, moved);
-
-      return {
-        ...prev,
-        pericias: reordered,
-      };
-    });
+  // Editáveis: dado de treino e, em Aptidão/Ofício, o campo. Nome e atributo-base vêm do catálogo
+  const handleSetPericiaTraining = (id: string, training: number) => {
+    setCharacter((prev) => ({
+      ...prev,
+      pericias: prev.pericias.map((pericia) => (pericia.id === id ? { ...pericia, training } : pericia)),
+    }));
   };
 
-  const handleAddPericia = () => {
-    const newPericia: Pericia = {
-      id: Date.now().toString(),
-      name: 'Nova Pericia',
-      training: 6,
-    };
-    setCharacter({ ...character, pericias: [...character.pericias, newPericia] });
-  };
-
-  const handleUpdatePericia = (id: string, field: keyof Pericia, value: string | number) => {
-    let finalValue = value;
-    if (field === 'name' && typeof value === 'string') {
-      finalValue = value.replace(
-        /\w\S*/g,
-        text => text.charAt(0).toUpperCase() + text.substring(1).toLowerCase()
-      );
-    }
-
-    setCharacter({
-      ...character,
-      pericias: character.pericias.map((pericia) =>
-        pericia.id === id
-          ? pericia.isGeneric
-            ? pericia
-            : { ...pericia, [field]: finalValue }
-          : pericia
+  const handleSetPericiaField = (id: string, field: string | undefined) => {
+    setCharacter((prev) => ({
+      ...prev,
+      pericias: prev.pericias.map((pericia) =>
+        pericia.id === id ? makePericiaEntry(pericia.id, pericia.training, field) : pericia
       ),
-    });
-  };
-
-  const handleDeletePericia = (id: string) => {
-    const targetPericia = character.pericias.find((pericia) => pericia.id === id);
-    if (!targetPericia || targetPericia.isGeneric || targetPericia.id === GENERIC_PERICIA_ID) {
-      return;
-    }
-
-    if (!window.confirm(`Tem certeza que deseja excluir a perícia "${targetPericia.name}"?`)) {
-      return;
-    }
-
-    setCharacter({
-      ...character,
-      pericias: character.pericias.filter((pericia) => pericia.id !== id),
-    });
+    }));
   };
 
   // Dado de Ferimento do atributo usado no teste (Físico ← Ferimentos Físicos, Mental ← Mente)
@@ -940,8 +868,7 @@ export default function CharacterSheet() {
     const selectedAttributeKey = selectedAttribute as AttributeKey;
     const normalizedAttribute = getEffectiveAttributeValue(selectedAttributeKey);
 
-    const baseTrainingDie = pericia.isGeneric ? 4 : pericia.training;
-    const trainingDie = baseTrainingDie;
+    const trainingDie = pericia.training;
     const trainingLabel = getTrainingLabelForDie(trainingDie);
 
     setPendingRoll({
@@ -964,8 +891,8 @@ export default function CharacterSheet() {
     const attributeKey = weapon.attribute as AttributeKey;
     const normalizedAttribute = getEffectiveAttributeValue(attributeKey);
 
-    // Find the training die for the weapon skill
-    const skillTrainingDie = SKILL_DICE[weapon.skill as keyof typeof SKILL_DICE] || 6;
+    // Dado de treino da perícia da arma (nomes antigos, como Ocultismo, também casam)
+    const skillTrainingDie = getPericiaDie(character.pericias, matchPericiaName(weapon.skill) ?? '');
 
     setPendingRoll({
       id: Date.now(),
@@ -1393,10 +1320,8 @@ export default function CharacterSheet() {
     // We removed the block that prevented starting a conjuration for a retained ritual.
     // Retained rituals can now be conjured (and they will be suspended at turn 3).
 
-    const ocultismoPericia = character.pericias.find(p => p.name.toLowerCase() === 'ocultismo');
-    // Destreinado falls under this catch if we had 'destreinado', but in this system it's either in the array with a training or not.
-    // Generic is id=0.
-    if (!ocultismoPericia || ocultismoPericia.isGeneric) {
+    // Transe ritualístico exige Ocultismo treinado (acima de d4)
+    if (!isPericiaTrained(getPericiaDie(character.pericias, PERICIA_IDS.rituais))) {
       alert("Apenas personagens com treinamento em Ocultismo podem iniciar um Transe Ritualístico.");
       return;
     }
@@ -1520,8 +1445,7 @@ export default function CharacterSheet() {
     const attributeKey = (ritualResolveState.selectedAttribute ?? 'físico') as AttributeKey;
     const attributeValue = getEffectiveAttributeValue(attributeKey);
     const pericia = character.pericias.find((p) => p.id === ritualResolveState.selectedPericiaId) ?? character.pericias[0];
-    const baseTrainingDie = pericia?.isGeneric ? 4 : (pericia?.training ?? 6);
-    const trainingDie = baseTrainingDie;
+    const trainingDie = pericia?.training ?? 4;
 
     setRitualResolveState((prev) => (prev ? { ...prev, isRolling: true, difficulty } : prev));
 
@@ -1681,18 +1605,13 @@ export default function CharacterSheet() {
       })
       : [];
 
-    const loadedPericias: Pericia[] = Array.isArray(data.pericias)
-      ? data.pericias.map((pericia) => ({
-        id: pericia.id,
-        name: pericia.name,
-        training: normalizePericiaDie(pericia.training),
-        isGeneric: pericia.isGeneric ?? false,
-      }))
-      : (data.expertises || []).map((expertise) => ({
-        id: expertise.id,
-        name: expertise.name,
-        training: 6,
-      }));
+    // Lista fixa: treino por id (formato novo) ou por nome (fichas antigas)
+    const loadedPericias = buildPericias(Array.isArray(data.pericias) ? data.pericias : data.expertises);
+    const savedLegacy = Array.isArray((data as any).legacyPericias) ? ((data as any).legacyPericias as Pericia[]) : [];
+    const legacyPericias = [
+      ...savedLegacy,
+      ...loadedPericias.legacy.filter((p) => !savedLegacy.some((s) => s.name === p.name)),
+    ];
 
     const normalizeRitualVersion = (version: Partial<RitualVersion> | undefined): RitualVersion => ({
       name: version?.name ?? '',
@@ -1778,9 +1697,8 @@ export default function CharacterSheet() {
       },
       // Lista presente (mesmo vazia) substitui a padrão; ausente usa a padrão
       skills: Array.isArray(data.skills) ? loadedSkills : base.skills,
-      pericias: ensureGenericPericia(
-        Array.isArray(data.pericias) || Array.isArray(data.expertises) ? loadedPericias : base.pericias
-      ),
+      pericias: loadedPericias.pericias,
+      legacyPericias,
       rituals: Array.isArray(data.rituals) ? loadedRituals : base.rituals,
 
       evasion: {
@@ -2096,14 +2014,12 @@ export default function CharacterSheet() {
         {/* Center Column - Skills & Pericias */}
         <div className="flex-1 flex flex-col min-w-0 gap-2 md:gap-4 md:ml-3">
           {/* Pericias Section */}
-          <div className="h-80 md:h-[32rem] flex flex-col min-h-0 flex-shrink-0">
+          <div className="flex flex-col flex-shrink-0">
             <Pericias
               pericias={character.pericias}
-              onAddPericia={handleAddPericia}
-              onUpdatePericia={handleUpdatePericia}
-              onDeletePericia={handleDeletePericia}
+              onSetTraining={handleSetPericiaTraining}
+              onSetField={handleSetPericiaField}
               onRollPericia={handleRollPericia}
-              onReorderPericias={handleReorderPericias}
             />
           </div>
 
@@ -2164,9 +2080,9 @@ export default function CharacterSheet() {
         onClose={handleCloseActiveDefense}
         onSpendCharge={handleSpendDefensiveChargeForDefense}
         onApplyDamage={handleApplyActiveDefenseDamage}
-        fortitudeDie={findPericiaTrainingDie(character.pericias, 'Fortitude')}
-        reflexosDie={findPericiaTrainingDie(character.pericias, 'Reflexos')}
-        lutaDie={findPericiaTrainingDie(character.pericias, 'Luta')}
+        fortitudeDie={findPericiaTrainingDie(character.pericias, REQUIRED_PERICIA.bloqueio)}
+        reflexosDie={findPericiaTrainingDie(character.pericias, REQUIRED_PERICIA.esquiva)}
+        lutaDie={findPericiaTrainingDie(character.pericias, REQUIRED_PERICIA.aparar)}
         protectionCategory={protectionCategory}
         attributeValues={{
           físico: getEffectiveAttributeValue('físico'),
@@ -2281,9 +2197,7 @@ export default function CharacterSheet() {
             character.rituals.find(r => r.id === pokerConjureState.ritualId)
               ?.versions[character.rituals.find(r => r.id === pokerConjureState.ritualId)?.activeVersion || 0]?.retained || false
           }
-          ocultismoDie={
-            character.pericias.find(p => p.name.toLowerCase() === 'ocultismo')?.training || 6
-          }
+          ocultismoDie={getPericiaDie(character.pericias, PERICIA_IDS.rituais)}
           mental={getAttributeStep(character.attributes.mental)}
           emocao={getAttributeStep(character.attributes.emoção)}
           defensiveCharges={character.evasion.defensiveCharges}
@@ -2298,9 +2212,7 @@ export default function CharacterSheet() {
           }}
           getRollConfig={(attr) => {
             const attributeValue = getEffectiveAttributeValue(attr);
-            const pericia = character.pericias.find(p => p.name.toLowerCase() === 'ocultismo');
-            const baseTrainingDie = pericia?.isGeneric ? 4 : (pericia?.training ?? 6);
-            const trainingDie = baseTrainingDie;
+            const trainingDie = getPericiaDie(character.pericias, PERICIA_IDS.rituais);
             return {
               attributeValue,
               trainingDie,

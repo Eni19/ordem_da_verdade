@@ -590,7 +590,7 @@ export function ActiveDefenseOverlay({
                 />
               </div>
               <div className={`flex flex-col items-center gap-4 transition-all duration-700 ${esquivaResult.usedDie === esquivaResult.reflexosDie && esquivaResult.reflexosDie > esquivaResult.attributeDie ? 'scale-110' : 'scale-75 opacity-40 blur-[2px] grayscale'}`}>
-                <span className="text-[10px] uppercase font-bold text-[#ACBFA4]/70 tracking-widest">Reflexos</span>
+                <span className="text-[10px] uppercase font-bold text-[#ACBFA4]/70 tracking-widest">Acrobacia</span>
                 <DieBox
                   value={esquivaResult.reflexosDie}
                   pulseRed={esquivaResult.usedDie === esquivaResult.reflexosDie && esquivaResult.reflexosDie > esquivaResult.attributeDie}
@@ -612,7 +612,7 @@ export function ActiveDefenseOverlay({
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-4 transition-all duration-700 scale-110">
-                  <span className="text-[10px] uppercase font-bold text-[#ACBFA4]/70 tracking-widest">Fortitude</span>
+                  <span className="text-[10px] uppercase font-bold text-[#ACBFA4]/70 tracking-widest">Vigor</span>
                   <DieBox value={bloqueioResult.fortitudeDieRoll} pulseRed />
                 </div>
               )}
