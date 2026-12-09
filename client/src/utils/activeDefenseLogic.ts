@@ -28,13 +28,14 @@ export function rollAttributeDie(attributeDie: number): number {
   return rollDie(attributeDie);
 }
 
+/** Dado da perícia se ela for treinada (acima de d4); null se destreinada ou ausente. */
 export function findPericiaTrainingDie(pericias: PericiaLike[], name: string): number | null {
   const target = name.trim().toLowerCase();
   const match = pericias.find(
     (p) => !p.isGeneric && p.name.trim().toLowerCase() === target
   );
-  if (!match) return null;
-  return match.training ?? null;
+  if (!match || !(match.training > 4)) return null;
+  return match.training;
 }
 
 export function getProtectionCategory(inventory: InventoryItemLike[]): ProtectionCategory {
@@ -53,9 +54,10 @@ const PROTECTION_ALLOWED: Record<DefenseType, ProtectionCategory[]> = {
   aparar: ['none', 'light', 'heavy'],
 };
 
-const REQUIRED_PERICIA: Record<DefenseType, string> = {
-  bloqueio: 'Fortitude',
-  esquiva: 'Reflexos',
+// Perícias exigidas (decisão do autor, 2026-12-09: Fortitude → Vigor, Reflexos → Acrobacia)
+export const REQUIRED_PERICIA: Record<DefenseType, string> = {
+  bloqueio: 'Vigor',
+  esquiva: 'Acrobacia',
   aparar: 'Luta',
 };
 
