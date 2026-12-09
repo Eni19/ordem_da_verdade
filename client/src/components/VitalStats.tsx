@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import anime from 'animejs';
 import VitalityTracker, { type VitalityHandlers } from './VitalityTracker';
 import type { VitalityState } from '@/utils/vitality';
@@ -9,6 +9,7 @@ interface VitalStatsProps {
   vitalityHandlers: VitalityHandlers;
   sanity: { current: number; max: number };
   onSanityChange: (field: 'current' | 'max', value: number) => void;
+  vitalityAside?: ReactNode; // ao lado dos quadrados de PV (pontos de defesa)
 }
 
 export default function VitalStats({
@@ -16,6 +17,7 @@ export default function VitalStats({
   vitalityHandlers,
   sanity,
   onSanityChange,
+  vitalityAside,
 }: VitalStatsProps) {
   const sanityPercent = sanity.max > 0 ? (sanity.current / sanity.max) * 100 : 0;
 
@@ -46,7 +48,7 @@ export default function VitalStats({
   return (
     <div className="card-occult space-y-3">
       {/* Vitalidade: PV, Marcos de Ferimento e Ferimentos */}
-      <VitalityTracker vitality={vitality} {...vitalityHandlers} />
+      <VitalityTracker vitality={vitality} {...vitalityHandlers} aside={vitalityAside} />
 
       {/* Determinação */}
       <div className="space-y-1">

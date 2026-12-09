@@ -88,6 +88,15 @@ Ordem sugerida para a engenharia reversa (cada tema tem seu arquivo em `docs/reg
 
 A definir com o autor a partir do Codex Veritatis e da engenharia reversa (vocações com habilidade, NEX, afinidades, rituais por elemento, penalidades do Dado de Ferimento ainda não implementadas).
 
+### Visual em andamento: painel do perfil (pausado em 2026-12-09)
+
+Onde paramos, para retomar depois:
+- **Layout (aprovado)**: seletor de perfil no topo (`ProfileSelect`, ao lado de nome e vocação); painel do perfil no lugar onde era a defesa (coluna da direita, abaixo da Esperança); pontos de defesa ao lado dos quadrados de PV (`EvasionPanel variant="inline"`, passado por `VitalStats` → `VitalityTracker` via `aside`). A base do painel do perfil fica **alinhada com a base da caixa da vitalidade** — isso é requisito do autor; dados comprados/aumentos aparecem no cabeçalho do painel para não aumentar a altura.
+- **Painel** (`components/ProfilePanel.tsx`): fundo padrão do cartão; contador grande ("2 / 3") + segmentos (ímpeto) ou pontos (análise), clicáveis; botão "Nova cena" (claquete). Tudo na cor do tema (`var(--primary)`), fonte sem serifa (`.profile-ui`). CSS em `index.css` (bloco "Perfil: interface limpa").
+- **Roda de ações** (`components/ActionWheel.tsx`): botão + vira ×, ações em leque num arco à esquerda (framer-motion), submenu de atributo no Executor; a explicação de cada ação fica no `title` (tooltip).
+- **Tentativas descartadas pelo autor**: estilo "folha de teste de impressão" (retícula, marcas de registro, rabisco — referência recent.design "goat printer test sheet"); fundo pintado com anéis de vidro (referência "finance app onboarding"); cor branca nos controles; legenda embaixo do painel.
+- **Ainda em aberto**: o autor disse que vai voltar a mexer no estilo; Vigilante não foi revisto com o visual novo; com o Pavor o tema muda de cor e não foi testado.
+
 ### Fase 3 — Saúde do código
 - [ ] Extrair estado/handlers de `CharacterSheet.tsx` (ex.: `useCharacter` com reducer)
 - [ ] Zerar os erros de `pnpm check` e colocar no CI
@@ -112,5 +121,6 @@ Formato: data — decisão — motivo.
 - 2026-12-09 — O livro "engenharia reversa" foi dividido em 13 arquivos por tema (criaturas descartado: não serve à ficha) em `docs/regras/engenharia-reversa/`, cada um com resumo para implementação, situação na ficha e o texto original literal; o arquivo inteiro continua na raiz como referência. Termos não definidos no livro (RA, RB, crítico) ficaram marcados como *inferidos* no glossário até o autor confirmar.
 - 2026-12-09 — Regras do próprio autor ficam na mesma pasta das outras (`docs/regras/engenharia-reversa/`), marcadas "Fonte: autor" no topo, e têm precedência sobre a engenharia reversa. Primeiros temas: insanidade (texto do autor) e perícias (transcritas de `Pericias.pdf`, p. 99). Perguntas em aberto da insanidade listadas no próprio arquivo.
 - 2026-12-09 — Perícias viraram **lista fixa** do sistema do autor (21 perícias; Aptidão e Ofício com **um** campo escolhido por personagem; Bruxaria → Ocultismo, Inspecionar → Pesquisar, + Tecnologia com atributo-base Mente provisório). A ficha não permite mais criar/apagar/renomear perícias. Fichas antigas convertem por nome; o que não tem equivalente fica em `legacyPericias` para não perder dado.
+- 2026-12-09 — Layout do perfil: a escolha do perfil foi para o topo (ao lado de nome e vocação); o painel de ímpeto/análise/prontidão ocupa o lugar da defesa, com visual de "folha de teste de impressão" e uma **roda de ações** (`components/ActionWheel.tsx`) para ganhar/gastar; os pontos de defesa ficam ao lado dos quadrados de vitalidade (`EvasionPanel variant="inline"`).
 - 2026-12-09 — Decisão do autor: Bloqueio usa Vigor e Esquiva usa Acrobacia (eram Fortitude e Reflexos); só perícia treinada (acima de d4) habilita a defesa. Rituais usam Ocultismo.
 - (anteriores) Atributos passaram de 6 valores 0–5 para 3 atributos em dados (d4–d20); fichas antigas são convertidas ao carregar.

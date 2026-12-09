@@ -555,3 +555,62 @@ body,
   0%, 100% { filter: brightness(1); }
   50% { filter: brightness(1.35); }
 }
+
+/* ---------- Perfil: interface limpa ---------- */
+.profile-ui {
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+.glass-card {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px) saturate(1.3);
+}
+/* contador e roda na cor do tema (vermelho; roxo durante o Pavor, via --primary) */
+.meter-pip {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  transition: background-color 0.25s, transform 0.2s, box-shadow 0.25s;
+}
+.meter-pip.is-segment {
+  height: 6px;
+  border-radius: 9999px;
+}
+.meter-pip.is-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+}
+.meter-pip.is-filled {
+  background: var(--primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.meter-pip:hover {
+  transform: scaleY(1.5);
+}
+.meter-pip.is-dot:hover {
+  transform: scale(1.25);
+}
+/* roda de ações */
+.wheel-trigger {
+  background: var(--primary);
+  color: #000;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent),
+    0 0 16px color-mix(in srgb, var(--primary) 45%, transparent);
+  transition: box-shadow 0.25s;
+}
+.wheel-trigger.is-open {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 6px color-mix(in srgb, var(--primary) 28%, transparent),
+    0 0 22px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.wheel-item {
+  color: var(--primary);
+  background: rgba(8, 8, 10, 0.75);
+  border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 25%, transparent), 0 6px 16px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px) saturate(1.3);
+  transition: background-color 0.2s, color 0.2s;
+}
+.wheel-item.is-hovered {
+  background: var(--primary);
+  color: #000;
+}

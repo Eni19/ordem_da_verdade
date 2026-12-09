@@ -24,7 +24,7 @@ import RitualsPanel from '@/components/RitualsPanel';
 import ConjurationOverlay from '@/components/ConjurationOverlay';
 import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
-import ProfilePanel from '@/components/ProfilePanel';
+import ProfilePanel, { ProfileSelect } from '@/components/ProfilePanel';
 import { PERICIA_IDS } from '@/data/pericias';
 import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
 import ProfileAbilityPicker from '@/components/ProfileAbilityPicker';
@@ -1891,21 +1891,23 @@ export default function CharacterSheet() {
           )}
         </div>
         <div className="w-full md:pr-4">
-          <div className="flex gap-2 mb-2">
+          {/* Nome, vocação e perfil psicológico (no celular o nome ocupa a linha toda) */}
+          <div className="grid grid-cols-2 md:grid-cols-[3fr_2fr_2fr] gap-2 mb-2">
             <input
               type="text"
               value={character.name}
               onChange={handleNameChange}
-              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary flex-[3] min-w-0 px-3 py-1"
+              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary col-span-2 md:col-span-1 min-w-0 px-3 py-1"
               placeholder="Nome do Personagem"
             />
             <input
               type="text"
               value={character.vocation}
               onChange={handleVocationChange}
-              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary flex-[2] min-w-0 px-3 py-1"
+              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary min-w-0 px-3 py-1"
               placeholder="Vocação"
             />
+            <ProfileSelect profileId={character.profile.id} onSelectProfile={handleSelectProfile} />
           </div>
 
           {/* Save/Load Buttons (Cloud Only) */}
@@ -1942,39 +1944,39 @@ export default function CharacterSheet() {
               vitalityHandlers={vitalityHandlers}
               sanity={character.sanity}
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
+              vitalityAside={
+                <EvasionPanel
+                  variant="inline"
+                  agility={getAttributeStep(getEffectiveAttributeValue('físico'))}
+                  protectionBonus={character.inventory.find(i => i.type === 'protection')?.defenseBonus || 0}
+                  defensiveCharges={character.evasion.defensiveCharges}
+                  maxDefensiveCharges={character.evasion.maxDefensiveCharges}
+                  evasionPenalty={totalEvasionPenalty}
+                  isEvasionAffected={isOverloaded}
+                  areChargesDisabled={false}
+                  onDefensiveChargesChange={handleDefensiveChargesChange}
+                  onMaxDefensiveChargesChange={handleMaxDefensiveChargesChange}
+                  onOpenActiveDefense={handleOpenActiveDefense}
+                  defenseEligibility={defenseEligibility}
+                />
+              }
             />
-            <div className="mt-2">
-              <ProfilePanel
-                profile={character.profile}
-                coreRank={coreRank}
-                skills={character.skills}
-                pd={character.sanity.current}
-                onSelectProfile={handleSelectProfile}
-                onChange={(next) => setCharacter((prev) => ({ ...prev, profile: next }))}
-                onSpendPD={spendPD}
-                onNewScene={handleNewScene}
-              />
-            </div>
-
           </div>
           <div className="w-full md:w-56 md:pr-4 flex-shrink-0 flex flex-col">
             <HopeCounter
               current={character.hope}
               onChange={handleHopeChange}
             />
+            {/* Ímpeto (Executor) / Análise (Analista) / Prontidão (Vigilante) */}
             <div className="mt-2 flex-1 flex flex-col">
-              <EvasionPanel
-                agility={getAttributeStep(getEffectiveAttributeValue('físico'))}
-                protectionBonus={character.inventory.find(i => i.type === 'protection')?.defenseBonus || 0}
-                defensiveCharges={character.evasion.defensiveCharges}
-                maxDefensiveCharges={character.evasion.maxDefensiveCharges}
-                evasionPenalty={totalEvasionPenalty}
-                isEvasionAffected={isOverloaded}
-                areChargesDisabled={false}
-                onDefensiveChargesChange={handleDefensiveChargesChange}
-                onMaxDefensiveChargesChange={handleMaxDefensiveChargesChange}
-                onOpenActiveDefense={handleOpenActiveDefense}
-                defenseEligibility={defenseEligibility}
+              <ProfilePanel
+                profile={character.profile}
+                coreRank={coreRank}
+                skills={character.skills}
+                pd={character.sanity.current}
+                onChange={(next) => setCharacter((prev) => ({ ...prev, profile: next }))}
+                onSpendPD={spendPD}
+                onNewScene={handleNewScene}
               />
             </div>
           </div>

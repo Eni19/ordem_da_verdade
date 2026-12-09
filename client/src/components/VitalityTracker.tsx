@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { Minus, Plus, RotateCcw, Skull } from 'lucide-react';
 import type { VitalityState } from '@/utils/vitality';
 
@@ -15,6 +15,7 @@ export interface VitalityHandlers {
 
 interface VitalityTrackerProps extends VitalityHandlers {
   vitality: VitalityState;
+  aside?: ReactNode; // à direita dos quadrados de PV, acima da barra
 }
 
 const numberStyle = { fontWeight: 700, fontFamily: "'Roboto Mono', monospace" };
@@ -29,6 +30,7 @@ export default function VitalityTracker({
   onReactivateHalfMarker,
   onResolveInjuryTest,
   onSetTerminal,
+  aside,
 }: VitalityTrackerProps) {
   const { hp, halfMarker, injuryTestPending, terminal } = vitality;
   const barRef = useRef<HTMLDivElement>(null);
@@ -132,6 +134,7 @@ export default function VitalityTracker({
 
         </div>
 
+        {aside && <div className="ml-auto">{aside}</div>}
       </div>
 
       {/* Barra de PV com os Marcos */}
