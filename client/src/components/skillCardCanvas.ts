@@ -1,14 +1,41 @@
-// Desenho das cartas de habilidade em <canvas>: a arte gerada (manchas de cor,
-// pinceladas e um sigilo), a face completa (moldura, etiqueta, nome, estatísticas)
+// Desenho das cartas de habilidade em <canvas>: a arte (ilustração própria ou gerada:
+// manchas de cor, pinceladas e um sigilo), a face completa (moldura, etiqueta, nome, estatísticas)
 // e o verso. Usado como textura na vitrine 3D e como imagem nas cartas da ficha.
 
 import { seededRandom, THEME_RED, type SkillCardModel } from '@/utils/skillCards';
 
 export const CARD_W = 512;
 export const CARD_H = 716;
-const BONE = '#ebe2cc';
-const BONE_DARK = '#cfc2a3';
-const INK = '#1d1917';
+// Paleta "cripta": preto-ameixa, borda magenta (como as ilustrações) e texto osso-rosado
+export const CARD_COLORS = {
+  frameTop: '#1b0c15',
+  frameBottom: '#080409',
+  edge: '#e0245e',
+  text: '#f4e6ec',
+  muted: 'rgba(244,230,236,0.55)',
+};
+const C = CARD_COLORS;
+
+// Ilustrações próprias já carregadas (URL -> imagem)
+const imageCache = new Map<string, HTMLImageElement>();
+/** Carrega as ilustrações das cartas antes de desenhar (as que falharem usam a arte gerada). */
+export async function ensureCardImages(cards: SkillCardModel[]): Promise<void> {
+  const urls = Array.from(new Set(cards.map((c) => c.image).filter((u): u is string => !!u && !imageCache.has(u))));
+  await Promise.all(
+    urls.map(
+      (url) =>
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            imageCache.set(url, img);
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = url;
+        }),
+    ),
+  );
+}
 
 /** Garante as fontes da ficha antes de desenhar texto no canvas. */
 export async function ensureCardFonts(): Promise<void> {
@@ -56,6 +83,23 @@ export function drawCardArt(ctx: CanvasRenderingContext2D, card: SkillCardModel,
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
+
+  const img = card.image ? imageCache.get(card.image) : undefined;
+  if (img) {
+    // ilustração própria, recortada para cobrir a janela (foco um pouco acima do centro)
+    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    const iw = img.naturalWidth * scale;
+    const ih = img.naturalHeight * scale;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) * 0.35, iw, ih);
+    const v = ctx.createRadialGradient(x + w / 2, y + h * 0.45, Math.min(w, h) * 0.35, x + w / 2, y + h / 2, Math.max(w, h) * 0.8);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = v;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    return;
+  }
 
   // fundo
   const base = ctx.createLinearGradient(x, y, x + w * 0.3, y + h);
@@ -182,127 +226,117 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, 
   return s;
 }
 
-/** Face completa da carta (como a referência: moldura clara, arte, etiqueta, nome, 3 estatísticas, rodapé). */
+/** Face da carta (figurinha): arte ocupando a carta inteira, nome e estatísticas por cima, na base. */
 export function renderCardFace(card: SkillCardModel, options: { known?: boolean } = {}): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_W;
   canvas.height = CARD_H;
   const ctx = canvas.getContext('2d')!;
-  const pad = 20;
-  const footer = 56;
-  const artX = pad;
-  const artY = pad;
-  const artW = CARD_W - pad * 2;
-  const artH = CARD_H - pad - footer - pad / 2;
-  const artBottom = artY + artH;
+  const inset = 14;
+  const artX = inset;
+  const artY = inset;
+  const artW = CARD_W - inset * 2;
+  const artH = CARD_H - inset * 2;
 
-  // moldura
-  roundRect(ctx, 0, 0, CARD_W, CARD_H, 30);
-  const frame = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
-  frame.addColorStop(0, '#f3ecdb');
-  frame.addColorStop(1, BONE_DARK);
-  ctx.fillStyle = frame;
+  // borda de corte da figurinha
+  roundRect(ctx, 0, 0, CARD_W, CARD_H, 32);
+  ctx.fillStyle = C.frameBottom;
   ctx.fill();
+  roundRect(ctx, 3, 3, CARD_W - 6, CARD_H - 6, 30);
+  ctx.strokeStyle = rgba(C.edge, 0.85);
+  ctx.lineWidth = 4;
+  ctx.stroke();
 
-  // arte
+  // arte sangrando até a borda
   ctx.save();
-  roundRect(ctx, artX, artY, artW, artH, 20);
+  roundRect(ctx, artX, artY, artW, artH, 22);
   ctx.clip();
   drawCardArt(ctx, card, artX, artY, artW, artH);
-  // escurece embaixo para o texto
-  const shade = ctx.createLinearGradient(0, artY + artH * 0.45, 0, artBottom);
-  shade.addColorStop(0, 'rgba(0,0,0,0)');
-  shade.addColorStop(0.55, 'rgba(0,0,0,0.75)');
-  shade.addColorStop(1, 'rgba(0,0,0,0.95)');
+  const shade = ctx.createLinearGradient(0, artY + artH * 0.55, 0, artY + artH);
+  shade.addColorStop(0, 'rgba(8,4,9,0)');
+  shade.addColorStop(0.6, 'rgba(8,4,9,0.78)');
+  shade.addColorStop(1, 'rgba(8,4,9,0.96)');
   ctx.fillStyle = shade;
   ctx.fillRect(artX, artY, artW, artH);
   ctx.restore();
-  // borda fina da janela da arte
-  roundRect(ctx, artX, artY, artW, artH, 20);
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
 
-  // selo no canto (inicial do perfil)
-  const bx = artX + 6;
-  const by = artY + 6;
-  ctx.save();
+  // selo (inicial do perfil)
+  const bx = artX + 40;
+  const by = artY + 40;
   ctx.beginPath();
-  ctx.arc(bx + 26, by + 26, 30, 0, Math.PI * 2);
-  ctx.fillStyle = BONE;
+  ctx.arc(bx, by, 28, 0, Math.PI * 2);
+  ctx.fillStyle = C.frameBottom;
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = INK;
+  ctx.strokeStyle = C.edge;
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(bx + 26, by + 26, 22, 0, Math.PI * 2);
+  ctx.arc(bx, by, 20, 0, Math.PI * 2);
   ctx.fillStyle = card.color;
   ctx.fill();
-  ctx.font = '30px "Bebas Neue"';
+  ctx.font = '28px "Bebas Neue"';
   ctx.fillStyle = '#0a0a0a';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(card.core ? '★' : (card.profile ? card.profile[0].toUpperCase() : '✦'), bx + 26, by + 28);
-  ctx.restore();
+  ctx.fillText(card.core ? '★' : card.profile ? card.profile[0].toUpperCase() : '✦', bx, by + 2);
 
-  // estatísticas
-  const statsH = 64;
-  const statsY = artBottom - statsH - 14;
-  const statsX = artX + 18;
-  const statsW = artW - 36;
-  roundRect(ctx, statsX, statsY, statsW, statsH, 12);
-  ctx.fillStyle = 'rgba(255,255,255,0.07)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  const colW = statsW / 3;
-  card.stats.forEach((stat, i) => {
-    const cx = statsX + colW * i + colW / 2;
-    if (i > 0) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.beginPath();
-      ctx.moveTo(statsX + colW * i, statsY + 12);
-      ctx.lineTo(statsX + colW * i, statsY + statsH - 12);
-      ctx.stroke();
-    }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#ffffff';
-    fitText(ctx, stat.value, colW - 16, 32, '"Bebas Neue"');
-    ctx.fillText(stat.value, cx, statsY + 36);
-    ctx.font = '700 12px "Roboto Mono"';
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillText(stat.label.toUpperCase(), cx, statsY + 54);
-  });
-
-  // nome
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#ffffff';
-  const nameSize = fitText(ctx, card.name.toUpperCase(), artW - 44, 78, '"Bebas Neue"');
-  ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.shadowBlur = 12;
-  ctx.fillText(card.name.toUpperCase(), artX + 22, statsY - 14);
-  ctx.shadowBlur = 0;
+  // número da coleção
+  if (card.number) {
+    ctx.font = '700 20px "Roboto Mono"';
+    const nw = ctx.measureText(card.number).width + 22;
+    roundRect(ctx, artX + artW - nw - 16, artY + 22, nw, 36, 8);
+    ctx.fillStyle = 'rgba(8,4,9,0.75)';
+    ctx.fill();
+    ctx.strokeStyle = rgba(C.edge, 0.6);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = C.text;
+    ctx.fillText(card.number, artX + artW - nw / 2 - 16, artY + 41);
+  }
 
   // etiqueta
-  ctx.font = '700 15px "Roboto Mono"';
+  const left = artX + 24;
+  ctx.font = '700 19px "Roboto Mono"';
   const tag = card.tag.toUpperCase();
-  const tagW = ctx.measureText(tag).width + 18;
-  const tagY = statsY - 14 - nameSize * 0.86 - 30;
-  roundRect(ctx, artX + 22, tagY, tagW, 24, 5);
+  const tagW = ctx.measureText(tag).width + 22;
+  const tagY = artY + artH - 214;
+  roundRect(ctx, left, tagY, tagW, 32, 6);
   ctx.fillStyle = card.color;
   ctx.fill();
   ctx.fillStyle = '#0a0a0a';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(tag, artX + 31, tagY + 13);
+  ctx.textAlign = 'left';
+  ctx.fillText(tag, left + 11, tagY + 17);
 
-  // rodapé
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = INK;
-  ctx.font = '28px "Bebas Neue"';
-  ctx.fillText('✦  ORDEM DA VERDADE', CARD_W / 2, CARD_H - footer / 2 - 4);
+  // nome
+  const name = card.name.toUpperCase();
+  ctx.fillStyle = C.text;
+  ctx.textBaseline = 'alphabetic';
+  ctx.shadowColor = 'rgba(0,0,0,0.7)';
+  ctx.shadowBlur = 14;
+  fitText(ctx, name, artW - 48, 92, '"Bebas Neue"');
+  ctx.fillText(name, left, artY + artH - 92);
+  ctx.shadowBlur = 0;
+
+  // estatísticas em linha: valor grande + rótulo
+  const colW = (artW - 48) / 3;
+  card.stats.forEach((stat, i) => {
+    const x = left + colW * i;
+    if (i > 0) {
+      ctx.strokeStyle = rgba(C.edge, 0.45);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - 12, artY + artH - 74);
+      ctx.lineTo(x - 12, artY + artH - 26);
+      ctx.stroke();
+    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C.text;
+    fitText(ctx, stat.value, colW - 26, 44, '"Bebas Neue"');
+    ctx.fillText(stat.value, x, artY + artH - 40);
+    ctx.font = '700 16px "Roboto Mono"';
+    ctx.fillStyle = C.muted;
+    ctx.fillText(stat.label.toUpperCase(), x, artY + artH - 18);
+  });
 
   // já na ficha: carimbo
   if (options.known) {
@@ -310,12 +344,14 @@ export function renderCardFace(card: SkillCardModel, options: { known?: boolean 
     ctx.translate(CARD_W / 2, CARD_H * 0.36);
     ctx.rotate(-0.22);
     ctx.strokeStyle = THEME_RED;
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.lineWidth = 6;
     roundRect(ctx, -170, -44, 340, 88, 10);
     ctx.fill();
     ctx.stroke();
     ctx.font = '62px "Bebas Neue"';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = THEME_RED;
     ctx.fillText('NA FICHA', 0, 4);
     ctx.restore();
@@ -323,30 +359,34 @@ export function renderCardFace(card: SkillCardModel, options: { known?: boolean 
   return canvas;
 }
 
-/** Verso: fundo escuro com sigilo e o nome do sistema. */
+/** Verso: moldura escura, arte gerada e o nome do sistema. */
 export function renderCardBack(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_W;
   canvas.height = CARD_H;
   const ctx = canvas.getContext('2d')!;
   roundRect(ctx, 0, 0, CARD_W, CARD_H, 30);
-  ctx.fillStyle = BONE_DARK;
+  ctx.fillStyle = C.frameBottom;
   ctx.fill();
+  roundRect(ctx, 3, 3, CARD_W - 6, CARD_H - 6, 28);
+  ctx.strokeStyle = rgba(C.edge, 0.8);
+  ctx.lineWidth = 4;
+  ctx.stroke();
   ctx.save();
-  roundRect(ctx, 20, 20, CARD_W - 40, CARD_H - 40, 20);
+  roundRect(ctx, 22, 22, CARD_W - 44, CARD_H - 44, 18);
   ctx.clip();
   drawCardArt(
     ctx,
-    { key: 'back', profile: null, name: '', tag: '', stats: [], color: THEME_RED, seed: 1337, core: false },
-    20,
-    20,
-    CARD_W - 40,
-    CARD_H - 40,
+    { key: 'back', profile: null, name: '', tag: '', stats: [], color: C.edge, seed: 1337, core: false },
+    22,
+    22,
+    CARD_W - 44,
+    CARD_H - 44,
   );
   ctx.restore();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = BONE;
+  ctx.fillStyle = C.text;
   ctx.font = '54px "Bebas Neue"';
   ctx.fillText('ORDEM DA VERDADE', CARD_W / 2, CARD_H * 0.8);
   return canvas;
@@ -355,6 +395,7 @@ export function renderCardBack(): HTMLCanvasElement {
 const artCache = new Map<string, string>();
 /** Arte da carta como imagem (data URL) para as cartas da ficha; guardada em cache. */
 export function cardArtDataUrl(card: SkillCardModel, width = 480, height = 400): string {
+  if (card.image) return card.image;
   const key = `${card.seed}:${card.color}:${card.key === 'blank'}:${width}x${height}`;
   const hit = artCache.get(key);
   if (hit) return hit;

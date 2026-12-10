@@ -10,6 +10,7 @@ import {
   type ProfileAbility,
   type ProfileId,
 } from '@/data/profiles';
+import { SKILL_ART } from '@/data/skillArt';
 
 export interface SkillCardModel {
   key: string; // id da habilidade do catálogo, ou "blank" / id da habilidade livre
@@ -21,6 +22,8 @@ export interface SkillCardModel {
   color: string; // cor de destaque (perfil ou vermelho do tema)
   seed: number;
   core: boolean;
+  image?: string; // ilustração própria (URL); sem ela, a arte é gerada
+  number?: string; // número na coleção do perfil, ex.: "03/09"
 }
 
 export const THEME_RED = '#ff1744';
@@ -57,6 +60,9 @@ export function shortCost(cost: string): string {
 
 export function cardFromAbility(ability: ProfileAbility, rank: AbilityRank = 'base'): SkillCardModel {
   const profile = PROFILES[ability.profile];
+  const collection = [profile.core, ...profile.abilities];
+  const position = collection.findIndex((a) => a.id === ability.id) + 1;
+  const pad = (n: number) => String(n).padStart(2, '0');
   return {
     key: ability.id,
     abilityId: ability.id,
@@ -71,6 +77,8 @@ export function cardFromAbility(ability: ProfileAbility, rank: AbilityRank = 'ba
     color: profile.color,
     seed: hashSeed(ability.id),
     core: !!ability.core,
+    image: SKILL_ART[ability.id],
+    number: position > 0 ? `${pad(position)}/${pad(collection.length)}` : undefined,
   };
 }
 

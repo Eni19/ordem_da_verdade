@@ -1,6 +1,6 @@
 // Vitrine 3D para escolher uma carta de habilidade ("figurinha").
 // three.js: cartas em carrossel que inclinam na direção do mouse, luz que segue o
-// cursor, brilho holográfico por cima e sombra no chão. A carta escolhida voa para
+// cursor, um brilho holográfico leve por cima e sombra no chão. A carta escolhida voa para
 // a área de habilidades. Animações por tempo real (delta), não por quadro.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { ChevronLeft, ChevronRight, Plus, X, Zap } from 'lucide-react';
 import { PROFILES, findProfileAbility, type ProfileAbility, type ProfileId } from '@/data/profiles';
 import { pickerCards } from '@/utils/skillCards';
-import { CARD_H, CARD_W, ensureCardFonts, renderCardBack, renderCardFace } from '@/components/skillCardCanvas';
+import { CARD_H, CARD_W, ensureCardFonts, ensureCardImages, renderCardBack, renderCardFace } from '@/components/skillCardCanvas';
 
 interface SkillCardPickerProps {
   open: boolean;
@@ -47,9 +47,9 @@ const FOIL_FRAGMENT = /* glsl */ `
     float band = vUv.x * 1.3 + vUv.y * 0.9 + uTilt.x * 1.4 - uTilt.y * 0.9 + uTime * 0.04;
     vec3 rainbow = hue(fract(band));
     // reflexo diagonal mais forte que acompanha o mouse
-    float sweep = smoothstep(0.22, 0.0, abs(vUv.x - vUv.y * 0.6 - 0.2 - uTilt.x * 0.9));
-    float sparkle = step(0.9965, hash(floor(vUv * 220.0) + floor(uTime * 3.0)));
-    vec3 color = rainbow * (0.05 + sweep * 0.22) + vec3(sparkle) * 0.7;
+    float sweep = smoothstep(0.2, 0.0, abs(vUv.x - vUv.y * 0.6 - 0.2 - uTilt.x * 0.9));
+    float sparkle = step(0.998, hash(floor(vUv * 220.0) + floor(uTime * 3.0)));
+    vec3 color = rainbow * (0.025 + sweep * 0.11) + vec3(sparkle) * 0.35;
     gl_FragColor = vec4(color * uStrength, 1.0);
   }
 `;
@@ -137,7 +137,7 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
-      ensureCardFonts().then(() => {
+      Promise.all([ensureCardFonts(), ensureCardImages(entries.map((e) => e.card))]).then(() => {
         if (!disposed) setFallback(entries.map(({ card, known }) => renderCardFace(card, { known }).toDataURL('image/png')));
       });
       return () => {
@@ -147,7 +147,7 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.98;
     mount.appendChild(renderer.domElement);
     renderer.domElement.style.touchAction = 'none';
 
@@ -156,13 +156,13 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
 
     // Luzes: ambiente baixa, luz principal que segue o mouse, contraluz vermelha, cor do perfil
     scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const key = new THREE.SpotLight(0xfff1e0, 60, 30, Math.PI / 5, 0.6, 1.4);
+    const key = new THREE.SpotLight(0xfff1e0, 40, 30, Math.PI / 5, 0.7, 1.4);
     key.position.set(0, 3, 7);
     scene.add(key, key.target);
-    const rim = new THREE.PointLight(0xff1744, 30, 20);
+    const rim = new THREE.PointLight(0xe0245e, 20, 20);
     rim.position.set(-4, 2.5, -2.5);
     scene.add(rim);
-    const accent = new THREE.PointLight(new THREE.Color(profileId ? PROFILES[profileId].color : '#ff1744'), 18, 18);
+    const accent = new THREE.PointLight(new THREE.Color(profileId ? PROFILES[profileId].color : '#ff1744'), 10, 18);
     accent.position.set(4, -1.5, 3);
     scene.add(accent);
 
@@ -211,7 +211,7 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
     resize();
 
     const build = async () => {
-      await ensureCardFonts();
+      await Promise.all([ensureCardFonts(), ensureCardImages(entries.map((e) => e.card))]);
       if (disposed) return;
       const backTex = new THREE.CanvasTexture(renderCardBack());
       backTex.colorSpace = THREE.SRGBColorSpace;
@@ -228,10 +228,10 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
             map: tex,
             transparent: true,
             alphaTest: 0.5,
-            roughness: 0.42,
-            metalness: 0.05,
-            clearcoat: 1,
-            clearcoatRoughness: 0.18,
+            roughness: 0.55,
+            metalness: 0.03,
+            clearcoat: 0.45,
+            clearcoatRoughness: 0.35,
             color: known ? new THREE.Color(0.55, 0.55, 0.55) : new THREE.Color(1, 1, 1),
           }),
         );
@@ -321,7 +321,7 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
       (shadow.material as THREE.MeshBasicMaterial).opacity = state.choosing ? 1 - state.chooseT : 1;
       key.position.set(tilt.x * 4, 2.5 + tilt.y * 2, 7);
       key.target.position.set(0, 0, 0);
-      rim.intensity = 26 + Math.sin(t * 2.1) * 6;
+      rim.intensity = 16 + Math.sin(t * 2.1) * 4;
 
       renderer.render(scene, camera);
 
@@ -483,12 +483,12 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
       {/* Texto da carta atual + escolher */}
       {current && (
         <div className="px-4 pb-4 md:px-8 md:pb-6">
-          <div className="max-w-2xl mx-auto border border-primary/40 bg-black/70 p-3 space-y-1.5">
+          <div className="max-w-2xl mx-auto border border-primary/40 bg-black/70 p-4 space-y-2">
             <div className="flex items-center gap-2">
-              <span className="font-display text-xl uppercase leading-none" style={{ color: current.card.color }}>
+              <span className="font-display text-2xl md:text-3xl uppercase leading-none" style={{ color: current.card.color }}>
                 {current.card.name}
               </span>
-              <span className="font-mono text-[10px] text-white/40">
+              <span className="font-mono text-xs text-white/40">
                 {index + 1}/{entries.length}
               </span>
               <button
@@ -501,24 +501,24 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
               </button>
             </div>
             {ability ? (
-              <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
-                <p className="font-mono text-[11px] text-white/75 leading-snug">{ability.base}</p>
-                <p className="font-mono text-[10px] text-white/45 leading-snug">
-                  <span className="uppercase">Aprimorado:</span> {ability.aprimorado}
+              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                <p className="font-mono text-sm text-white/85 leading-relaxed">{ability.base}</p>
+                <p className="font-mono text-[13px] text-white/55 leading-relaxed">
+                  <span className="uppercase font-bold">Aprimorado:</span> {ability.aprimorado}
                 </p>
                 {ability.maximo && (
-                  <p className="font-mono text-[10px] text-white/45 leading-snug">
-                    <span className="uppercase">Máximo:</span> {ability.maximo}
+                  <p className="font-mono text-[13px] text-white/55 leading-relaxed">
+                    <span className="uppercase font-bold">Máximo:</span> {ability.maximo}
                   </p>
                 )}
                 {ability.automation && (
-                  <p className="font-mono text-[10px] leading-snug flex gap-1" style={{ color: current.card.color }}>
-                    <Zap size={11} className="shrink-0 mt-px" /> {ability.automation}
+                  <p className="font-mono text-xs leading-relaxed flex gap-1.5" style={{ color: current.card.color }}>
+                    <Zap size={13} className="shrink-0 mt-px" /> {ability.automation}
                   </p>
                 )}
               </div>
             ) : (
-              <p className="font-mono text-[11px] text-white/60 leading-snug">
+              <p className="font-mono text-sm text-white/70 leading-relaxed">
                 Cria uma habilidade livre: você escreve o nome, a origem, o custo e o efeito na própria carta.
               </p>
             )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROFILES } from '@/data/profiles';
+import { PROFILES, findProfileAbility } from '@/data/profiles';
 import { BLANK_CARD, cardFromAbility, cardFromSkill, hashSeed, pickerCards, seededRandom, shortCost } from './skillCards';
 
 describe('cartas de habilidade', () => {
@@ -40,5 +40,16 @@ describe('cartas de habilidade', () => {
     expect(list).toHaveLength(1 + PROFILES.vigilante.abilities.length + 1);
     expect(list[list.length - 1].card).toBe(BLANK_CARD);
     expect(pickerCards(null, [])).toEqual([{ card: BLANK_CARD, known: false }]);
+  });
+
+  it('usa a ilustração própria quando existe e a arte gerada nas outras', () => {
+    expect(cardFromAbility(findProfileAbility('executor.impeto')!).image).toBe('/skills/impeto/impeto1.jpg');
+    expect(cardFromAbility(findProfileAbility('executor.estoico')!).image).toBeUndefined();
+    expect(BLANK_CARD.image).toBeUndefined();
+  });
+
+  it('numera as cartas na coleção do perfil', () => {
+    expect(cardFromAbility(PROFILES.executor.core).number).toBe('01/09');
+    expect(cardFromAbility(PROFILES.executor.abilities[0]).number).toBe('02/09');
   });
 });

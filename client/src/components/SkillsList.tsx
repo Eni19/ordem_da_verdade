@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Reorder, motion, useDragControls } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Trash2, Zap } from 'lucide-react';
 import { RANK_LABELS, availableRanks, findProfileAbility, type AbilityRank } from '@/data/profiles';
 import { cardFromSkill } from '@/utils/skillCards';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
-import anime from 'animejs';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,274 +35,279 @@ interface SkillsListProps {
 
 function DraggableSkillCard({
   skill,
-  draggedSkillId,
-  setDraggedSkillId,
   exitingSkillId,
   onUpdateSkill,
   setPendingDeleteSkill,
-  onReorderSkills,
   onSetSkillRank,
+  onDragDone,
 }: {
   onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skill: Skill;
-  draggedSkillId: string | null;
-  setDraggedSkillId: (id: string | null) => void;
   exitingSkillId: string | null;
   onUpdateSkill: (id: string, field: keyof Skill, value: string | number | boolean) => void;
   setPendingDeleteSkill: (skill: Skill) => void;
-  onReorderSkills: (draggedId: string, targetId: string) => void;
+  onDragDone: (id: string) => void;
 }) {
-  const elRef = useRef<HTMLDivElement>(null);
-  const isDragging = useRef(false);
   // Habilidade do catálogo de perfis: nome/origem/custo/efeito vêm do catálogo
   const catalog = findProfileAbility(skill.catalogId);
   const rank = skill.rank ?? 'base';
-  const startX = useRef(0);
-  const startY = useRef(0);
-  const currentTx = useRef(0);
-  const currentTy = useRef(0);
+  // frente = arte; verso = nível, efeito e campos editáveis.
+  // Habilidade livre ainda vazia começa virada, para preencher.
+  const [flipped, setFlipped] = useState(() => !catalog && !skill.effect);
+  // durante o giro a rolagem do verso fica desligada: uma área rolável é desenhada à parte
+  // pelo navegador e surgia de repente no primeiro giro
+  const [turning, setTurning] = useState(false);
+  const turnTimer = useRef<number | undefined>(undefined);
+  const tiltRef = useRef<HTMLDivElement>(null);
+  const liftRef = useRef<HTMLDivElement>(null);
+  const isDragging = useRef(false);
+  const draggedAt = useRef(0);
+  const dragControls = useDragControls();
 
+  // Clique vira a carta (um clique logo depois de arrastar não conta)
+  const flipUntil = useRef(0);
+  const flip = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('input, textarea, button, select')) return;
+    if (isDragging.current || performance.now() - draggedAt.current < 250) return;
+    resetTilt();
+    // durante o giro, o mouse não mexe na carta (o giro fica inteiro e suave)
+    flipUntil.current = performance.now() + 650;
+    setFlipped((f) => !f);
+    setTurning(true);
+    window.clearTimeout(turnTimer.current);
+    // reserva, caso o fim da transição não chegue (ex.: animações reduzidas)
+    turnTimer.current = window.setTimeout(() => setTurning(false), 1200);
+    // a carta sobe um pouco no meio do giro, como uma carta de verdade
+    liftRef.current?.animate(
+      [
+        { scale: '1', translate: '0 0' },
+        { scale: '1.07', translate: '0 -8px', offset: 0.5 },
+        { scale: '1', translate: '0 0' },
+      ],
+      { duration: 600, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' },
+    );
+  };
+
+  // Arraste começa só ao mover alguns pixels (o resto é clique)
+  const pointerStart = useRef<{ x: number; y: number; event: React.PointerEvent } | null>(null);
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-
     const target = e.target as HTMLElement;
-    if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'BUTTON' || target.closest('button')) {
-      return;
-    }
-
-    isDragging.current = true;
-    startX.current = e.clientX;
-    startY.current = e.clientY;
-    currentTx.current = 0;
-    currentTy.current = 0;
-
-    setDraggedSkillId(skill.id);
-
-    if (elRef.current) {
-      elRef.current.setPointerCapture(e.pointerId);
-      elRef.current.style.zIndex = '50';
-      anime({
-        targets: elRef.current,
-        scale: 1.05,
-        boxShadow: '0 0 20px rgba(255, 23, 68, 0.4)',
-        duration: 50,
-        easing: 'easeOutQuad',
-      });
-    }
+    if (target.closest('input, textarea, button, [data-no-drag]')) return;
+    pointerStart.current = { x: e.clientX, y: e.clientY, event: e };
   };
-
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging.current || !elRef.current) return;
-
-    const dx = e.clientX - startX.current;
-    const dy = e.clientY - startY.current;
-    currentTx.current = dx;
-    currentTy.current = dy;
-
-    anime.set(elRef.current, { translateX: currentTx.current, translateY: currentTy.current });
+    const start = pointerStart.current;
+    if (!start || isDragging.current || !(e.buttons & 1)) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return;
+    pointerStart.current = null;
+    dragControls.start(e);
   };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging.current || !elRef.current) return;
-    isDragging.current = false;
-
-    elRef.current.releasePointerCapture(e.pointerId);
-    elRef.current.style.zIndex = '1';
-
-    setDraggedSkillId(null);
-
-    anime({
-      targets: elRef.current,
-      scale: 1,
-      translateX: 0,
-      translateY: 0,
-      boxShadow: '0 0 0px rgba(0,0,0,0)',
-      duration: 400,
-      easing: 'easeOutElastic(1, .8)',
-    });
-
-    const parent = elRef.current.parentElement;
-    if (parent) {
-      const myRect = elRef.current.getBoundingClientRect();
-      const myCenter = myRect.left + myRect.width / 2;
-
-      const children = Array.from(parent.children) as HTMLElement[];
-      let targetSkillId: string | null = null;
-
-      for (const child of children) {
-        if (child === elRef.current) continue;
-        const rect = child.getBoundingClientRect();
-        if (myCenter > rect.left && myCenter < rect.right) {
-          targetSkillId = child.getAttribute('data-skill-id');
-          break;
-        }
-      }
-
-      if (targetSkillId && targetSkillId !== skill.id) {
-        onReorderSkills(skill.id, targetSkillId);
-      }
-    }
+  const clearPointer = () => {
+    pointerStart.current = null;
   };
 
   const isExiting = exitingSkillId === skill.id;
-  const isAnotherDragging = draggedSkillId && draggedSkillId !== skill.id;
-
   const card = cardFromSkill(skill);
   const art = cardArtDataUrl(card);
   const accent = card.color;
+  // figurinhas levemente tortas, sempre do mesmo jeito para a mesma carta
+  const lean = ((card.seed % 7) - 3) * 0.45;
 
   // Inclinação 3D e reflexo seguindo o mouse (desligado enquanto arrasta)
-  const tiltRef = useRef<HTMLDivElement>(null);
   const handleTilt = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = tiltRef.current;
-    if (!el || isDragging.current) return;
+    // o verso fica parado para ler
+    if (!el || flipped || isDragging.current || performance.now() < flipUntil.current) return;
     const rect = el.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    el.style.setProperty('--ry', `${(px - 0.5) * 12}deg`);
-    el.style.setProperty('--rx', `${(0.5 - py) * 10}deg`);
+    el.style.setProperty('--ry', `${(px - 0.5) * 14}deg`);
+    el.style.setProperty('--rx', `${(0.5 - py) * 12}deg`);
     el.style.setProperty('--gx', `${px * 100}%`);
     el.style.setProperty('--gy', `${py * 100}%`);
     el.classList.add('is-tilting');
   };
-  const resetTilt = () => {
+  function resetTilt() {
     const el = tiltRef.current;
     if (!el) return;
     el.style.setProperty('--ry', '0deg');
     el.style.setProperty('--rx', '0deg');
     el.classList.remove('is-tilting');
-  };
+  }
 
-  const statInput = 'w-full bg-transparent text-center font-display text-base leading-none text-white focus:outline-none placeholder:text-white/30';
+  const nameLen = (skill.name || '').length;
+  const frontName = nameLen > 16 ? 'text-[1.35rem]' : nameLen > 11 ? 'text-[1.6rem]' : 'text-[1.95rem]';
+  const fieldClass = 'w-full bg-transparent font-mono text-[13px] focus:outline-none border-b border-[#e0245e]/30 focus:border-[#e0245e] placeholder:text-white/30';
 
   return (
-    <div
-      ref={elRef}
-      data-skill-id={skill.id}
+    <Reorder.Item
+      as="div"
+      value={skill.id}
+      dragListener={false}
+      dragControls={dragControls}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      className={`skill-card-shell flex-shrink-0 w-[16.5rem] cursor-grab active:cursor-grabbing transition-opacity duration-300 relative select-none ${
-        isExiting ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100'
-      } ${isAnotherDragging ? 'opacity-40' : 'opacity-100'}`}
+      onPointerUp={clearPointer}
+      onPointerCancel={clearPointer}
+      onDragStart={() => {
+        isDragging.current = true;
+        resetTilt();
+      }}
+      onDragEnd={() => {
+        isDragging.current = false;
+        draggedAt.current = performance.now();
+        onDragDone(skill.id);
+      }}
+      whileDrag={{ scale: 1.05, zIndex: 50 }}
+      transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+      data-skill-id={skill.id}
+      className={`skill-card-shell flex-shrink-0 w-[12.5rem] h-[17.5rem] cursor-grab active:cursor-grabbing relative select-none transition-opacity duration-200 ${
+        isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      }`}
       style={{ touchAction: 'none' }}
     >
-      <div ref={tiltRef} onMouseMove={handleTilt} onMouseLeave={resetTilt} className="skill-card" style={{ '--card-accent': accent } as React.CSSProperties}>
-        {/* Arte com etiqueta, nome e estatísticas por cima (como uma figurinha) */}
-        <div className="relative h-48 rounded-[11px] overflow-hidden bg-black" style={{ backgroundImage: `url(${art})`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/40 to-black/95" />
-          <span
-            className="absolute top-2 left-2 w-8 h-8 rounded-full border-2 border-[#1d1917] bg-[#ebe2cc] flex items-center justify-center"
-            aria-hidden
-          >
-            <span className="w-5 h-5 rounded-full flex items-center justify-center font-display text-sm text-black leading-none" style={{ backgroundColor: accent }}>
-              {card.core ? '★' : card.profile ? card.profile[0].toUpperCase() : '✦'}
+      {/* torto quando é figurinha, reto quando está virada para ler; perspectiva aqui (pai direto da carta) */}
+      <div className="skill-card-lean w-full h-full" style={{ transform: `rotate(${flipped ? 0 : lean}deg)` }}>
+        <div ref={liftRef} className="w-full h-full" style={{ perspective: '900px' }}>
+        <div
+          ref={tiltRef}
+          onMouseMove={handleTilt}
+          onMouseLeave={resetTilt}
+          onClick={flip}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && e.propertyName === 'transform') setTurning(false);
+          }}
+          className={`skill-card ${flipped ? 'is-flipped' : ''}`}
+          style={{ '--card-accent': accent } as React.CSSProperties}
+        >
+          {/* Frente: a arte é a carta */}
+          <div className="skill-card-face" style={{ backgroundImage: `url(${art})` }} aria-hidden={flipped}>
+            <div className="absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-b from-transparent via-[#080409]/75 to-[#080409]" />
+            <span className="absolute top-2 left-2 w-7 h-7 rounded-full border-2 border-[#e0245e] bg-[#080409] flex items-center justify-center" aria-hidden>
+              <span className="w-[18px] h-[18px] rounded-full flex items-center justify-center font-display text-xs text-black leading-none" style={{ backgroundColor: accent }}>
+                {card.core ? '★' : card.profile ? card.profile[0].toUpperCase() : '✦'}
+              </span>
             </span>
-          </span>
-          <button
-            onClick={() => setPendingDeleteSkill(skill)}
-            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 border border-white/20 text-white/70 hover:text-white hover:bg-primary hover:border-primary flex items-center justify-center transition-colors z-10"
-            aria-label={`Excluir ${skill.name || 'habilidade'}`}
-          >
-            <Trash2 size={13} />
-          </button>
-
-          <div className="absolute inset-x-0 bottom-0 p-2.5 space-y-1">
-            <span className="inline-block px-1.5 py-0.5 rounded-[4px] text-[9px] font-mono font-bold uppercase text-black" style={{ backgroundColor: accent }}>
-              {card.tag}
-            </span>
-            {catalog ? (
-              <h3 className="font-display text-[1.9rem] leading-[0.9] uppercase text-white drop-shadow truncate" title={skill.name}>
-                {skill.name}
-              </h3>
-            ) : (
-              <input
-                type="text"
-                value={skill.name}
-                onChange={(e) => onUpdateSkill(skill.id, 'name', e.target.value)}
-                className="w-full bg-transparent font-display text-[1.9rem] leading-[0.9] uppercase text-white focus:outline-none border-b border-transparent focus:border-white/40 placeholder:text-white/30"
-                placeholder="Nome da habilidade"
-                aria-label="Nome da habilidade"
-              />
+            {card.number && (
+              <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-[5px] bg-[#080409]/75 border border-[#e0245e]/60 font-mono text-[10px] font-bold">
+                {card.number}
+              </span>
             )}
-            {/* Custo · Nível · Perfil/Origem */}
-            <div className="grid grid-cols-3 rounded-[8px] bg-white/[0.08] border border-white/15 backdrop-blur-sm divide-x divide-white/15">
-              <div className="px-1 py-1 text-center">
-                {catalog ? (
-                  <span className="block font-display text-base leading-none text-white truncate">{card.stats[0].value}</span>
-                ) : (
-                  <input type="text" value={skill.cost || ''} onChange={(e) => onUpdateSkill(skill.id, 'cost', e.target.value)} className={statInput} placeholder="—" aria-label="Custo" />
-                )}
-                <span className="block text-[8px] font-mono font-bold uppercase text-white/50">Custo</span>
-              </div>
-              <div className="px-1 py-1 text-center">
-                <span className="block font-display text-base leading-none text-white truncate">{card.stats[1].value}</span>
-                <span className="block text-[8px] font-mono font-bold uppercase text-white/50">Nível</span>
-              </div>
-              <div className="px-1 py-1 text-center">
-                {catalog ? (
-                  <span className="block font-display text-base leading-none text-white truncate">{card.stats[2].value}</span>
-                ) : (
-                  <input type="text" value={skill.origin} onChange={(e) => onUpdateSkill(skill.id, 'origin', e.target.value)} className={statInput} placeholder="—" aria-label="Origem" />
-                )}
-                <span className="block text-[8px] font-mono font-bold uppercase text-white/50">{catalog ? 'Perfil' : 'Origem'}</span>
+            <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5">
+              <span className="inline-block px-1.5 py-px rounded-[4px] text-[9px] font-mono font-bold uppercase text-black mb-1" style={{ backgroundColor: accent }}>
+                {card.tag}
+              </span>
+              <h3 className={`font-display ${frontName} leading-[0.92] uppercase drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]`} title={skill.name}>
+                {skill.name || 'Habilidade'}
+              </h3>
+              <div className="mt-1 flex items-baseline gap-2 font-display text-base leading-none">
+                <span>{card.stats[0].value}</span>
+                <span className="text-[#e0245e]">·</span>
+                <span>{card.stats[1].value}</span>
               </div>
             </div>
+            <div className="skill-card-glare" aria-hidden />
           </div>
-          <div className="skill-card-glare" aria-hidden />
-        </div>
 
-        {/* Nível (catálogo) e efeito */}
-        <div className="rounded-[11px] bg-[#0c0a0b] p-2 space-y-1.5">
-          {catalog && (
-            <div className="skill-rank flex gap-1" role="radiogroup" aria-label="Nível da habilidade">
-              {availableRanks(catalog).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={rank === option}
-                  onClick={() => onSetSkillRank(skill.id, option)}
-                  className="flex-1 h-6 rounded-[5px] text-[10px] font-bold uppercase border transition-colors"
-                  style={
-                    rank === option
-                      ? { backgroundColor: accent, borderColor: accent, color: '#000' }
-                      : { borderColor: `${accent}55`, color: accent }
-                  }
-                >
-                  {RANK_LABELS[option]}
-                </button>
-              ))}
+          {/* Verso: detalhes e edição */}
+          <div className="skill-card-face is-back flex flex-col gap-1.5 p-2.5" aria-hidden={!flipped}>
+            <div className="flex items-start gap-1">
+              {catalog ? (
+                <h3 className="flex-1 font-display text-xl leading-none uppercase truncate" title={skill.name}>
+                  {skill.name}
+                </h3>
+              ) : (
+                <input
+                  type="text"
+                  value={skill.name}
+                  onChange={(e) => onUpdateSkill(skill.id, 'name', e.target.value)}
+                  className="flex-1 min-w-0 bg-transparent font-display text-xl leading-none uppercase focus:outline-none border-b border-[#e0245e]/30 focus:border-[#e0245e] placeholder:text-white/30"
+                  placeholder="Nome"
+                  aria-label="Nome da habilidade"
+                />
+              )}
+              <button
+                onClick={() => setPendingDeleteSkill(skill)}
+                className="w-6 h-6 shrink-0 rounded-full border border-white/20 text-white/60 hover:text-white hover:bg-primary hover:border-primary flex items-center justify-center transition-colors"
+                aria-label={`Excluir ${skill.name || 'habilidade'}`}
+              >
+                <Trash2 size={12} />
+              </button>
             </div>
-          )}
-          {catalog?.automation && (
-            <p className="text-[10px] font-mono leading-snug flex gap-1" style={{ color: accent }}>
-              <Zap size={11} className="shrink-0 mt-px" /> {catalog.automation}
-            </p>
-          )}
-          {catalog ? (
-            <div className="h-24 overflow-y-auto pr-1 text-[11px] font-mono leading-snug text-white/70 whitespace-pre-line">{skill.effect}</div>
-          ) : (
-            <textarea
-              value={skill.effect}
-              onChange={(e) => onUpdateSkill(skill.id, 'effect', e.target.value)}
-              className="w-full h-36 bg-transparent text-[11px] font-mono leading-snug text-white/75 focus:outline-none resize-none placeholder:text-white/30"
-              placeholder="Efeito da habilidade"
-              aria-label="Efeito da habilidade"
-            />
-          )}
-        </div>
 
-        <div className="text-center font-display text-sm leading-none text-[#1d1917] tracking-wide pb-0.5">✦ Ordem da Verdade</div>
+            {catalog ? (
+              <>
+                <div className="skill-rank flex gap-1" role="radiogroup" aria-label="Nível da habilidade">
+                  {availableRanks(catalog).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={rank === option}
+                      onClick={() => onSetSkillRank(skill.id, option)}
+                      className="flex-1 h-6 rounded-[5px] text-[10px] font-bold uppercase border transition-colors"
+                      style={
+                        rank === option
+                          ? { backgroundColor: accent, borderColor: accent, color: '#000' }
+                          : { borderColor: `${accent}55`, color: accent }
+                      }
+                    >
+                      {RANK_LABELS[option]}
+                    </button>
+                  ))}
+                </div>
+                <div data-no-drag className={`flex-1 min-h-0 ${flipped && !turning ? 'overflow-y-auto' : 'overflow-hidden'} pr-1 text-[12.5px] font-mono leading-snug whitespace-pre-line`} style={{ touchAction: 'pan-y' }}>
+                  {skill.effect}
+                  {catalog.automation && (
+                    <p className="mt-1.5 text-[11px] flex gap-1" style={{ color: accent }}>
+                      <Zap size={12} className="shrink-0 mt-px" /> {catalog.automation}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="text" value={skill.cost || ''} onChange={(e) => onUpdateSkill(skill.id, 'cost', e.target.value)} className={fieldClass} placeholder="Custo" aria-label="Custo" />
+                  <input type="text" value={skill.origin} onChange={(e) => onUpdateSkill(skill.id, 'origin', e.target.value)} className={fieldClass} placeholder="Origem" aria-label="Origem" />
+                </div>
+                <textarea
+                  value={skill.effect}
+                  onChange={(e) => onUpdateSkill(skill.id, 'effect', e.target.value)}
+                  className="flex-1 min-h-0 w-full bg-transparent text-[12px] font-mono leading-snug focus:outline-none resize-none placeholder:text-white/30"
+                  style={{ overflowY: flipped && !turning ? 'auto' : 'hidden' }}
+                  placeholder="Efeito da habilidade"
+                  aria-label="Efeito da habilidade"
+                />
+              </>
+            )}
+            <div className="text-center font-mono text-[9px] uppercase opacity-45">toque para virar</div>
+          </div>
+        </div>
+        </div>
       </div>
-    </div>
+    </Reorder.Item>
   );
 }
 
 export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills, onSetSkillRank }: SkillsListProps) {
   const carouselRef = useRef<HTMLDivElement>(null);
-  const [draggedSkillId, setDraggedSkillId] = useState<string | null>(null);
+  // ordem local durante o arraste (as cartas abrem espaço ao vivo); ao soltar, vai para a ficha
+  const [order, setOrder] = useState<string[]>(() => skills.map((s) => s.id));
+  const skillIds = skills.map((s) => s.id).join('|');
+  useEffect(() => {
+    setOrder(skills.map((s) => s.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skillIds]);
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  const byId = new Map(skills.map((s) => [s.id, s]));
+  const handleDragDone = (id: string) => {
+    const finalIndex = orderRef.current.indexOf(id);
+    const target = skills[finalIndex];
+    if (target && target.id !== id) onReorderSkills(id, target.id);
+  };
   const [pendingDeleteSkill, setPendingDeleteSkill] = useState<Skill | null>(null);
   const [exitingSkillId, setExitingSkillId] = useState<string | null>(null);
 
@@ -313,7 +318,7 @@ export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReo
   };
 
   return (
-    <div className="flex-1 border-2 border-primary bg-black min-h-0 flex flex-col relative">
+    <div className="flex-1 border-2 border-primary bg-black min-h-[23rem] flex flex-col relative">
       {skills.length > 0 && (
         <div className="absolute top-3 right-3 flex gap-2 z-20">
           <button
@@ -333,29 +338,35 @@ export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReo
         </div>
       )}
 
-      <div ref={carouselRef} className="flex-1 overflow-x-auto overflow-y-hidden p-3 pt-12 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden" style={{ touchAction: 'none' }}>
-        <div className="flex gap-4 pr-6 min-w-max items-stretch pb-2">
-          {skills.length === 0 ? (
-            <div className="flex items-center justify-center text-muted-foreground text-center py-10 w-full min-w-[20rem]">
-              <p className="font-mono text-sm">Nenhuma habilidade adicionada ainda.</p>
-            </div>
-          ) : (
-            skills.map((skill) => (
-              <DraggableSkillCard
-                key={skill.id}
-                skill={skill}
-                draggedSkillId={draggedSkillId}
-                setDraggedSkillId={setDraggedSkillId}
-                exitingSkillId={exitingSkillId}
-                onUpdateSkill={onUpdateSkill}
-                setPendingDeleteSkill={setPendingDeleteSkill}
-                onReorderSkills={onReorderSkills}
-                onSetSkillRank={onSetSkillRank}
-              />
-            ))
-          )}
-        </div>
-      </div>
+      <motion.div
+        ref={carouselRef}
+        layoutScroll
+        className="flex-1 overflow-x-auto overflow-y-hidden p-3 pt-12 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {skills.length === 0 ? (
+          <div className="flex items-center justify-center text-muted-foreground text-center py-10 w-full min-w-[20rem]">
+            <p className="font-mono text-sm">Nenhuma habilidade adicionada ainda.</p>
+          </div>
+        ) : (
+          <Reorder.Group as="div" axis="x" values={order} onReorder={setOrder} className="flex gap-4 pr-6 min-w-max items-stretch py-2 pl-1">
+            {order.map((id) => {
+              const skill = byId.get(id);
+              if (!skill) return null;
+              return (
+                <DraggableSkillCard
+                  key={id}
+                  skill={skill}
+                  exitingSkillId={exitingSkillId}
+                  onUpdateSkill={onUpdateSkill}
+                  setPendingDeleteSkill={setPendingDeleteSkill}
+                  onSetSkillRank={onSetSkillRank}
+                  onDragDone={handleDragDone}
+                />
+              );
+            })}
+          </Reorder.Group>
+        )}
+      </motion.div>
 
       <AlertDialog
         open={Boolean(pendingDeleteSkill)}
