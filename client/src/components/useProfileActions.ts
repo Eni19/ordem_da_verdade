@@ -13,7 +13,6 @@ import {
   getAbilityRank,
   impetoCapacity,
   impetoDiceOptions,
-  impetoPerFailure,
   spendImpeto,
   type ProfileAttribute,
   type ProfileSkillLike,
@@ -59,14 +58,6 @@ export function useProfileActions({ profile, coreRank, skills, pd, onChange, onS
     const knows = (abilityId: string) => getAbilityRank(skills, abilityId);
     if (profile.id === 'executor') {
       const list: ProfileAction[] = [
-        {
-          id: 'fail',
-          label: 'Falhou',
-          cost: `+${impetoPerFailure(coreRank)}`,
-          hint: `Falhou num teste fora do painel de testes: +${impetoPerFailure(coreRank)} ímpeto`,
-          disabled: profile.impeto >= capacity,
-          onSelect: () => onChange(fillImpeto(profile, impetoPerFailure(coreRank), coreRank)),
-        },
         ...impetoDiceOptions(coreRank).map(({ cost, sides }) => ({
           id: `die-${sides}`,
           label: `+1d${sides}`,
