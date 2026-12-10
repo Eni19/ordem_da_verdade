@@ -51,6 +51,23 @@ import {
   type ProfileState,
 } from '@/utils/profiles';
 import PavorGradient from '@/components/PavorGradient';
+import SanityTestDialog from '@/components/SanityTestDialog';
+import {
+  DEFAULT_PAVOR_DIE,
+  endInvestigation,
+  failWithEmptyReserve,
+  forceLimit,
+  gradeInfo,
+  formatDice,
+  longRest,
+  normalizeSanity,
+  recoverOne,
+  setGrade,
+  spendBet,
+  startSanityScene,
+  type SanityDice,
+  type SanityState,
+} from '@/utils/sanity';
 import { runPavorWave } from '@/utils/pavorWave';
 import type { Card, HandGrade, SpellEffect } from '@/utils/pokerLogic';
 import {
@@ -84,7 +101,7 @@ import {
  * 
  * Estrutura:
  * - Topo: Nome do personagem
- * - Abaixo do nome: Vitals + Hope Counter
+ * - Abaixo do nome: Vitals + cérebro do perfil
  * - Coluna esquerda: Atributos em hexágonos vermelhos
  * - Centro: Habilidades com scroll fixo, Expertises abaixo com scroll
  * - Direita: Rolagem de dados + Menu retrátil (Inventário/Equipamentos)
@@ -167,13 +184,16 @@ interface Insanity {
 
 
 // Dado de Pavor: enquanto ativo, rola junto nos testes e anula os dados menores que ele.
-// Fobia → sempre d6; ativado manualmente → acompanha o dado de Insanidade atual.
+// Normalmente d6 (o mestre pode dar maior). Só um Dado de Pavor por cena: `sceneUsed`
+// marca que a cena já deu o seu, e só a nova cena libera outro.
 // Cor principal da ficha durante o Pavor (acompanha o tema em index.css)
 const PAVOR_THEME_COLOR = '#8d7dca';
 
 interface Pavor {
   active: boolean;
-  source: 'fobia' | 'insanidade';
+  source: 'fobia' | 'insanidade' | 'sanidade';
+  die?: number; // faces (fichas antigas não têm: fobia d6, insanidade d6)
+  sceneUsed?: boolean;
 }
 
 type AttributeKey = 'físico' | 'mental' | 'emoção';
@@ -242,8 +262,7 @@ interface CharacterData {
   legacyPericias: Pericia[]; // perícias de fichas antigas sem equivalente na lista nova (só guardadas)
   hp: { current: number; max: number };
   sanity: { current: number; max: number };
-  sanityDie: number; // faces do dado de Sanidade (4-20)
-  hope: number;
+  sanityReserve: SanityState; // Reserva de Sanidade e Grau de Insanidade (utils/sanity)
   evasion: {
     protection: EvasionProtection;
     defensiveCharges: number;
@@ -257,7 +276,6 @@ interface CharacterData {
   rituals: Ritual[];
   pavor: Pavor;
   injuryTestPending: boolean;
-  terminal: boolean; // fora de combate (marcado à mão)
   profile: ProfileState; // perfil psicológico e recursos da cena (ímpeto, análise)
 }
 
@@ -321,8 +339,7 @@ const createDefaultCharacter = (): CharacterData => ({
   legacyPericias: [],
   hp: { current: 20, max: 20 },
   sanity: { current: 10, max: 10 },
-  sanityDie: 6,
-  hope: 3,
+  sanityReserve: normalizeSanity(undefined),
   evasion: { protection: 'none', defensiveCharges: 3, maxDefensiveCharges: 2 },
   inventory: [],
   weapons: [],
@@ -331,7 +348,6 @@ const createDefaultCharacter = (): CharacterData => ({
   rituals: [],
   pavor: { active: false, source: 'insanidade' },
   injuryTestPending: false,
-  terminal: false,
   profile: createProfileState(),
 });
 
@@ -659,7 +675,13 @@ export default function CharacterSheet() {
 
   const handleNewScene = () => {
     const { state, applied } = startNewScene(character.profile, character.skills);
-    setCharacter((prev) => ({ ...prev, profile: state }));
+    // nova cena: o pavor da cena anterior passa e Forçar o Limite volta a valer
+    setCharacter((prev) => ({
+      ...prev,
+      profile: state,
+      pavor: { ...prev.pavor, active: false, sceneUsed: false },
+      sanityReserve: startSanityScene(prev.sanityReserve),
+    }));
     toast.info('Nova cena', { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
   };
 
@@ -711,9 +733,8 @@ export default function CharacterSheet() {
           : undefined;
 
   // Dado de Pavor ativo (null = sem pavor)
-  const pavorDie = character.pavor?.active
-    ? character.pavor.source === 'fobia' ? 6 : (character.sanityDie ?? 6)
-    : null;
+  const pavorDie = character.pavor?.active ? (character.pavor.die ?? DEFAULT_PAVOR_DIE) : null;
+  const pavorAvailable = !character.pavor?.active && !character.pavor?.sceneUsed;
 
   // Troca do esquema de cores do Pavor em forma de onda que pinta a ficha
   const pavorActive = !!pavorDie;
@@ -732,8 +753,48 @@ export default function CharacterSheet() {
   }, [pavorActive]);
   useEffect(() => () => document.documentElement.classList.remove('pavor-mode'), []);
 
-  const handleActivatePavor = (source: Pavor['source']) => {
-    setCharacter((prev) => ({ ...prev, pavor: { active: true, source } }));
+  // Recebe o Dado de Pavor da cena. Se a cena já deu um, não acumula nem troca.
+  const handleActivatePavor = (source: Pavor['source'], die = DEFAULT_PAVOR_DIE) => {
+    setCharacter((prev) =>
+      prev.pavor?.active || prev.pavor?.sceneUsed ? prev : { ...prev, pavor: { active: true, source, die, sceneUsed: true } },
+    );
+  };
+
+  // Reserva de Sanidade
+  const [sanityTestOpen, setSanityTestOpen] = useState(false);
+  // aposta escolhida tocando nos dados do tórax (a janela abre já rolando)
+  const [sanityInitialBet, setSanityInitialBet] = useState<SanityDice | null>(null);
+  // o botão de sanidade da ficha abre o painel de insanidade no modo de escolher dados
+  const [sanityTestRequest, setSanityTestRequest] = useState(0);
+  const requestSanityTest = () => {
+    setOpenSidebar('insanity');
+    setSanityTestRequest((n) => n + 1);
+  };
+  const updateSanity = (update: (s: SanityState) => SanityState) =>
+    setCharacter((prev) => ({ ...prev, sanityReserve: update(prev.sanityReserve) }));
+  const handleSanityBet = (bet: SanityDice) => updateSanity((s) => spendBet(s, bet));
+  const handleSanityAutoFail = () => {
+    const before = character.sanityReserve;
+    const after = failWithEmptyReserve(before);
+    updateSanity(failWithEmptyReserve);
+    if (after.ruptured) toast.error('Ruptura', { description: 'A reserva acabou no último grau: o personagem sai do controle do jogador.' });
+    else toast.warning(`Grau de insanidade: ${gradeInfo(after.grade).name}`, { description: `Reserva nova: ${gradeInfo(after.grade).count}d${gradeInfo(after.grade).die}.` });
+  };
+  const handleForceLimit = () => {
+    const after = forceLimit(character.sanityReserve);
+    if (after === character.sanityReserve) return;
+    updateSanity(forceLimit);
+    toast.warning(`Forçou o limite: ${gradeInfo(after.grade).name}`, { description: `+${gradeInfo(after.grade).count}d${gradeInfo(after.grade).die} na reserva. Gaste a ação.` });
+  };
+
+  // Menu do coração: recuperar sanidade
+  const handleSanityRecover = (kind: 'um' | 'descanso' | 'investigacao') => {
+    const rule = kind === 'um' ? recoverOne : kind === 'descanso' ? longRest : endInvestigation;
+    const after = rule(character.sanityReserve);
+    if (after === character.sanityReserve) return;
+    updateSanity(rule);
+    const label = kind === 'um' ? 'Recuperou 1 dado' : kind === 'descanso' ? 'Descanso longo' : 'Fim da investigação';
+    toast.success(label, { description: `Reserva: ${formatDice(after.dice)}` });
   };
 
   // Abraçando o Pavor: custa 5 de Determinação
@@ -750,6 +811,10 @@ export default function CharacterSheet() {
   const handleEndPavor = () => {
     setCharacter((prev) => ({ ...prev, pavor: { ...prev.pavor, active: false } }));
   };
+  // Encerrar à mão (o mestre decidiu) também libera um novo pavor na mesma cena
+  const handleClearPavor = () => {
+    setCharacter((prev) => ({ ...prev, pavor: { ...prev.pavor, active: false, sceneUsed: false } }));
+  };
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setCharacter({ ...character, name: e.target.value });
@@ -759,9 +824,7 @@ export default function CharacterSheet() {
     setCharacter({ ...character, vocation: e.target.value });
   };
 
-  const handleSanityDieChange = (steps: number) => {
-    setCharacter((prev) => ({ ...prev, sanityDie: shiftAttributeDie(prev.sanityDie ?? 6, steps) }));
-  };
+  const handleSanityGradeChange = (steps: number) => updateSanity((s) => setGrade(s, s.grade + steps));
 
   const handleAttributeChange = (attr: keyof typeof character.attributes, value: number) => {
     setCharacter({
@@ -914,7 +977,6 @@ export default function CharacterSheet() {
   const pickVitality = (c: CharacterData): VitalityState => ({
     hp: c.hp,
     injuryTestPending: c.injuryTestPending,
-    terminal: c.terminal,
   });
   const updateVitality = (update: (state: VitalityState) => VitalityState) => {
     setCharacter((prev) => ({ ...prev, ...update(pickVitality(prev)) }));
@@ -935,11 +997,6 @@ export default function CharacterSheet() {
     onSetCurrent: (value) => updateVitality((s) => setCurrentHp(s, value)),
     onSetMax: (value) => updateVitality((s) => setMaxHp(s, value)),
     onResolveInjuryTest: () => updateVitality((s) => ({ ...s, injuryTestPending: false })),
-    onSetTerminal: (terminal) => updateVitality((s) => ({ ...s, terminal })),
-  };
-
-  const handleHopeChange = (value: number) => {
-    setCharacter({ ...character, hope: value });
   };
 
   const handleDefensiveChargesChange = (value: number) => {
@@ -1495,36 +1552,15 @@ export default function CharacterSheet() {
 
   const handleInvokeInsanity = (insanity: Insanity, action?: 'fobia-mestre' | 'fobia-jogador' | 'mania-complicacao' | 'mania-influencia') => {
     if (action === 'mania-influencia') {
+      // 1 compulsão por influência; na terceira o contador zera
       const currentCompulsoes = insanity.compulsoes || 0;
-      if (currentCompulsoes >= 2) {
-        // atingiu 3: zera as compulsões e ganha 1 esperança
-        setCharacter((prev) => ({
-          ...prev,
-          hope: Math.min(prev.hope + 1, 3),
-          insanities: prev.insanities.map(i => i.id === insanity.id ? { ...i, compulsoes: 0 } : i)
-        }));
-      } else {
-        // apenas adiciona 1 compulsão
-        setCharacter((prev) => ({
-          ...prev,
-          insanities: prev.insanities.map(i => i.id === insanity.id ? { ...i, compulsoes: currentCompulsoes + 1 } : i)
-        }));
-      }
+      setCharacter((prev) => ({
+        ...prev,
+        insanities: prev.insanities.map((i) =>
+          i.id === insanity.id ? { ...i, compulsoes: currentCompulsoes >= 2 ? 0 : currentCompulsoes + 1 } : i,
+        ),
+      }));
       return;
-    }
-
-    let gain = 0;
-    if (action === 'fobia-mestre' || action === 'mania-complicacao') {
-      gain = 1;
-    } else if (action === 'fobia-jogador') {
-      gain = 2;
-    } else if (!action) {
-      // Fallback genérico
-      gain = insanity.type === 'fobia' ? 2 : 1;
-    }
-
-    if (gain > 0) {
-      setCharacter((prev) => ({ ...prev, hope: Math.min(prev.hope + gain, 3) }));
     }
 
     // Fobia ativa o Dado de Pavor d6 até o pavor passar
@@ -1639,12 +1675,12 @@ export default function CharacterSheet() {
       ...base,
       name: typeof data.name === 'string' ? data.name : base.name,
       vocation: typeof data.vocation === 'string' ? data.vocation : '',
-      sanityDie: typeof data.sanityDie === 'number' ? data.sanityDie : base.sanityDie,
+      // fichas antigas: o dado de sanidade (d4–d20) vira o Grau de Insanidade
+      sanityReserve: normalizeSanity((data as any).sanityReserve, (data as any).sanityDie),
       sanity: data.sanity ? {
         current: Number(data.sanity.current ?? base.sanity.current),
         max: Number(data.sanity.max ?? base.sanity.max),
       } : base.sanity,
-      hope: typeof data.hope === 'number' ? data.hope : base.hope,
       inventory: Array.isArray(data.inventory) ? data.inventory : base.inventory,
       mainContainer: MAIN_CONTAINERS.includes(data.mainContainer as (typeof MAIN_CONTAINERS)[number])
         ? data.mainContainer
@@ -1678,7 +1714,9 @@ export default function CharacterSheet() {
       },
       pavor: {
         active: Boolean((data as any).pavor?.active),
-        source: (data as any).pavor?.source === 'fobia' ? 'fobia' : 'insanidade',
+        source: ['fobia', 'sanidade'].includes((data as any).pavor?.source) ? (data as any).pavor.source : 'insanidade',
+        die: Number((data as any).pavor?.die) || undefined,
+        sceneUsed: Boolean((data as any).pavor?.sceneUsed ?? (data as any).pavor?.active),
       },
       ...normalizeVitality({ ...(data as any), hp: data.hp ?? base.hp }, base.hp.max),
       profile: normalizeProfile((data as any).profile),
@@ -1900,7 +1938,7 @@ export default function CharacterSheet() {
           </div>
         )}
 
-        {/* Vitals + Hope + Evasion Row - Stack on mobile */}
+        {/* Vitalidade + defesa + cérebro do perfil - empilha no celular */}
         <div className="flex flex-col md:flex-row gap-2 md:gap-4 mt-4">
           <div className="flex-1 min-w-0">
             <VitalStats
@@ -1908,6 +1946,8 @@ export default function CharacterSheet() {
               vitalityHandlers={vitalityHandlers}
               sanity={character.sanity}
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
+              sanityReserve={character.sanityReserve}
+              onOpenSanityTest={requestSanityTest}
               vitalityAside={
                 <EvasionPanel
                   variant="inline"
@@ -1926,12 +1966,10 @@ export default function CharacterSheet() {
               }
             />
           </div>
-          {/* Esperança + perfil: o cérebro acende com o recurso. No desktop ocupa a altura da
+          {/* Perfil: o cérebro acende com o recurso. No desktop ocupa a altura da
               caixa de vitalidade ao lado (textos dos cantos alinhados com ela). */}
           <div className="w-full md:w-72 md:pr-4 flex-shrink-0 flex">
             <NeuralProfile
-              hope={character.hope}
-              onHopeChange={handleHopeChange}
               profile={character.profile}
               coreRank={coreRank}
               skills={character.skills}
@@ -2070,6 +2108,21 @@ export default function CharacterSheet() {
         onCloseMenu={() => setOpenSidebar(null)}
       />
 
+      <SanityTestDialog
+        open={sanityTestOpen}
+        onOpenChange={(open) => {
+          setSanityTestOpen(open);
+          if (!open) setSanityInitialBet(null);
+        }}
+        initialBet={sanityInitialBet}
+        sanity={character.sanityReserve}
+        pavorAvailable={pavorAvailable}
+        pavorActive={!!pavorDie}
+        onBet={handleSanityBet}
+        onAutoFail={handleSanityAutoFail}
+        onPavor={(die) => handleActivatePavor('sanidade', die)}
+      />
+
       {/* Insanity Panel - Second Retractable Sidebar */}
       <InsanityPanel
         isOpen={openSidebar === 'insanity'}
@@ -2080,15 +2133,27 @@ export default function CharacterSheet() {
         onInsanityRemove={handleRemoveInsanity}
         onInsanityUpdate={handleUpdateInsanity}
         onInsanityInvoke={handleInvokeInsanity}
-        sanityDie={character.sanityDie ?? 6}
-        onSanityDieChange={handleSanityDieChange}
+        sanity={character.sanityReserve}
+        onGradeChange={handleSanityGradeChange}
+        onOpenSanityTest={() => {
+          setSanityInitialBet(null);
+          setSanityTestOpen(true);
+        }}
+        onRollBet={(bet) => {
+          setSanityInitialBet(bet);
+          setSanityTestOpen(true);
+        }}
+        sanityTestRequest={sanityTestRequest}
+        onForceLimit={handleForceLimit}
+        onRecover={handleSanityRecover}
         pavorDie={pavorDie}
+        pavorAvailable={pavorAvailable}
         onActivatePavor={() => {
           handleActivatePavor('insanidade');
           setOpenSidebar(null);
         }}
         onEndPavor={() => {
-          handleEndPavor();
+          handleClearPavor();
           setOpenSidebar(null);
         }}
         pavorSource={character.pavor?.source ?? 'insanidade'}

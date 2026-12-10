@@ -61,18 +61,28 @@ Rola dado de Atributo + dado de Perícia (+ dados extras escolhidos no menu da p
 ### Vitalidade (`utils/vitality.ts`)
 - PV atuais/máximos; dano e cura pelos botões, correção manual pelos campos.
 - Chegar a 0 PV por *dano* deixa um **Teste de Lesão** pendente (o jogador marca como resolvido). Correção manual não gera o teste.
-- **Terminal** (fora de combate) é marcado à mão.
+- A condição **terminal** (botão "ativo/terminal") foi retirada em 2026-12-10 (pedido do autor); fichas antigas carregam ignorando `terminal`.
 - A mecânica de **Ferimentos** (Marcos de Metade/Zero, Ferimentos físico/mental, Dado de Ferimento, Marca 4) foi **retirada** em 2026-12-10. Fichas antigas ainda trazem `wounds`, `halfMarker` e `pendingWoundChoices`; esses campos são ignorados ao carregar (`normalizeVitality`).
 
 ### Determinação (campo `sanity`)
-Barra "Determinação" (o campo no código ainda se chama `sanity`). Custo de habilidades como "Abraçar o Pavor" (5). Existe também o **Dado de Sanidade/Insanidade** (`sanityDie`, d4–d20).
+Barra "Determinação" (o campo no código ainda se chama `sanity`). Custo de habilidades como "Abraçar o Pavor" (5). Chegar a 0 ainda não dispara o teste de Trauma (aguarda a Tabela de Traumas).
 
-### Esperança (`hope`)
-Contador numérico com usos tabelados em `data/hope_use.ts` (ex.: "Forçar a Sorte", custo 1).
+### Reserva de Sanidade e Grau de Insanidade (`sanityReserve`, `utils/sanity.ts`)
+- **Grau** 0 São (8d4) · 1 Abalado (7d6) · 2 Perturbado (6d8) · 3 Degradado (5d10) · 4 Insano (4d12) · 5 À beira da ruptura (3d20). Substitui o antigo dado de sanidade (`sanityDie`): ficha antiga vira o grau do mesmo dado, com a reserva cheia.
+- **Reserva**: contagem por tamanho de dado (`{ 4: 2, 6: 7 }`), porque Forçar o Limite mistura tamanhos.
+- **Teste de sanidade** (botão ao lado da Determinação e no painel de insanidade): aposta ≥ 1 dado, os apostados saem ao rolar; a ficha mostra a soma e o jogador compara **de cabeça** com o Dado de Horror do mestre e informa resistiu/falhou. Falha → Dado de Pavor (d6 por padrão; o mestre pode dar d8–d20).
+- **Reserva vazia**: o teste falha sozinho, sem rolagem → +1 grau e reserva cheia do novo grau; no último grau, **Ruptura** (`ruptured`).
+- **Forçar o Limite**: ≤ 2 dados, 1× por cena (`forcedLimitThisScene`, zera na nova cena), +1 grau e soma a reserva nova; impossível no último grau.
+- **Descanso longo**: +⌈cheia ÷ 3⌉ dados do grau, sem passar do total de dados da capacidade. **Fim da investigação**: reserva cheia do grau atual (os dados de outros tamanhos saem).
+- Grau ajustável à mão no painel (decisão narrativa do mestre).
+
+### Esperança (removida)
+Retirada da ficha em 2026-12-10 (pedido do autor): sem contador, sem tabela de usos e sem ganho ao invocar insanidades. Fichas antigas ainda trazem `hope`; o carregamento ignora o campo (o banco continua guardando o que já existe).
 
 ### Insanidades e Pavor
 - Insanidades: `fobia`, `mania` (com contador de `compulsoes`) ou `surto`.
-- **Pavor**: estado ativo em que um **Dado de Pavor** rola junto nos testes e **anula** (zera) dados com valor menor. Fonte `fobia` → d6; fonte `insanidade` → acompanha `sanityDie`.
+- **Pavor**: estado ativo em que um **Dado de Pavor** rola junto nos testes e **anula** (zera) dados com valor menor. O dado fica em `pavor.die` (padrão d6). Fontes: `sanidade` (falha no teste), `fobia`, `insanidade` (ativado à mão).
+  - **Um Dado de Pavor por cena** (decisão do autor, 2026-12-10): `pavor.sceneUsed` marca que a cena já deu o seu; outra falha não acumula nem troca. A nova cena libera; "Encerrar" no painel (mestre) também libera.
   - **Vencendo o Pavor**: o Dado de Pavor tira 1 → o pavor termina.
   - **Abraçando o Pavor**: gasta 5 de Determinação; no teste atual o Dado de Pavor vira bônus (soma em vez de anular).
   - Visual: classe `pavor-mode` no `<html>`, tema roxo, onda de cor (`utils/pavorWave.ts`) e fundo `PavorGradient`.
@@ -118,14 +128,14 @@ CharacterData {
   skills: { id, name, origin, cost, effect, catalogId?, rank? }[];    // "Habilidades"; catalogId = habilidade de perfil
   pericias: { id /* do catálogo */, name, training /* faces */, field? /* Aptidão/Ofício */ }[];  // sempre as 21 do catálogo, na ordem dele
   legacyPericias: { id, name, training }[];                            // perícias antigas sem equivalente (não aparecem)
-  hp: { current, max };  injuryTestPending; terminal;               // (wounds/halfMarker/pendingWoundChoices: legado, ignorados)
-  sanity: { current, max };  sanityDie: number;                       // Determinação
-  hope: number;
+  hp: { current, max };  injuryTestPending;                         // (wounds/halfMarker/pendingWoundChoices/terminal: legado, ignorados)
+  sanity: { current, max };                                           // Determinação
+  sanityReserve: { grade, dice: {lados: qtd}, forcedLimitThisScene, ruptured };  // (sanityDie: legado, vira o grau)
   evasion: { protection, defensiveCharges /* bitmask */, maxDefensiveCharges };
   inventory: InventoryItem[];  mainContainer?: 'bolsos'|'mochila_simples'|'mochila_tatica'|'mala'|'mochila_militar';
   weapons: Weapon[];
   insanities: { id, name, description, type, compulsoes? }[];
-  pavor: { active, source: 'fobia'|'insanidade' };
+  pavor: { active, source: 'fobia'|'insanidade'|'sanidade', die?, sceneUsed? };
   paranormalPowers: { id, name, description }[];
   rituals: { id, versions: RitualVersion[], activeVersion }[];
   profile: { id: 'executor'|'analista'|'vigilante'|null, impeto, analysisMarkers,
@@ -167,11 +177,11 @@ characters            id PK · name · vocation · main_container · collections
                       · schema_version · revision · created_at · updated_at · deleted_at · extra
 character_attributes  (character_id, attribute) PK · value · sort_order        ← attributes {físico, mental, emoção…}
 character_resources   (character_id, resource) PK · current · max · die · extra
-                        hp ← hp{current,max} · sanity ← sanity{current,max} · sanity_die ← sanityDie
-                        hope ← hope · defensive_charges ← evasion{defensiveCharges(bitmask)→current,
+                        hp ← hp{current,max} · sanity ← sanity{current,max} · sanity_die ← sanityDie (legado; `sanityReserve` vai para `extra`)
+                        hope ← hope (legado: a ficha não envia mais) · defensive_charges ← evasion{defensiveCharges(bitmask)→current,
                         maxDefensiveCharges→max, resto (protection)→extra}
 character_wounds      (character_id, attribute) PK · count                     ← wounds (legado: a ficha não envia mais)
-character_vitality    character_id PK · half_marker(JSON) · pending_wound_choices · injury_test_pending · terminal · extra
+character_vitality    character_id PK · half_marker(JSON) · pending_wound_choices · injury_test_pending · terminal (legado) · extra
 character_conditions  (character_id, condition) PK · active · source · extra   ← pavor (e futuras condições)
 pericias              (character_id, id) PK · sort_order · name · training · is_generic · extra
 skills                (character_id, id) PK · sort_order · name · origin · cost · effect · extra   (Habilidades)

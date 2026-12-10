@@ -43,21 +43,30 @@
 
 ## Na ficha hoje
 
-- **Determinação** existe (campo `sanity`); chegar a 0 não dispara nada.
-- **Dado de Sanidade** (`sanityDie`, d4–d20) existe e é ajustado à mão. A escala bate com o dado do grau (d4 São … d20 À Beira da Ruptura), então pode virar o **Grau de Insanidade**.
-- **Pavor** já existe e a regra de descarte é a mesma (dados menores que o Dado de Pavor são anulados — `CONTEXT.md §3`). Diferenças: hoje o Dado de Pavor é d6 (fonte fobia) ou o `sanityDie` (fonte insanidade); no texto novo ele é normalmente d6 e quem decide é o mestre. A ficha também tem **Vencendo o Pavor** (Pavor tirou 1 → acaba) e **Abraçando o Pavor** (5 PD, Pavor vira bônus), que o texto novo não menciona.
-- **Insanidades** (`fobia`, `mania` com compulsões, `surto`) existem como lista. Podem ser os "Traumas" deste texto.
-- Não existem: Reserva de Sanidade, aposta de dados, Dado de Horror, Forçar o Limite, Ruptura, recuperação.
+Implementado em 2026-12-10 (`client/src/utils/sanity.ts`, `components/SanityTestDialog.tsx`):
 
-## Perguntas em aberto (confirmar com o autor antes de implementar)
+- **Reserva de Sanidade e Grau de Insanidade** (`sanityReserve`): substituem o antigo dado de sanidade; ficha antiga vira o grau do mesmo dado (d6 → Abalado), com a reserva cheia. Grau ajustável à mão no painel de insanidade.
+- **Botão "Teste de sanidade"** ao lado da Determinação e no painel de insanidade: escolhe quantos dados de cada tamanho apostar, rola, mostra a soma; o jogador compara **de cabeça** com o Dado de Horror e marca "resisti" ou "falhei".
+- **Falha** → Dado de Pavor (d6 por padrão; d8–d20 se o mestre der maior). **Só um Dado de Pavor por cena**: outra falha não acumula nem troca; a nova cena libera.
+- **Reserva vazia** → falha automática, +1 grau e reserva cheia; no último grau, **Ruptura** (aviso no painel e o teste fica bloqueado).
+- **Forçar o Limite** (≤ 2 dados, 1× por cena, não no último grau) como botão no painel. **Descanso longo** e **fim da investigação** existem em `utils/sanity.ts` (com teste), mas os botões saíram do painel por enquanto (pedido do autor, 2026-12-10), até a parte de interação ser refeita.
+- **Visual**: o quadro do painel mostra a reserva em 3D, um dado por dado, em volta do coração, sobre a imagem do tórax (`components/thoraxScene.ts`, `public/insanity/torax.jpg`).
+- **Vencendo / Abraçando o Pavor** continuam valendo (decisão do autor).
+- Ainda **não** entram: teste de Trauma ao zerar a Determinação e Tabela de Traumas (decisão do autor: fica para depois). Fobia/mania/surto continuam como estão.
 
-1. **Tabela de Traumas**: o texto a cita, mas ela não foi fornecida.
-2. **Teto da reserva com dados misturados**: depois de Forçar o Limite a reserva pode ter mais dados que a capacidade (2d4 + 7d6 = 9 dados no grau Abalado, capacidade 7). A recuperação respeita a contagem de dados (7) ou só repõe dados do grau atual? Os dados menores somem no fim da investigação?
-3. **Vários Dados de Pavor**: se falhar de novo na mesma cena, acumula, troca pelo maior ou aumenta um passo?
-4. **Vencendo / Abraçando o Pavor**: continuam valendo?
-5. **Fobia/mania/surto** são os Traumas? A fonte "insanidade" do Pavor (dado = `sanityDie`) continua?
-6. **Dado de Horror**: a ficha pede ao jogador o resultado que o mestre revelou (e compara sozinha), ou o jogador só rola a aposta e compara de cabeça?
-7. **"Efeito externo"** no teste de Trauma: gastar PD como custo de habilidade (ex.: Prontidão, Abraçar o Pavor) até 0 conta?
+## Decisões do autor (2026-12-10)
+
+1. **Tabela de Traumas**: fora por enquanto; será trabalhada depois.
+2. **Fobia, mania e surto** são tipos de Trauma, mas não mudam agora.
+3. **Dado de Horror**: o jogador compara de cabeça (a ficha não pede o resultado do mestre).
+4. **Vencendo / Abraçando o Pavor**: continuam valendo.
+5. **Vários Dados de Pavor**: só um por cena.
+
+## Decisões provisórias (confirmar com o autor)
+
+- **Teto com dados misturados** (depois de Forçar o Limite): o descanso longo conta o total de dados contra a capacidade do grau (2d4 + 7d6 = 9 > 7 → não recupera); o fim da investigação devolve a reserva cheia só com o dado do grau atual (os menores saem).
+- **"Efeito externo"** no teste de Trauma: em aberto até o teste de Trauma entrar.
+- **Recuperar 1 dado** (menu do coração): ajuste à mão, +1 dado do grau atual até a capacidade (`recoverOne`). Serve para efeito externo ou decisão do mestre; não é regra do livro.
 
 ---
 

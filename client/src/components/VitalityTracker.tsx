@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { Minus, Plus, Skull } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import type { VitalityState } from '@/utils/vitality';
 
 export interface VitalityHandlers {
@@ -8,7 +8,6 @@ export interface VitalityHandlers {
   onSetCurrent: (value: number) => void; // correção manual
   onSetMax: (value: number) => void;
   onResolveInjuryTest: () => void;
-  onSetTerminal: (terminal: boolean) => void;
 }
 
 interface VitalityTrackerProps extends VitalityHandlers {
@@ -25,10 +24,9 @@ export default function VitalityTracker({
   onSetCurrent,
   onSetMax,
   onResolveInjuryTest,
-  onSetTerminal,
   aside,
 }: VitalityTrackerProps) {
-  const { hp, injuryTestPending, terminal } = vitality;
+  const { hp, injuryTestPending } = vitality;
 
   const percent = (value: number) => (hp.max > 0 ? Math.max(0, Math.min(100, (value / hp.max) * 100)) : 0);
 
@@ -51,19 +49,6 @@ export default function VitalityTracker({
               </button>
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => onSetTerminal(!terminal)}
-            className={`flex items-center gap-1 border text-[10px] font-bold uppercase px-1.5 h-6 transition-colors ${
-              terminal
-                ? 'bg-primary border-primary text-black shadow-[0_0_10px_rgba(255,23,68,0.6)]'
-                : 'border-primary/30 text-primary/40 hover:border-primary hover:text-primary'
-            }`}
-            title={terminal ? 'Condição terminal: fora de combate (clique para remover)' : 'Marcar condição terminal'}
-          >
-            <Skull size={12} />
-            {terminal ? 'Terminal' : 'Ativo'}
-          </button>
         </div>
       </div>
 

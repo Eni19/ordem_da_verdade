@@ -3,13 +3,12 @@
 // A mecânica de Ferimentos (Marcos de Metade/Zero, Dado de Ferimento, Marca 4) foi
 // retirada em 2026-12-10. Fica só:
 // - dano e cura sobre os PV;
-// - chegar a 0 PV por dano deixa um Teste de Lesão pendente;
-// - condição terminal (fora de combate), marcada à mão.
+// - chegar a 0 PV por dano deixa um Teste de Lesão pendente.
+// A condição terminal (botão "ativo/terminal") também saiu, em 2026-12-10.
 
 export interface VitalityState {
   hp: { current: number; max: number };
   injuryTestPending: boolean; // Teste de Lesão a resolver
-  terminal: boolean; // fora de combate (marcado manualmente)
 }
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -24,7 +23,7 @@ export function applyDamage(state: VitalityState, amount: number): VitalityState
   return {
     ...state,
     hp: { ...state.hp, current },
-    injuryTestPending: state.injuryTestPending || (reachedZero && !state.terminal),
+    injuryTestPending: state.injuryTestPending || reachedZero,
   };
 }
 
@@ -49,15 +48,15 @@ export function setMaxHp(state: VitalityState, value: number): VitalityState {
 
 /**
  * Normaliza dados salvos. Fichas antigas podem trazer `wounds`, `halfMarker` e
- * `pendingWoundChoices` (mecânica de Ferimentos retirada): esses campos são ignorados.
+ * `pendingWoundChoices` (mecânica de Ferimentos retirada) e `terminal` (condição retirada):
+ * esses campos são ignorados.
  */
-export function normalizeVitality(data: Partial<Record<keyof VitalityState, unknown>>, fallbackMax = 20): VitalityState {
+export function normalizeVitality(data: Partial<Record<keyof VitalityState | 'terminal', unknown>>, fallbackMax = 20): VitalityState {
   const rawHp = (data.hp ?? {}) as { current?: unknown; max?: unknown };
   const max = Math.max(0, Number(rawHp.max ?? fallbackMax) || 0);
   const current = clamp(Number(rawHp.current ?? max) || 0, 0, max);
   return {
     hp: { current, max },
     injuryTestPending: Boolean(data.injuryTestPending),
-    terminal: Boolean(data.terminal),
   };
 }

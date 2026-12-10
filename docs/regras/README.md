@@ -31,7 +31,7 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 | [10-habilidades-de-elemento](engenharia-reversa/10-habilidades-de-elemento.md) | engenharia reversa | Poderes de Sangue, Morte, Conhecimento, Energia | Lista livre |
 | [11-alteracoes-e-afinidades](engenharia-reversa/11-alteracoes-e-afinidades.md) | engenharia reversa | Alterações por NEX e perfis de afinidade | Não |
 | [12-rituais](engenharia-reversa/12-rituais.md) | engenharia reversa | Conjuração por pontuação alvo e lista de rituais | Outro sistema (poker) |
-| [13-insanidade](engenharia-reversa/13-insanidade.md) | **autor** | Reserva de Sanidade, Graus de Insanidade, testes de Sanidade e Trauma, Pavor, Forçar o Limite, Ruptura, recuperação | Parcial (Pavor, Determinação, dado de sanidade) |
+| [13-insanidade](engenharia-reversa/13-insanidade.md) | **autor** | Reserva de Sanidade, Graus de Insanidade, testes de Sanidade e Trauma, Pavor, Forçar o Limite, Ruptura, recuperação | Quase tudo (falta teste de Trauma e Tabela de Traumas) |
 
 ## Glossário de termos do livro
 
@@ -68,8 +68,8 @@ Não "corrija" nenhuma delas por conta própria (regra do `AGENTS.md`): pergunte
 | Inventário | Nº de itens = valor de Físico; sobrecarga = −1 passo em Físico | Grid estilo Tetris; sobrecarga = −3 Defesa e −3 m |
 | Rituais | Pontuação alvo, teste de Ocultismo por fase | Mão de poker, círculo |
 | Ferimentos | "Testes de lesão/trauma" e tabelas de lesões (não descritas no livro) | Só Teste de Lesão ao chegar a 0 PV. Ferimentos (marcos, Dado de Ferimento, Marca 4) retirados em 2026-12-10 |
-| Insanidade (`13-insanidade`, autor) | Reserva de dados apostados, 6 graus (d4 → d20), Trauma ao zerar PD, Forçar o Limite, Ruptura | Dado de sanidade ajustado à mão, Pavor (mesma regra de descarte), Vencendo/Abraçando o Pavor, lista fobia/mania/surto. Perguntas em aberto no próprio arquivo |
-| Esperança | Não existe nos livros | Implementada (Codex Veritatis) |
+| Insanidade (`13-insanidade`, autor) | Reserva de dados apostados, 6 graus (d4 → d20), Trauma ao zerar PD, Forçar o Limite, Ruptura | Reserva, graus, teste de sanidade (comparação de cabeça), um Pavor por cena, Forçar o Limite, Ruptura, descanso e fim da investigação. Falta: teste de Trauma e Tabela de Traumas |
+| Esperança | Não existe nos livros | Removida da ficha em 2026-12-10 (pedido do autor) |
 
 ## Como implementar uma regra daqui
 

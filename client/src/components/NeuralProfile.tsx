@@ -3,7 +3,6 @@
 //
 // Interface mínima, em microtexto de cartaz técnico nos cantos:
 // - alto à esquerda: recurso e valor; alto à direita: perfil e posto;
-// - embaixo à esquerda: esperança (cheia: usar; vazia: recuperar 1);
 // - embaixo à direita: dados comprados (toque devolve) e aumentos da cena;
 // - ao tocar no cérebro ele é puxado para a direita (fica só a metade colorida à vista) e as
 //   ações aparecem ao lado como botões no estilo da ficha (borda vermelha, Bebas).
@@ -15,17 +14,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Clapperboard } from 'lucide-react';
 import { PROFILES, RANK_LABELS, type AbilityRank } from '@/data/profiles';
 import { PRONTIDAO_COST, type ProfileSkillLike, type ProfileState } from '@/utils/profiles';
-import { HopeUseOverlay } from '@/components/HopeUseOverlay';
-import type { HopeUse } from '@/data/hope_use';
 import { BRAIN_HUES, BRAIN_IMAGE, BRAIN_VIEW_ASPECT, createBrainGlitch, type BrainGlitch } from '@/components/brainGlitch';
 import { ATTRIBUTE_OPTIONS, useProfileActions } from '@/components/useProfileActions';
 
-const MAX_HOPE = 3;
 const VIGILANT_ACTIVITY = 0.35; // Vigilante não tem medidor: cérebro em alerta constante
 
 interface NeuralProfileProps {
-  hope: number;
-  onHopeChange: (value: number) => void;
   profile: ProfileState;
   coreRank: AbilityRank | null;
   skills: ProfileSkillLike[];
@@ -38,8 +32,6 @@ interface NeuralProfileProps {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export default function NeuralProfile({
-  hope,
-  onHopeChange,
   profile,
   coreRank,
   skills,
@@ -54,7 +46,6 @@ export default function NeuralProfile({
   const [webgl, setWebgl] = useState(true);
   const [trayOpen, setTrayOpen] = useState(false);
   const [boostOpen, setBoostOpen] = useState(false);
-  const [hopeOpen, setHopeOpen] = useState(false);
 
   const definition = profile.id ? PROFILES[profile.id] : null;
   const { actions, boost, refundDie, value, max, setValue } = useProfileActions({
@@ -125,12 +116,6 @@ export default function NeuralProfile({
     setBoostOpen(false);
   };
 
-  const handleHope = (index: number) => {
-    if (index < hope) setHopeOpen(true);
-    else if (hope < MAX_HOPE) onHopeChange(hope + 1);
-  };
-  const handleUseHope = (use: HopeUse) => onHopeChange(Math.max(0, hope - use.custo));
-
   const microFade = { opacity: trayOpen ? 0 : 1, transition: 'opacity 0.2s' } as const;
 
   return (
@@ -192,26 +177,6 @@ export default function NeuralProfile({
           <div className="text-white/30">pd {pad(pd)}</div>
         </div>
       )}
-
-      {/* Embaixo à esquerda: esperança */}
-      <div className="neural-micro absolute left-0 bottom-0" style={{ ...microFade, pointerEvents: trayOpen ? 'none' : undefined }}>
-        <div>esperança</div>
-        <div className="flex gap-1.5 mt-1">
-          {Array.from({ length: MAX_HOPE }, (_, i) => {
-            const filled = i < hope;
-            return (
-              <button
-                key={i}
-                type="button"
-                onClick={() => handleHope(i)}
-                className={`neural-hope ${filled ? 'is-filled' : ''}`}
-                title={filled ? `Esperança ${hope}/${MAX_HOPE}: usar` : `Esperança ${hope}/${MAX_HOPE}: recuperar 1`}
-                aria-label={filled ? 'Usar esperança' : 'Recuperar 1 de esperança'}
-              />
-            );
-          })}
-        </div>
-      </div>
 
       {/* Embaixo à direita: dados comprados e aumentos da cena */}
       {(profile.pendingBonusDice.length > 0 || boosts.length > 0) && (
@@ -325,7 +290,6 @@ export default function NeuralProfile({
         )}
       </AnimatePresence>
 
-      <HopeUseOverlay open={hopeOpen} onOpenChange={setHopeOpen} onSelectUse={handleUseHope} />
     </div>
   );
 }

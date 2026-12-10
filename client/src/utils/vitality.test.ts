@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyDamage, applyHealing, normalizeVitality, setMaxHp } from './vitality';
 
-const base = { hp: { current: 10, max: 10 }, injuryTestPending: false, terminal: false };
+const base = { hp: { current: 10, max: 10 }, injuryTestPending: false };
 
 describe('vitalidade (sem Ferimentos)', () => {
   it('dano reduz PV e chegar a 0 deixa Teste de Lesão pendente', () => {
@@ -18,9 +18,9 @@ describe('vitalidade (sem Ferimentos)', () => {
     expect(setMaxHp(base, 14).hp).toEqual({ current: 14, max: 14 });
   });
 
-  it('ficha antiga com Ferimentos e Marcos carrega sem esses campos', () => {
+  it('ficha antiga com Ferimentos, Marcos e terminal carrega sem esses campos', () => {
     const old = { hp: { current: 5, max: 12 }, wounds: { físico: 2, mental: 1 }, halfMarker: { value: 6 }, pendingWoundChoices: 1, terminal: true };
     const state = normalizeVitality(old as never);
-    expect(state).toEqual({ hp: { current: 5, max: 12 }, injuryTestPending: false, terminal: true });
+    expect(state).toEqual({ hp: { current: 5, max: 12 }, injuryTestPending: false });
   });
 });

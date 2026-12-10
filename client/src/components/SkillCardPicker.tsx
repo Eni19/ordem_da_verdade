@@ -329,19 +329,22 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
     };
     loop();
 
-    // Ponteiro: inclina, arrasta para trocar de carta, clica para escolher
+    // Ponteiro: inclina, arrasta para trocar de carta, clica para escolher.
+    // Cada arrasto passa no máximo uma carta, e só depois de andar boa parte da largura.
     let dragStart: number | null = null;
     let dragged = false;
+    const dragThreshold = () => Math.max(90, Math.min(160, renderer.domElement.clientWidth * 0.18));
     const setPointer = (e: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
       live.current.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1));
     };
     const onMove = (e: PointerEvent) => {
       setPointer(e);
-      if (dragStart !== null && Math.abs(e.clientX - dragStart) > 50) {
+      if (dragStart === null) return;
+      if (Math.abs(e.clientX - dragStart) > 12) dragged = true; // já não é um clique
+      if (Math.abs(e.clientX - dragStart) > dragThreshold()) {
         go(e.clientX < dragStart ? 1 : -1);
-        dragStart = e.clientX;
-        dragged = true;
+        dragStart = null; // solta só no pointerup: um gesto, uma carta
       }
     };
     const onDown = (e: PointerEvent) => {
@@ -363,15 +366,27 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
       else setIndex(hitIndex);
     };
     const onLeave = () => live.current.pointer.set(0, 0);
-    let wheelLock = 0;
+    // Roda/trackpad: soma o deslocamento e troca uma carta a cada ~1 clique de roda. Depois de
+    // trocar, espera o gesto parar (sem eventos por 250 ms) para a inércia do trackpad não
+    // passar várias cartas seguidas.
+    let wheelAcc = 0;
+    let wheelLast = 0;
+    let wheelLocked = false;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const now = performance.now();
-      if (now - wheelLock < 220) return;
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(delta) < 4) return;
-      wheelLock = now;
-      go(delta > 0 ? 1 : -1);
+      const gap = now - wheelLast;
+      wheelLast = now;
+      if (gap > 250) wheelLocked = false; // gesto anterior terminou
+      if (gap > 800) wheelAcc = 0; // deslocamento antigo não conta
+      if (wheelLocked) return;
+      const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; // linhas/páginas → px
+      const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
+      wheelAcc += delta;
+      if (Math.abs(wheelAcc) < 90) return;
+      go(wheelAcc > 0 ? 1 : -1);
+      wheelAcc = 0;
+      wheelLocked = true;
     };
     const el = renderer.domElement;
     el.addEventListener('pointermove', onMove);
@@ -483,25 +498,26 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
       {/* Texto da carta atual + escolher */}
       {current && (
         <div className="px-4 pb-4 md:px-8 md:pb-6">
-          <div className="max-w-2xl mx-auto border border-primary/40 bg-black/70 p-4 space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-2xl md:text-3xl uppercase leading-none" style={{ color: current.card.color }}>
+          {/* altura fixa: o texto rola por dentro e a cena (e as setas) não mudam de lugar */}
+          <div className="max-w-2xl mx-auto border border-primary/40 bg-black/70 p-4 h-56 md:h-52 flex flex-col gap-2">
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-display text-2xl md:text-3xl uppercase leading-none truncate min-w-0" style={{ color: current.card.color }}>
                 {current.card.name}
               </span>
-              <span className="font-mono text-xs text-white/40">
+              <span className="font-mono text-xs text-white/40 shrink-0">
                 {index + 1}/{entries.length}
               </span>
               <button
                 type="button"
                 onClick={choose}
                 disabled={current.known || choosing}
-                className="ml-auto h-9 px-4 flex items-center gap-1.5 font-display text-lg uppercase bg-primary text-black hover:brightness-110 disabled:bg-zinc-800 disabled:text-zinc-500 transition"
+                className="ml-auto shrink-0 h-9 px-4 flex items-center gap-1.5 font-display text-lg uppercase bg-primary text-black hover:brightness-110 disabled:bg-zinc-800 disabled:text-zinc-500 transition"
               >
                 {current.known ? 'Já na ficha' : <><Plus size={16} /> Escolher</>}
               </button>
             </div>
             {ability ? (
-              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
                 <p className="font-mono text-sm text-white/85 leading-relaxed">{ability.base}</p>
                 <p className="font-mono text-[13px] text-white/55 leading-relaxed">
                   <span className="uppercase font-bold">Aprimorado:</span> {ability.aprimorado}
