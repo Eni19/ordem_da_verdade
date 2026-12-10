@@ -63,13 +63,16 @@ const FALLBACK_ACCENT = '#ff06ab';
 const insanityAccent = () =>
   (typeof document !== 'undefined' && getComputedStyle(document.documentElement).getPropertyValue('--insanity').trim()) || FALLBACK_ACCENT;
 
+// Em teste: todos os dados no amarelo neon #eaff00 (tórax, contorno em rabisco, rolos e janela do teste).
+// Cores por tamanho de antes: d4 #c8ff3a, d6 #ff06ab, d8 #ff1744, d10 #3dfcff, d12 #ffb13d, d20 #f4f0ff
+const DICE_YELLOW = '#eaff00';
 export const DIE_NEON: Record<number, string> = {
-  4: '#c8ff3a',
-  6: '#ff06ab',
-  8: '#ff1744',
-  10: '#3dfcff',
-  12: '#ffb13d',
-  20: '#f4f0ff',
+  4: DICE_YELLOW,
+  6: DICE_YELLOW,
+  8: DICE_YELLOW,
+  10: DICE_YELLOW,
+  12: DICE_YELLOW,
+  20: DICE_YELLOW,
 };
 
 const vertexShader = /* glsl */ `
@@ -305,7 +308,8 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
   bg.renderOrder = -1;
   scene.add(bg);
 
-  const OUTLINE_ACCENT = new THREE.Color(insanityAccent()).convertLinearToSRGB();
+  // contorno em rabisco na cor dos dados (em teste: amarelo neon); antes seguia a cor tema, insanityAccent()
+  const OUTLINE_ACCENT = new THREE.Color(DICE_YELLOW).convertLinearToSRGB();
   // ---------- pós: contorno em rabisco nos dados (skill scribble-outline) ----------
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));

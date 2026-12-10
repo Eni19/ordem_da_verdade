@@ -211,174 +211,6 @@ export default function InsanityPanel({
         }`}
       >
         <div className="p-4 space-y-6">
-          {/* Insanities Section */}
-          <div>
-            <div className="flex items-center justify-between mb-3 border-b-2 border-(--insanity) pb-2">
-              <h3 className="font-display text-lg text-(--insanity) uppercase">Fobias e Manias</h3>
-              <button
-                onClick={() => setShowInsanityForm((prev) => !prev)}
-                className="bg-(--insanity) text-black font-bold px-2 py-1 hover:bg-(--insanity) transition-colors flex items-center gap-1 text-xs uppercase"
-              >
-                <Plus size={14} />
-                Adicionar
-              </button>
-            </div>
-
-            <div className="space-y-3 mb-4">
-              {insanities.map((insanity) => (
-                <div key={insanity.id} className="bg-black border-2 border-(--insanity) p-2 space-y-1">
-                  <div className="flex justify-between items-start">
-                    <input
-                      type="text"
-                      value={insanity.name}
-                      onChange={(e) => onInsanityUpdate(insanity.id, { ...insanity, name: e.target.value })}
-                      className="bg-black text-(--insanity) text-sm font-bold border-b border-(--insanity) outline-none flex-1"
-                      placeholder="Nome"
-                    />
-                    <div className="ml-2 text-[10px] px-2 py-0.5 uppercase font-bold text-(--insanity) border border-(--insanity) rounded">{insanity.type}</div>
-                    <button onClick={() => onInsanityRemove(insanity.id)} className="text-(--insanity) hover:text-(--insanity) ml-2">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                  <textarea
-                    value={insanity.description}
-                    onChange={(e) => onInsanityUpdate(insanity.id, { ...insanity, description: e.target.value })}
-                    onInput={(e) => autoResizeTextarea(e.currentTarget)}
-                    className="w-full bg-black text-(--insanity) text-xs border border-(--insanity) p-1 outline-none resize-none overflow-hidden"
-                    rows={2}
-                    placeholder="Descrição"
-                  />
-                  <div className="mt-2 space-y-1">
-                    {insanity.type === 'fobia' && (
-                      <div className="flex gap-1">
-                        <button
-                          onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'fobia-mestre')}
-                          className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
-                          title="Invocar pelo Mestre: sofre o efeito de medo"
-                        >
-                          Invocar (Mestre)
-                        </button>
-                        <button
-                          onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'fobia-jogador')}
-                          className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
-                          title="Invocar pelo Jogador: sofre o efeito de medo"
-                        >
-                          Invocar (Jogador)
-                        </button>
-                      </div>
-                    )}
-                    {insanity.type === 'mania' && (
-                      <>
-                        <div className="flex justify-between items-center bg-[#2a0622]/30 px-2 py-1 border border-(--insanity)/50 mb-1">
-                          <span className="text-[10px] text-(--insanity) uppercase font-bold">Compulsões</span>
-                          <div className="flex gap-1">
-                            {[0, 1, 2].map((idx) => (
-                              <div
-                                key={idx}
-                                className={`w-3 h-3 border border-(--insanity) rounded-full transition-colors ${
-                                  (insanity.compulsoes || 0) > idx ? 'bg-(--insanity)' : 'bg-transparent'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                        <div className="flex gap-1">
-                          <button
-                            onClick={() => {
-                              if (onInsanityInvoke) onInsanityInvoke(insanity, 'mania-complicacao');
-                              onToggle();
-                            }}
-                            className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
-                            title="Gerou complicação (invocar): fecha o painel"
-                          >
-                            Invocar
-                          </button>
-                          <button
-                            onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'mania-influencia')}
-                            className="w-8 flex-shrink-0 bg-(--insanity) text-black font-bold py-1 flex items-center justify-center hover:bg-(--insanity)"
-                            title="Influenciou Ações: Ganha 1 Ponto de Compulsão"
-                          >
-                            <Plus size={14} />
-                          </button>
-                        </div>
-                      </>
-                    )}
-                    {insanity.type === 'surto' && (
-                      <button
-                        onClick={() => onInsanityInvoke && onInsanityInvoke(insanity)}
-                        className="w-full bg-(--insanity) text-black font-bold py-1 uppercase text-xs hover:bg-(--insanity)"
-                      >
-                        Invocar Surto
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Add Insanity */}
-            {showInsanityForm && (
-              <div className="space-y-2 border border-(--insanity) p-2 bg-[#2a0622]/10">
-                <input
-                  type="text"
-                  value={newInsanityName}
-                  onChange={(e) => setNewInsanityName(e.target.value)}
-                  className="w-full bg-black text-(--insanity) text-sm border border-(--insanity) p-2 outline-none"
-                  placeholder="Nova Insanidade"
-                />
-                <textarea
-                  value={newInsanityDesc}
-                  onChange={(e) => setNewInsanityDesc(e.target.value)}
-                  onInput={(e) => autoResizeTextarea(e.currentTarget)}
-                  className="w-full bg-black text-(--insanity) text-sm border border-(--insanity) p-2 outline-none resize-none overflow-hidden"
-                  rows={2}
-                  placeholder="Descrição"
-                />
-                <div className="flex items-center gap-2 text-xs uppercase font-bold">
-                  <div className="text-[10px] text-(--insanity)">Tipo:</div>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setNewInsanityType('fobia')}
-                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'fobia' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
-                    >
-                      Fobia
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewInsanityType('mania')}
-                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'mania' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
-                    >
-                      Mania
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewInsanityType('surto')}
-                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'surto' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
-                    >
-                      Surto
-                    </button>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={addInsanity}
-                    className="flex-1 bg-(--insanity) text-black font-bold py-1 hover:bg-(--insanity) transition-colors flex items-center justify-center gap-1 text-xs uppercase"
-                  >
-                    <Plus size={14} />
-                    Salvar
-                  </button>
-                  <button
-                    onClick={() => setShowInsanityForm(false)}
-                    className="flex-1 border border-(--insanity) text-(--insanity) font-bold py-1 hover:bg-(--insanity) hover:text-black transition-colors text-xs uppercase"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
           {/* Insanidade: um bloco só — grau, tórax com a reserva em 3D e os comandos colados nele */}
           <div
             className={`border bg-black transition-colors duration-500 ${
@@ -561,6 +393,174 @@ export default function InsanityPanel({
               <p className="px-2 py-1.5 border-t border-(--insanity)/30 text-[11px] font-mono text-yellow-300 leading-snug">
                 Ruptura: a reserva acabou no último grau. O personagem sai do controle do jogador; o destino fica com a história.
               </p>
+            )}
+          </div>
+
+          {/* Insanities Section */}
+          <div>
+            <div className="flex items-center justify-between mb-3 border-b-2 border-(--insanity) pb-2">
+              <h3 className="font-display text-lg text-(--insanity) uppercase">Fobias e Manias</h3>
+              <button
+                onClick={() => setShowInsanityForm((prev) => !prev)}
+                className="bg-(--insanity) text-black font-bold px-2 py-1 hover:bg-(--insanity) transition-colors flex items-center gap-1 text-xs uppercase"
+              >
+                <Plus size={14} />
+                Adicionar
+              </button>
+            </div>
+
+            <div className="space-y-3 mb-4">
+              {insanities.map((insanity) => (
+                <div key={insanity.id} className="bg-black border-2 border-(--insanity) p-2 space-y-1">
+                  <div className="flex justify-between items-start">
+                    <input
+                      type="text"
+                      value={insanity.name}
+                      onChange={(e) => onInsanityUpdate(insanity.id, { ...insanity, name: e.target.value })}
+                      className="bg-black text-(--insanity) text-sm font-bold border-b border-(--insanity) outline-none flex-1"
+                      placeholder="Nome"
+                    />
+                    <div className="ml-2 text-[10px] px-2 py-0.5 uppercase font-bold text-(--insanity) border border-(--insanity) rounded">{insanity.type}</div>
+                    <button onClick={() => onInsanityRemove(insanity.id)} className="text-(--insanity) hover:text-(--insanity) ml-2">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <textarea
+                    value={insanity.description}
+                    onChange={(e) => onInsanityUpdate(insanity.id, { ...insanity, description: e.target.value })}
+                    onInput={(e) => autoResizeTextarea(e.currentTarget)}
+                    className="w-full bg-black text-(--insanity) text-xs border border-(--insanity) p-1 outline-none resize-none overflow-hidden"
+                    rows={2}
+                    placeholder="Descrição"
+                  />
+                  <div className="mt-2 space-y-1">
+                    {insanity.type === 'fobia' && (
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'fobia-mestre')}
+                          className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
+                          title="Invocar pelo Mestre: sofre o efeito de medo"
+                        >
+                          Invocar (Mestre)
+                        </button>
+                        <button
+                          onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'fobia-jogador')}
+                          className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
+                          title="Invocar pelo Jogador: sofre o efeito de medo"
+                        >
+                          Invocar (Jogador)
+                        </button>
+                      </div>
+                    )}
+                    {insanity.type === 'mania' && (
+                      <>
+                        <div className="flex justify-between items-center bg-[#2a0622]/30 px-2 py-1 border border-(--insanity)/50 mb-1">
+                          <span className="text-[10px] text-(--insanity) uppercase font-bold">Compulsões</span>
+                          <div className="flex gap-1">
+                            {[0, 1, 2].map((idx) => (
+                              <div
+                                key={idx}
+                                className={`w-3 h-3 border border-(--insanity) rounded-full transition-colors ${
+                                  (insanity.compulsoes || 0) > idx ? 'bg-(--insanity)' : 'bg-transparent'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => {
+                              if (onInsanityInvoke) onInsanityInvoke(insanity, 'mania-complicacao');
+                              onToggle();
+                            }}
+                            className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
+                            title="Gerou complicação (invocar): fecha o painel"
+                          >
+                            Invocar
+                          </button>
+                          <button
+                            onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'mania-influencia')}
+                            className="w-8 flex-shrink-0 bg-(--insanity) text-black font-bold py-1 flex items-center justify-center hover:bg-(--insanity)"
+                            title="Influenciou Ações: Ganha 1 Ponto de Compulsão"
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {insanity.type === 'surto' && (
+                      <button
+                        onClick={() => onInsanityInvoke && onInsanityInvoke(insanity)}
+                        className="w-full bg-(--insanity) text-black font-bold py-1 uppercase text-xs hover:bg-(--insanity)"
+                      >
+                        Invocar Surto
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Add Insanity */}
+            {showInsanityForm && (
+              <div className="space-y-2 border border-(--insanity) p-2 bg-[#2a0622]/10">
+                <input
+                  type="text"
+                  value={newInsanityName}
+                  onChange={(e) => setNewInsanityName(e.target.value)}
+                  className="w-full bg-black text-(--insanity) text-sm border border-(--insanity) p-2 outline-none"
+                  placeholder="Nova Insanidade"
+                />
+                <textarea
+                  value={newInsanityDesc}
+                  onChange={(e) => setNewInsanityDesc(e.target.value)}
+                  onInput={(e) => autoResizeTextarea(e.currentTarget)}
+                  className="w-full bg-black text-(--insanity) text-sm border border-(--insanity) p-2 outline-none resize-none overflow-hidden"
+                  rows={2}
+                  placeholder="Descrição"
+                />
+                <div className="flex items-center gap-2 text-xs uppercase font-bold">
+                  <div className="text-[10px] text-(--insanity)">Tipo:</div>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setNewInsanityType('fobia')}
+                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'fobia' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
+                    >
+                      Fobia
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewInsanityType('mania')}
+                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'mania' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
+                    >
+                      Mania
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewInsanityType('surto')}
+                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'surto' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
+                    >
+                      Surto
+                    </button>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={addInsanity}
+                    className="flex-1 bg-(--insanity) text-black font-bold py-1 hover:bg-(--insanity) transition-colors flex items-center justify-center gap-1 text-xs uppercase"
+                  >
+                    <Plus size={14} />
+                    Salvar
+                  </button>
+                  <button
+                    onClick={() => setShowInsanityForm(false)}
+                    className="flex-1 border border-(--insanity) text-(--insanity) font-bold py-1 hover:bg-(--insanity) hover:text-black transition-colors text-xs uppercase"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </div>
