@@ -6,7 +6,7 @@ import SkillsList from '@/components/SkillsList';
 import DiceRoller from '@/components/DiceRoller';
 import VitalStats from '@/components/VitalStats';
 import Pericias from '@/components/Pericias';
-import HopeCounter from '@/components/HopeCounter';
+import NeuralProfile from '@/components/NeuralProfile';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import EvasionPanel, { type EvasionProtection } from '@/components/EvasionPanel';
 import { ActiveDefenseOverlay, type ActiveDefenseWeaponOption } from '@/components/ActiveDefenseOverlay';
@@ -24,7 +24,7 @@ import RitualsPanel from '@/components/RitualsPanel';
 import ConjurationOverlay from '@/components/ConjurationOverlay';
 import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
-import ProfilePanel, { ProfileSelect } from '@/components/ProfilePanel';
+import { ProfileSelect } from '@/components/ProfilePanel';
 import { PERICIA_IDS } from '@/data/pericias';
 import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
 import SkillCardPicker from '@/components/SkillCardPicker';
@@ -54,28 +54,14 @@ import PavorGradient from '@/components/PavorGradient';
 import { runPavorWave } from '@/utils/pavorWave';
 import type { Card, HandGrade, SpellEffect } from '@/utils/pokerLogic';
 import {
-  MAX_WOUNDS,
-  WOUND_LABELS,
-  addWound,
   applyDamage,
   applyHealing,
-  chooseWound,
-  createHalfMarker,
-  getWoundDie,
-  moveHalfMarker,
   normalizeVitality,
-  reactivateHalfMarker,
-  removeWound,
   setCurrentHp,
   setMaxHp,
-  totalWounds,
-  type HalfMarker,
   type VitalityState,
-  type WoundAttribute,
-  type Wounds,
 } from '@/utils/vitality';
 import type { VitalityHandlers } from '@/components/VitalityTracker';
-import WoundChoiceModal, { WOUND_COLORS } from '@/components/WoundChoiceModal';
 import {
   INSANITY_DIE_FONT,
   getAttributeStep,
@@ -270,11 +256,8 @@ interface CharacterData {
   paranormalPowers: ParanormalPower[];
   rituals: Ritual[];
   pavor: Pavor;
-  wounds: Wounds;
-  halfMarker: HalfMarker | null; // Marco de Metade (null = indisponível)
-  pendingWoundChoices: number; // Ferimentos aguardando escolha de atributo
   injuryTestPending: boolean;
-  terminal: boolean; // quarto Ferimento: fora de combate
+  terminal: boolean; // fora de combate (marcado à mão)
   profile: ProfileState; // perfil psicológico e recursos da cena (ímpeto, análise)
 }
 
@@ -293,8 +276,6 @@ interface SkillRollRequest {
   modifier?: number;
   pavorDie?: number | null;
   forceInterference?: 20 | 1;
-  woundDie?: number | null;
-  woundColor?: string;
   bonusDiceSides?: number[];
 }
 
@@ -349,9 +330,6 @@ const createDefaultCharacter = (): CharacterData => ({
   paranormalPowers: [],
   rituals: [],
   pavor: { active: false, source: 'insanidade' },
-  wounds: { físico: 0, mental: 0 },
-  halfMarker: createHalfMarker(20),
-  pendingWoundChoices: 0,
   injuryTestPending: false,
   terminal: false,
   profile: createProfileState(),
@@ -856,12 +834,6 @@ export default function CharacterSheet() {
     }));
   };
 
-  // Dado de Ferimento do atributo usado no teste (Físico ← Ferimentos Físicos, Mental ← Mente)
-  const getWoundRollInfo = (attribute: AttributeKey) => {
-    if (attribute !== 'físico' && attribute !== 'mental') return { woundDie: null };
-    return { woundDie: getWoundDie(character.wounds[attribute]), woundColor: WOUND_COLORS[attribute] };
-  };
-
   const handleRollPericia = (
     id: string,
     selectedAttribute: keyof CharacterData['attributes'],
@@ -885,7 +857,6 @@ export default function CharacterSheet() {
       trainingDie,
       modifier: 0,
       pavorDie,
-      ...getWoundRollInfo(selectedAttributeKey),
       bonusDiceSides: [...bonusDiceSides, ...takePendingBonusDice()],
     });
   };
@@ -913,7 +884,6 @@ export default function CharacterSheet() {
       damageDiceSides: weapon.damageDiceSides,
       modifier: 0,
       pavorDie,
-      ...getWoundRollInfo(attributeKey),
       bonusDiceSides: takePendingBonusDice(),
     });
 
@@ -940,12 +910,9 @@ export default function CharacterSheet() {
     });
   };
 
-  // Vitalidade, Marcos e Ferimentos: toda a regra fica em utils/vitality
+  // Vitalidade: toda a regra fica em utils/vitality
   const pickVitality = (c: CharacterData): VitalityState => ({
     hp: c.hp,
-    halfMarker: c.halfMarker,
-    wounds: c.wounds,
-    pendingWoundChoices: c.pendingWoundChoices,
     injuryTestPending: c.injuryTestPending,
     terminal: c.terminal,
   });
@@ -967,17 +934,9 @@ export default function CharacterSheet() {
     onHeal: (amount) => updateVitality((s) => applyHealing(s, amount)),
     onSetCurrent: (value) => updateVitality((s) => setCurrentHp(s, value)),
     onSetMax: (value) => updateVitality((s) => setMaxHp(s, value)),
-    onMoveHalfMarker: (value) => updateVitality((s) => moveHalfMarker(s, value)),
-    onReactivateHalfMarker: () => updateVitality(reactivateHalfMarker),
     onResolveInjuryTest: () => updateVitality((s) => ({ ...s, injuryTestPending: false })),
     onSetTerminal: (terminal) => updateVitality((s) => ({ ...s, terminal })),
   };
-
-  const handleChooseWound = (attribute: WoundAttribute) => updateVitality((s) => chooseWound(s, attribute));
-
-  // Ajuste manual pelo quadrado do Ferimento no atributo (não mexe em PV nem nos Marcos)
-  const handleWoundChange = (attribute: WoundAttribute, delta: 1 | -1) =>
-    updateVitality((s) => (delta > 0 ? addWound(s, attribute) : removeWound(s, attribute)));
 
   const handleHopeChange = (value: number) => {
     setCharacter({ ...character, hope: value });
@@ -1967,23 +1926,20 @@ export default function CharacterSheet() {
               }
             />
           </div>
-          <div className="w-full md:w-56 md:pr-4 flex-shrink-0 flex flex-col">
-            <HopeCounter
-              current={character.hope}
-              onChange={handleHopeChange}
+          {/* Esperança + perfil: o cérebro acende com o recurso. No desktop ocupa a altura da
+              caixa de vitalidade ao lado (textos dos cantos alinhados com ela). */}
+          <div className="w-full md:w-72 md:pr-4 flex-shrink-0 flex">
+            <NeuralProfile
+              hope={character.hope}
+              onHopeChange={handleHopeChange}
+              profile={character.profile}
+              coreRank={coreRank}
+              skills={character.skills}
+              pd={character.sanity.current}
+              onChange={(next) => setCharacter((prev) => ({ ...prev, profile: next }))}
+              onSpendPD={spendPD}
+              onNewScene={handleNewScene}
             />
-            {/* Ímpeto (Executor) / Análise (Analista) / Prontidão (Vigilante) */}
-            <div className="mt-2 flex-1 flex flex-col">
-              <ProfilePanel
-                profile={character.profile}
-                coreRank={coreRank}
-                skills={character.skills}
-                pd={character.sanity.current}
-                onChange={(next) => setCharacter((prev) => ({ ...prev, profile: next }))}
-                onSpendPD={spendPD}
-                onNewScene={handleNewScene}
-              />
-            </div>
           </div>
         </div>
       </div>
@@ -2001,18 +1957,6 @@ export default function CharacterSheet() {
                 value={character.attributes[attr]}
                 dieColor={pavorDie ? PAVOR_THEME_COLOR : '#ff1744'}
                 onChange={(val) => handleAttributeChange(attr, val)}
-                woundDie={
-                  attr === 'físico' ? getWoundDie(character.wounds.físico)
-                    : attr === 'mental' ? getWoundDie(character.wounds.mental)
-                      : null
-                }
-                woundColor={attr === 'mental' ? WOUND_COLORS.mental : WOUND_COLORS.físico}
-                woundLabel={attr === 'mental' ? WOUND_LABELS.mental : WOUND_LABELS.físico}
-                woundCount={attr === 'mental' ? character.wounds.mental : character.wounds.físico}
-                canIncreaseWound={totalWounds(character.wounds) < MAX_WOUNDS}
-                onWoundChange={(delta) => {
-                  if (attr === 'físico' || attr === 'mental') handleWoundChange(attr, delta);
-                }}
               />
             ))}
           </div>
@@ -2061,7 +2005,9 @@ export default function CharacterSheet() {
         </div>
 
         {/* Right Column - Dice */}
-        <div ref={diceRollerRef} className="flex-shrink-0 w-full md:w-56 pr-0 md:pr-4">
+        {/* No desktop a coluna não dita a altura da linha: rola por dentro */}
+        <div ref={diceRollerRef} className="flex-shrink-0 w-full md:w-56 md:relative">
+          <div className="md:absolute md:inset-0 md:pr-4 md:overflow-y-auto scrollbar-hide">
           <DiceRoller
             rollRequest={delayedRoll}
             damageRollRequest={delayedDamageRoll}
@@ -2070,6 +2016,7 @@ export default function CharacterSheet() {
             canEmbracePavor={character.sanity.current >= PAVOR_EMBRACE_COST}
             profileTools={diceProfileTools}
           />
+          </div>
         </div>
       </div>
 
@@ -2091,15 +2038,6 @@ export default function CharacterSheet() {
         passiveEvasion={totalEvasion}
         meleeWeapons={meleeWeaponOptions}
       />
-
-      {/* Escolha do atributo de cada Ferimento gerado ao atravessar um Marco */}
-      {character.pendingWoundChoices > 0 && (
-        <WoundChoiceModal
-          wounds={character.wounds}
-          pendingCount={character.pendingWoundChoices}
-          onChoose={handleChooseWound}
-        />
-      )}
 
       {/* Character Manager Modal */}
       <CharacterManager

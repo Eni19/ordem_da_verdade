@@ -1,14 +1,12 @@
-import { useRef, type ReactNode } from 'react';
-import { Minus, Plus, RotateCcw, Skull } from 'lucide-react';
+import { type ReactNode } from 'react';
+import { Minus, Plus, Skull } from 'lucide-react';
 import type { VitalityState } from '@/utils/vitality';
 
 export interface VitalityHandlers {
   onDamage: (amount: number) => void;
   onHeal: (amount: number) => void;
-  onSetCurrent: (value: number) => void; // correção manual: não gera Ferimentos
+  onSetCurrent: (value: number) => void; // correção manual
   onSetMax: (value: number) => void;
-  onMoveHalfMarker: (value: number) => void;
-  onReactivateHalfMarker: () => void;
   onResolveInjuryTest: () => void;
   onSetTerminal: (terminal: boolean) => void;
 }
@@ -26,23 +24,13 @@ export default function VitalityTracker({
   onHeal,
   onSetCurrent,
   onSetMax,
-  onMoveHalfMarker,
-  onReactivateHalfMarker,
   onResolveInjuryTest,
   onSetTerminal,
   aside,
 }: VitalityTrackerProps) {
-  const { hp, halfMarker, injuryTestPending, terminal } = vitality;
-  const barRef = useRef<HTMLDivElement>(null);
-  const draggingRef = useRef(false);
+  const { hp, injuryTestPending, terminal } = vitality;
 
   const percent = (value: number) => (hp.max > 0 ? Math.max(0, Math.min(100, (value / hp.max) * 100)) : 0);
-
-  const markerValueFromPointer = (clientX: number) => {
-    const rect = barRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return null;
-    return Math.round(((clientX - rect.left) / rect.width) * hp.max);
-  };
 
   return (
     <div className="space-y-1">
@@ -50,17 +38,6 @@ export default function VitalityTracker({
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <label className="font-display text-lg leading-none text-primary uppercase">Vitalidade</label>
         <div className="flex items-center gap-2 flex-wrap justify-end">
-          {(!halfMarker || !halfMarker.active) && (
-            <button
-              type="button"
-              onClick={onReactivateHalfMarker}
-              className="flex items-center gap-1 border border-yellow-500/70 text-yellow-400 hover:bg-yellow-500/10 hover:text-yellow-300 text-[10px] font-bold uppercase px-1.5 h-6 transition-colors"
-              title="Inicia um novo período: o marco volta a ser a metade dos PV atuais"
-            >
-              <RotateCcw size={11} />
-              Reativar marco
-            </button>
-          )}
           {injuryTestPending && (
             <span className="flex items-center gap-1 border border-yellow-500 bg-yellow-500/10 text-yellow-400 text-[10px] font-bold uppercase px-1.5 h-6 animate-pulse">
               Teste de Lesão pendente
@@ -115,7 +92,7 @@ export default function VitalityTracker({
             type="number"
             value={hp.current}
             onChange={(e) => onSetCurrent(parseInt(e.target.value) || 0)}
-            title="Correção manual dos PV atuais (não gera Ferimentos)"
+            title="Correção manual dos PV atuais"
             style={numberStyle}
             className="w-12 h-10 bg-input border-2 border-primary text-primary text-center focus:outline-none focus:ring-2 focus:ring-primary text-sm p-1"
             min="0"
@@ -137,49 +114,11 @@ export default function VitalityTracker({
         {aside && <div className="ml-auto">{aside}</div>}
       </div>
 
-      {/* Barra de PV com os Marcos */}
+      {/* Barra de PV */}
       <div className="pt-4">
-        <div ref={barRef} className="relative w-full bg-black border border-primary h-3">
+        <div className="relative w-full bg-black border border-primary h-3">
           <div className="bg-primary h-full transition-all duration-300" style={{ width: `${percent(hp.current)}%` }} />
-
-          {/* Marco de Metade: arrastável */}
-          {halfMarker && (
-            <div
-              className="absolute -top-4 bottom-[-4px] -translate-x-1/2 flex flex-col items-center touch-none select-none cursor-ew-resize group"
-              style={{ left: `${percent(halfMarker.value)}%` }}
-              onPointerDown={(e) => {
-                draggingRef.current = true;
-                e.currentTarget.setPointerCapture(e.pointerId);
-              }}
-              onPointerMove={(e) => {
-                if (!draggingRef.current) return;
-                const value = markerValueFromPointer(e.clientX);
-                if (value !== null && value !== halfMarker.value) onMoveHalfMarker(value);
-              }}
-              onPointerUp={(e) => {
-                draggingRef.current = false;
-                e.currentTarget.releasePointerCapture(e.pointerId);
-              }}
-              title={
-                halfMarker.active
-                  ? `Marco de Metade em ${halfMarker.value} PV (arraste para ajustar)`
-                  : `Marco de Metade consumido (${halfMarker.value} PV). Reative para um novo período.`
-              }
-            >
-              <span
-                className={`text-[9px] font-mono font-bold leading-none px-0.5 ${
-                  halfMarker.active ? 'bg-yellow-400 text-black' : 'bg-zinc-700 text-zinc-300 line-through'
-                }`}
-              >
-                {halfMarker.value}
-              </span>
-              <span
-                className={`w-0.5 flex-1 ${halfMarker.active ? 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.8)]' : 'bg-zinc-500 opacity-60'}`}
-              />
-            </div>
-          )}
         </div>
-
       </div>
     </div>
   );

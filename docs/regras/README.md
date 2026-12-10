@@ -67,7 +67,7 @@ Não "corrija" nenhuma delas por conta própria (regra do `AGENTS.md`): pergunte
 | Armadura | Pontos de armadura (−10 de dano por ponto) | Proteção leve/pesada que entra na Evasão e no Bloqueio |
 | Inventário | Nº de itens = valor de Físico; sobrecarga = −1 passo em Físico | Grid estilo Tetris; sobrecarga = −3 Defesa e −3 m |
 | Rituais | Pontuação alvo, teste de Ocultismo por fase | Mão de poker, círculo |
-| Ferimentos | "Testes de lesão/trauma" e tabelas de lesões (não descritas no livro) | Marcos de metade/zero, Ferimentos físico/mental, Teste de Lesão |
+| Ferimentos | "Testes de lesão/trauma" e tabelas de lesões (não descritas no livro) | Só Teste de Lesão ao chegar a 0 PV. Ferimentos (marcos, Dado de Ferimento, Marca 4) retirados em 2026-12-10 |
 | Insanidade (`13-insanidade`, autor) | Reserva de dados apostados, 6 graus (d4 → d20), Trauma ao zerar PD, Forçar o Limite, Ruptura | Dado de sanidade ajustado à mão, Pavor (mesma regra de descarte), Vencendo/Abraçando o Pavor, lista fobia/mania/surto. Perguntas em aberto no próprio arquivo |
 | Esperança | Não existe nos livros | Implementada (Codex Veritatis) |
 

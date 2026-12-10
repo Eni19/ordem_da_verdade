@@ -47,7 +47,7 @@ export default function VitalStats({
 
   return (
     <div className="card-occult space-y-3">
-      {/* Vitalidade: PV, Marcos de Ferimento e Ferimentos */}
+      {/* Vitalidade: PV */}
       <VitalityTracker vitality={vitality} {...vitalityHandlers} aside={vitalityAside} />
 
       {/* Determinação */}

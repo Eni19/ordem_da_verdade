@@ -27,10 +27,6 @@ interface SkillRollRequest {
   damageDiceCount?: number;
   damageDiceSides?: number;
   forceInterference?: 20 | 1;
-  // Dado de Ferimento do atributo usado (d6/d8/d10). Marca 4: se algum dos dois dados
-  // tirar 4, rola-se este dado e o valor é subtraído do resultado.
-  woundDie?: number | null;
-  woundColor?: string;
   // Dados extras escolhidos ao rolar a perícia (d4–d12), somados ao teste
   bonusDiceSides?: number[];
   // Dado de Pavor ativo: rola junto e anula os dados com valor menor que o dele
@@ -145,12 +141,10 @@ export default function DiceRoller({
   const [confirmingEmbrace, setConfirmingEmbrace] = useState(false);
   const pavorOvercome = pavorValue === 1;
   const [lastAttackWeapon, setLastAttackWeapon] = useState<SkillRollRequest | null>(null);
-  const [woundPenalty, setWoundPenalty] = useState<number | null>(null);
   // Dados extras do teste atual (escolhidos no menu da perícia)
   const [bonusDice, setBonusDice] = useState<BonusDie[]>([]);
   const bonusDiceRef = useRef<BonusDie[]>([]);
   bonusDiceRef.current = bonusDice;
-  const woundStripRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const disasterLoopRef = useRef<anime.AnimeInstance | null>(null);
 
@@ -177,18 +171,9 @@ export default function DiceRoller({
   // Valor somado pelo Dado de Pavor abraçado
   const embracedPavorBonus = () => (pavorEmbracedRef.current ? pavorValueRef.current ?? 0 : 0);
 
-  // Marca 4: um 4 (não anulado) no dado de Atributo ou de Perícia ativa o Dado de Ferimento do atributo
-  const rollWoundPenalty = (attributeRoll: number, trainingRoll: number): number | null => {
-    const die = rollRequest?.woundDie;
-    const fourStands = (value: number) => value === 4 && !isAnnulled(value);
-    if (!die || (!fourStands(attributeRoll) && !fourStands(trainingRoll))) return null;
-    return Math.floor(Math.random() * die) + 1;
-  };
-
   const buildSkillResult = (
     attributeRoll: number,
     trainingRoll: number,
-    penalty: number | null,
     bonus: BonusDie[] = bonusDiceRef.current,
   ): DiceResult => {
     const request = rollRequest!;
@@ -197,7 +182,6 @@ export default function DiceRoller({
     // Dados anulados pelo Pavor aparecem como 0
     const rolls = [attributeRoll, trainingRoll, ...bonus.map((die) => die.value)].map((v) => effectiveValue(v));
     if (modifier !== 0) rolls.push(modifier);
-    if (penalty !== null) rolls.push(-penalty);
 
     const formulaParts = [
       getAttributeRollConfig(request.attributeValue).formula,
@@ -207,7 +191,6 @@ export default function DiceRoller({
     if (modifier !== 0) {
       formulaParts.push(modifier > 0 ? `+ ${modifier}` : `- ${Math.abs(modifier)}`);
     }
-    if (penalty !== null) formulaParts.push(`- 1d${request.woundDie} (Ferimento)`);
     if (pavorValueRef.current !== null) {
       formulaParts.push(
         pavorEmbracedRef.current
@@ -218,7 +201,7 @@ export default function DiceRoller({
 
     return {
       formula: formulaParts.join(' ').replace('+ -', '- '),
-      total: effectiveValue(attributeRoll) + effectiveValue(trainingRoll) + bonusSum + embracedPavorBonus() + modifier - (penalty ?? 0),
+      total: effectiveValue(attributeRoll) + effectiveValue(trainingRoll) + bonusSum + embracedPavorBonus() + modifier,
       rolls,
       timestamp: new Date().toLocaleTimeString('pt-BR', {
         hour: '2-digit',
@@ -343,7 +326,6 @@ export default function DiceRoller({
     if (!rollRequest || isRolling) return;
 
     setIsReRolling(diceToReRoll);
-    setWoundPenalty(null);
     const animationDuration = 400;
     const startTime = Date.now();
 
@@ -387,9 +369,7 @@ export default function DiceRoller({
           triggerDisplayOutcome(newRolls[0], newRolls[1], criticalDice, criticalThreshold, true);
         }
 
-        const penalty = rollWoundPenalty(newRolls[0], newRolls[1]);
-        setWoundPenalty(penalty);
-        setHistory((prev) => [buildSkillResult(newRolls[0], newRolls[1], penalty), ...prev.slice(0, 4)]);
+        setHistory((prev) => [buildSkillResult(newRolls[0], newRolls[1]), ...prev.slice(0, 4)]);
 
         return newRolls;
       });
@@ -517,7 +497,6 @@ export default function DiceRoller({
 
     setDisplayMessage(null);
     setDisplayFlash(null);
-    setWoundPenalty(null);
     setPavorValue(null);
     pavorValueRef.current = null;
     setPavorEmbraced(false);
@@ -561,7 +540,7 @@ export default function DiceRoller({
       const finalRolls = [baseAttributeRoll, baseTrainingRoll];
       if (modifier !== 0) finalRolls.push(modifier);
 
-      // Dado de Pavor rola junto (antes do Ferimento: dados anulados não ativam a Marca 4)
+      // Dado de Pavor rola junto com o teste
       const pavor = rollRequest.pavorDie ? Math.floor(Math.random() * rollRequest.pavorDie) + 1 : null;
       setPavorValue(pavor);
       pavorValueRef.current = pavor;
@@ -574,8 +553,6 @@ export default function DiceRoller({
 
       setDisplayRolls(finalRolls);
 
-      const penalty = rollWoundPenalty(baseAttributeRoll, baseTrainingRoll);
-      setWoundPenalty(penalty);
       const bonus = (rollRequest.bonusDiceSides ?? []).map((sides, i) => ({
         id: i,
         sides,
@@ -583,7 +560,7 @@ export default function DiceRoller({
       }));
       setBonusDice(bonus);
       bonusDiceRef.current = bonus;
-      setHistory((prev) => [buildSkillResult(baseAttributeRoll, baseTrainingRoll, penalty, bonus), ...prev.slice(0, 4)]);
+      setHistory((prev) => [buildSkillResult(baseAttributeRoll, baseTrainingRoll, bonus), ...prev.slice(0, 4)]);
       setIsRolling(false);
     };
 
@@ -609,28 +586,6 @@ export default function DiceRoller({
       `${damageRollRequest.weaponName} - Dano`
     );
   }, [damageRollRequest, isRolling]);
-
-  // Marca 4: a faixa do Ferimento entra com um tranco
-  useEffect(() => {
-    if (woundPenalty === null || !woundStripRef.current) return;
-    anime({
-      targets: woundStripRef.current,
-      opacity: [0, 1],
-      translateY: [-8, 0],
-      scale: [1.15, 1],
-      duration: 450,
-      easing: 'easeOutBack',
-    });
-    const fours = containerRef.current?.querySelectorAll('.dice-wound-four');
-    if (fours?.length) {
-      anime({
-        targets: fours,
-        translateX: [0, -4, 4, -3, 3, 0],
-        duration: 400,
-        easing: 'easeInOutSine',
-      });
-    }
-  }, [woundPenalty]);
 
   // Elementos do painel usados pelos efeitos de Crítico e Desastre
   const getFxTargets = () => {
@@ -793,12 +748,9 @@ export default function DiceRoller({
     if (!canClickPavor || !canEmbracePavor || !onEmbracePavor?.()) return;
     pavorEmbracedRef.current = true;
     setPavorEmbraced(true);
-    // Dados que estavam anulados voltam a contar (e um 4 deles pode ativar a Marca 4)
-    const penalty = woundPenalty ?? rollWoundPenalty(displayRolls[0], displayRolls[1]);
-    setWoundPenalty(penalty);
     setHistory((prev) =>
       prev.length
-        ? [{ ...buildSkillResult(displayRolls[0], displayRolls[1], penalty), timestamp: prev[0].timestamp }, ...prev.slice(1)]
+        ? [{ ...buildSkillResult(displayRolls[0], displayRolls[1]), timestamp: prev[0].timestamp }, ...prev.slice(1)]
         : prev
     );
     const pavorDieEl = containerRef.current?.querySelector('.pavor-die');
@@ -812,7 +764,7 @@ export default function DiceRoller({
     ? effectiveValue(displayRolls[0], annulPavor) + effectiveValue(displayRolls[1], annulPavor)
       + bonusDice.reduce((sum, die) => sum + effectiveValue(die.value, annulPavor), 0)
       + (pavorEmbraced ? pavorValue ?? 0 : 0)
-      + (rollRequest!.modifier || 0) - (woundPenalty ?? 0)
+      + (rollRequest!.modifier || 0)
     : null;
   const customTotal = displayMode === 'custom' && displayRolls.length > 0
     ? displayRolls.reduce((a, b) => a + b, 0) + displayModifier
@@ -911,7 +863,7 @@ export default function DiceRoller({
   const rewriteCurrentResult = (attributeRoll: number, trainingRoll: number, bonus: BonusDie[]) => {
     setHistory((prev) =>
       prev.length
-        ? [{ ...buildSkillResult(attributeRoll, trainingRoll, woundPenalty, bonus), timestamp: prev[0].timestamp }, ...prev.slice(1)]
+        ? [{ ...buildSkillResult(attributeRoll, trainingRoll, bonus), timestamp: prev[0].timestamp }, ...prev.slice(1)]
         : prev
     );
   };
@@ -979,7 +931,6 @@ export default function DiceRoller({
     caption: string,
     detail: string,
   ) => {
-    const isFour = !isRolling && woundPenalty !== null && value === 4;
     const busy = isRolling || isReRolling === kind;
     const annulled = !busy && value !== undefined && isAnnulled(value, annulPavor);
     return (
@@ -994,12 +945,10 @@ export default function DiceRoller({
                 ? 'Prontidão: re-rolar este dado'
                 : 'Clique para re-rolar este dado'
           }
-          className={`dice-${kind} group relative w-full aspect-square max-w-[120px] bg-black border-2 overflow-hidden transition-shadow disabled:cursor-default ${isFour ? 'dice-wound-four' : ''}`}
+          className={`dice-${kind} group relative w-full aspect-square max-w-[120px] bg-black border-2 overflow-hidden transition-shadow disabled:cursor-default`}
           style={{
             borderColor: color,
-            boxShadow: isFour
-              ? `0 0 0 2px ${rollRequest?.woundColor ?? '#ff1744'}, 0 0 18px ${rollRequest?.woundColor ?? '#ff1744'}`
-              : prontidao !== 'off' && !prontidaoUsed.includes(kind) && hasSkillResult
+            boxShadow: prontidao !== 'off' && !prontidaoUsed.includes(kind) && hasSkillResult
                 ? `0 0 0 2px ${PROFILES.vigilante.color}, 0 0 16px ${PROFILES.vigilante.color}88`
                 : busy
                 ? `0 0 18px ${color}aa`
@@ -1054,7 +1003,7 @@ export default function DiceRoller({
     <div className="space-y-4" ref={containerRef}>
       {/* ================= DISPLAY DE TESTES ================= */}
       <div
-        className="display-panel relative overflow-hidden border-2 bg-black p-4 transition-colors duration-700"
+        className="display-panel relative overflow-hidden border-2 bg-black p-4 h-[27rem] flex flex-col transition-colors duration-700"
         style={{ borderColor: panelBorder }}
       >
         {/* Brilho de fundo do holograma */}
@@ -1072,7 +1021,8 @@ export default function DiceRoller({
           />
         </div>
 
-        <div className="relative">
+        {/* Altura fixa: o conteúdo variável rola dentro do painel e não empurra a página */}
+        <div className="relative flex flex-col flex-1 min-h-0">
           {/* Cabeçalho */}
           <div className="flex items-center justify-between gap-2 mb-3">
             <h3 className="font-display text-2xl leading-[0.75] text-primary uppercase">Testes</h3>
@@ -1086,7 +1036,7 @@ export default function DiceRoller({
           </div>
 
           {/* O que está sendo rolado */}
-          <div className="border-l-2 border-primary pl-2 mb-4 min-h-[38px]">
+          <div className="border-l-2 border-primary pl-2 mb-4 h-[38px] shrink-0 overflow-hidden">
             {displayMode === 'skill' && rollRequest ? (
               <>
                 <div className="font-display text-lg leading-none text-white uppercase truncate">{rollRequest.periciaName}</div>
@@ -1106,6 +1056,7 @@ export default function DiceRoller({
             )}
           </div>
 
+          <div className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {displayMode === 'skill' ? (
             <>
               {/* Dados do teste */}
@@ -1278,9 +1229,6 @@ export default function DiceRoller({
                   <span style={{ color: BONUS_COLOR }}> + {pavorValue} pavor</span>
                 )}
                 {rollRequest?.modifier ? ` ${rollRequest.modifier > 0 ? '+' : '−'} ${Math.abs(rollRequest.modifier)}` : ''}
-                {woundPenalty !== null && (
-                  <span style={{ color: rollRequest?.woundColor ?? '#ff1744' }}> − {woundPenalty} ferimento</span>
-                )}
               </div>
             )}
           </div>
@@ -1361,28 +1309,6 @@ export default function DiceRoller({
             </div>
           )}
 
-          {/* Marca 4: Ferimento */}
-          {displayMode === 'skill' && !isRolling && woundPenalty !== null && rollRequest && (
-            <div
-              ref={woundStripRef}
-              className="mb-3 flex items-center gap-2 border-2 bg-black px-2 py-1.5"
-              style={{ borderColor: rollRequest.woundColor ?? '#ff1744', boxShadow: `0 0 14px ${rollRequest.woundColor ?? '#ff1744'}55` }}
-            >
-              <span
-                className="w-8 h-8 shrink-0 flex items-center justify-center font-mono font-bold text-black text-sm"
-                style={{ backgroundColor: rollRequest.woundColor ?? '#ff1744' }}
-              >
-                −{woundPenalty}
-              </span>
-              <div className="leading-tight">
-                <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: rollRequest.woundColor ?? '#ff1744' }}>
-                  Ferimento
-                </div>
-                <div className="text-[10px] font-mono text-white/60">Um 4 ativou o d{rollRequest.woundDie}</div>
-              </div>
-            </div>
-          )}
-
           {/* Resultado especial (Crítico, Desastre) */}
           {displayMessage && (
             <div
@@ -1414,6 +1340,7 @@ export default function DiceRoller({
               Clique em um dado para re-rolar
             </div>
           )}
+          </div>
         </div>
       </div>
 

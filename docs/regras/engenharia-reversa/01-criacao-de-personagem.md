@@ -15,6 +15,7 @@ Passos: conceito → perfil → vocação → atributos → perícias → PV/PD 
 
 - Atributos em dado: **sim** (`utils/dice.ts`), mas o atributo se chama `mental` no código (o livro diz "Mente").
 - Determinação = campo `sanity`. PV/PD máximos são digitados à mão; não há cálculo por nível/distribuição.
+- PV: dano/cura e Teste de Lesão pendente ao chegar a 0. Não há Ferimentos (mecânica retirada em 2026-12-10).
 - Não há campos de nível, NEX, vocação, distribuição de PV/PD nem contagem de aumentos de atributo.
 
 ---

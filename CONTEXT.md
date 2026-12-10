@@ -8,7 +8,7 @@ Quando o código mudar, atualize este arquivo no mesmo commit.
 ## 1. O que é
 
 Uma ficha de personagem interativa para um RPG de horror investigativo baseado em Ordem Paranormal / "Ordem 2", com regras homebrew do autor (Codex Veritatis) e ideias de outros sistemas (Daggerheart — por isso o nome do pacote `daggerheart-sheet`).
-A ficha não é só um formulário: ela **rola os testes**, aplica as regras (ferimentos, pavor, defesa ativa, conjuração) e anima tudo. É usada pelo jogador durante a sessão, inclusive no celular.
+A ficha não é só um formulário: ela **rola os testes**, aplica as regras (vitalidade, pavor, defesa ativa, conjuração) e anima tudo. É usada pelo jogador durante a sessão, inclusive no celular.
 
 Uma única página (`/`) renderiza `CharacterSheet`. Não há login nem conceito de usuário: qualquer pessoa com o site vê e edita todas as fichas da nuvem.
 
@@ -57,13 +57,12 @@ Três atributos: **Físico**, **Mental**, **Emoção**. O valor é o **número d
 
 ### Teste
 Rola dado de Atributo + dado de Perícia (+ dados extras escolhidos no menu da perícia) e um dado de interferência (d20: 20 = **Crítico**, 1 = **Desastre**). Implementado em `components/DiceRoller.tsx`.
-- **Marca 4**: se o dado de atributo ou de perícia (não anulado) tirar 4 e o atributo tiver Ferimentos, rola-se o **Dado de Ferimento** e o valor é subtraído.
 
-### Vitalidade e Ferimentos (`utils/vitality.ts`)
-- PV atuais/máximos. **Marco de Metade** (padrão: metade dos PV de referência; pode ser movido; consome ao ser atravessado; reativado manualmente). **Marco de Zero**: chegar a 0 gera Ferimento + **Teste de Lesão**.
-- Até 3 Ferimentos, distribuídos entre `físico` e `mental` (o jogador escolhe — `pendingWoundChoices`). O 4º leva à condição **terminal** (fora de combate).
-- Dado de Ferimento por quantidade no atributo: 1→d6, 2→d8, 3→d10.
-- Só *dano* atravessa marcos; correções manuais de PV não geram Ferimentos.
+### Vitalidade (`utils/vitality.ts`)
+- PV atuais/máximos; dano e cura pelos botões, correção manual pelos campos.
+- Chegar a 0 PV por *dano* deixa um **Teste de Lesão** pendente (o jogador marca como resolvido). Correção manual não gera o teste.
+- **Terminal** (fora de combate) é marcado à mão.
+- A mecânica de **Ferimentos** (Marcos de Metade/Zero, Ferimentos físico/mental, Dado de Ferimento, Marca 4) foi **retirada** em 2026-12-10. Fichas antigas ainda trazem `wounds`, `halfMarker` e `pendingWoundChoices`; esses campos são ignorados ao carregar (`normalizeVitality`).
 
 ### Determinação (campo `sanity`)
 Barra "Determinação" (o campo no código ainda se chama `sanity`). Custo de habilidades como "Abraçar o Pavor" (5). Existe também o **Dado de Sanidade/Insanidade** (`sanityDie`, d4–d20).
@@ -119,8 +118,7 @@ CharacterData {
   skills: { id, name, origin, cost, effect, catalogId?, rank? }[];    // "Habilidades"; catalogId = habilidade de perfil
   pericias: { id /* do catálogo */, name, training /* faces */, field? /* Aptidão/Ofício */ }[];  // sempre as 21 do catálogo, na ordem dele
   legacyPericias: { id, name, training }[];                            // perícias antigas sem equivalente (não aparecem)
-  hp: { current, max };  halfMarker: HalfMarker | null;
-  wounds: { físico, mental };  pendingWoundChoices; injuryTestPending; terminal;
+  hp: { current, max };  injuryTestPending; terminal;               // (wounds/halfMarker/pendingWoundChoices: legado, ignorados)
   sanity: { current, max };  sanityDie: number;                       // Determinação
   hope: number;
   evasion: { protection, defensiveCharges /* bitmask */, maxDefensiveCharges };
@@ -172,7 +170,7 @@ character_resources   (character_id, resource) PK · current · max · die · ex
                         hp ← hp{current,max} · sanity ← sanity{current,max} · sanity_die ← sanityDie
                         hope ← hope · defensive_charges ← evasion{defensiveCharges(bitmask)→current,
                         maxDefensiveCharges→max, resto (protection)→extra}
-character_wounds      (character_id, attribute) PK · count                     ← wounds
+character_wounds      (character_id, attribute) PK · count                     ← wounds (legado: a ficha não envia mais)
 character_vitality    character_id PK · half_marker(JSON) · pending_wound_choices · injury_test_pending · terminal · extra
 character_conditions  (character_id, condition) PK · active · source · extra   ← pavor (e futuras condições)
 pericias              (character_id, id) PK · sort_order · name · training · is_generic · extra

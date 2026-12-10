@@ -556,63 +556,100 @@ body,
   50% { filter: brightness(1.35); }
 }
 
-/* ---------- Perfil: interface limpa ---------- */
-.profile-ui {
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+/* ---------- Perfil: cérebro (three.js) ---------- */
+/* A imagem é o painel: sem caixas. Informação em microtexto de cartaz técnico nos cantos;
+   ações aparecem só ao tocar no cérebro. */
+.neural-micro {
+  font-family: 'Roboto Mono', monospace;
+  font-size: 8px;
+  line-height: 1.35;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
 }
-.glass-card {
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(10px) saturate(1.3);
+.neural-ticks {
+  display: flex;
+  gap: 2px;
+  margin-top: 3px;
 }
-/* contador e roda na cor do tema (vermelho; roxo durante o Pavor, via --primary) */
-.meter-pip {
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
-  transition: background-color 0.25s, transform 0.2s, box-shadow 0.25s;
+.neural-ticks span {
+  width: 3px;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.18);
 }
-.meter-pip.is-segment {
-  height: 6px;
-  border-radius: 9999px;
+.neural-ticks span.is-on {
+  background: #fff;
 }
-.meter-pip.is-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 9999px;
+.neural-hope {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: 1px solid rgba(242, 193, 78, 0.75);
+  transition: background-color 0.25s, box-shadow 0.25s, transform 0.2s;
 }
-.meter-pip.is-filled {
-  background: var(--primary);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 60%, transparent);
+.neural-hope.is-filled {
+  background: #f2c14e;
+  box-shadow: 0 0 8px rgba(242, 193, 78, 0.7);
 }
-.meter-pip:hover {
-  transform: scaleY(1.5);
+.neural-hope:hover {
+  transform: rotate(45deg) scale(1.3);
 }
-.meter-pip.is-dot:hover {
-  transform: scale(1.25);
-}
-/* roda de ações */
-.wheel-trigger {
-  background: var(--primary);
-  color: #000;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent),
-    0 0 16px color-mix(in srgb, var(--primary) 45%, transparent);
-  transition: box-shadow 0.25s;
-}
-.wheel-trigger.is-open {
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 6px color-mix(in srgb, var(--primary) 28%, transparent),
-    0 0 22px color-mix(in srgb, var(--primary) 60%, transparent);
-}
-.wheel-item {
+/* ações ao lado do cérebro: botões no estilo da ficha */
+.neural-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-height: 1.85rem;
+  padding: 0 0.5rem;
+  border: 2px solid var(--primary);
+  background: #000;
   color: var(--primary);
-  background: rgba(8, 8, 10, 0.75);
-  border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 25%, transparent), 0 6px 16px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(10px) saturate(1.3);
-  transition: background-color 0.2s, color 0.2s;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 1.05rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: background-color 0.15s, color 0.15s, transform 0.1s;
 }
-.wheel-item.is-hovered {
+.neural-btn:hover:not(:disabled) {
   background: var(--primary);
   color: #000;
+}
+.neural-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.neural-btn.is-filled {
+  background: var(--primary);
+  color: #000;
+}
+.neural-btn.is-filled:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+.neural-btn.is-quiet {
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  color: color-mix(in srgb, var(--primary) 75%, transparent);
+  font-size: 0.95rem;
+}
+.neural-btn.is-square {
+  width: 1.85rem;
+  min-width: 1.85rem;
+  justify-content: center;
+  padding: 0;
+  font-size: 1.3rem;
+}
+.neural-btn:disabled {
+  border-color: color-mix(in srgb, var(--primary) 22%, transparent);
+  color: color-mix(in srgb, var(--primary) 28%, transparent);
+  background: #000;
+  cursor: default;
+}
+.neural-btn-cost {
+  font-family: 'Roboto Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
 }
 
 /* ---------- Habilidades: cartas ("figurinhas") ---------- */
@@ -686,4 +723,19 @@ body,
 }
 @media (prefers-reduced-motion: reduce) {
   .skill-card { transition: none; }
+}
+
+/* ---------- Atributos: dado sem moldura ---------- */
+.attribute-die::before {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--die-color) 22%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+.attribute-die:hover::before {
+  opacity: 1;
 }
