@@ -3,7 +3,7 @@
 // sanidade. Os efeitos de regra vêm de utils/sanity.ts; aqui é só apresentação.
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { X } from 'lucide-react';
+import { Minus, Plus, X } from 'lucide-react';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { LAST_GRADE, SANITY_GRADES, formatDice, gradeInfo, longRest, recoverOne, totalDice, type SanityState } from '@/utils/sanity';
 
@@ -14,11 +14,12 @@ interface HeartMenuProps {
   sanity: SanityState;
   onClose: () => void;
   onRecover: (kind: RecoverKind) => void;
+  onGradeChange: (steps: number) => void; // ajuste à mão (decisão do mestre)
 }
 
-const PINK = '#ff2bd6';
+const ACCENT = 'var(--insanity)'; // cor tema da insanidade (index.css)
 
-export default function HeartMenu({ open, sanity, onClose, onRecover }: HeartMenuProps) {
+export default function HeartMenu({ open, sanity, onClose, onRecover, onGradeChange }: HeartMenuProps) {
   const grade = gradeInfo(sanity.grade);
   const next = sanity.grade < LAST_GRADE ? gradeInfo(sanity.grade + 1) : null;
   const have = totalDice(sanity.dice);
@@ -26,8 +27,20 @@ export default function HeartMenu({ open, sanity, onClose, onRecover }: HeartMen
   const canOne = recoverOne(sanity) !== sanity;
   const full = have >= grade.count;
 
-  const options: Array<{ kind: RecoverKind; title: string; detail: string; disabled: boolean; tilt: number }> = [
-    { kind: 'um', title: 'Recuperar 1 dado', detail: canOne ? `+1d${grade.die} · efeito externo` : 'reserva cheia', disabled: !canOne, tilt: -2.5 },
+  const options: Array<{
+    kind: RecoverKind;
+    title: string;
+    detail: string;
+    disabled: boolean;
+    tilt: number;
+  }> = [
+    {
+      kind: 'um',
+      title: 'Recuperar 1 dado',
+      detail: canOne ? `+1d${grade.die} · efeito externo` : 'reserva cheia',
+      disabled: !canOne,
+      tilt: -2.5,
+    },
     {
       kind: 'descanso',
       title: 'Descanso longo',
@@ -35,7 +48,13 @@ export default function HeartMenu({ open, sanity, onClose, onRecover }: HeartMen
       disabled: restGain <= 0,
       tilt: 1.5,
     },
-    { kind: 'investigacao', title: 'Fim da investigação', detail: full ? 'reserva já cheia' : `reserva cheia · ${grade.count}d${grade.die}`, disabled: full, tilt: -1 },
+    {
+      kind: 'investigacao',
+      title: 'Fim da investigação',
+      detail: full ? 'reserva já cheia' : `reserva cheia · ${grade.count}d${grade.die}`,
+      disabled: full,
+      tilt: -1,
+    },
   ];
 
   return (
@@ -51,7 +70,8 @@ export default function HeartMenu({ open, sanity, onClose, onRecover }: HeartMen
         >
           {/* Grau atual, no alto */}
           <motion.div
-            className="text-center pointer-events-none"
+            className="text-center"
+            onClick={(e) => e.stopPropagation()}
             initial={{ y: -18, opacity: 0, filter: 'blur(6px)' }}
             animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }}
             transition={{ delay: 0.35, duration: 0.45 }}
@@ -59,11 +79,34 @@ export default function HeartMenu({ open, sanity, onClose, onRecover }: HeartMen
             <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-white/55">
               grau {sanity.grade + 1} de {SANITY_GRADES.length}
             </div>
-            <div className="heart-glitch font-display text-2xl sm:text-4xl uppercase leading-none text-white mt-0.5" data-text={sanity.ruptured ? 'Ruptura' : grade.name}>
-              {sanity.ruptured ? 'Ruptura' : grade.name}
+            <div className="flex items-center justify-center gap-3 mt-1">
+              <button
+                type="button"
+                onClick={() => onGradeChange(-1)}
+                disabled={sanity.grade <= 0}
+                className="chest-icon-btn"
+                title="Baixar um grau (decisão do mestre: fim de arco ou campanha)"
+              >
+                <Minus size={12} />
+              </button>
+              <div
+                className="heart-glitch font-display text-2xl sm:text-4xl uppercase leading-none text-white"
+                data-text={sanity.ruptured ? 'Ruptura' : grade.name}
+              >
+                {sanity.ruptured ? 'Ruptura' : grade.name}
+              </div>
+              <button
+                type="button"
+                onClick={() => onGradeChange(1)}
+                disabled={sanity.grade >= LAST_GRADE}
+                className="chest-icon-btn"
+                title="Subir um grau à mão"
+              >
+                <Plus size={12} />
+              </button>
             </div>
             <div className="mt-1 flex items-center justify-center gap-2 font-mono text-[10px] text-white/70">
-              <span style={{ fontFamily: INSANITY_DIE_FONT, color: PINK }} className="text-base leading-none">
+              <span style={{ fontFamily: INSANITY_DIE_FONT, color: ACCENT }} className="text-base leading-none">
                 d{grade.die}
               </span>
               <span>
@@ -88,12 +131,17 @@ export default function HeartMenu({ open, sanity, onClose, onRecover }: HeartMen
                 style={{ rotate: `${o.tilt}deg` }}
                 initial={{ y: 24, opacity: 0, scale: 0.9 }}
                 animate={{ y: 0, opacity: o.disabled ? 0.38 : 1, scale: 1 }}
-                transition={{ delay: 0.45 + i * 0.09, type: 'spring', stiffness: 260, damping: 18 }}
+                transition={{
+                  delay: 0.45 + i * 0.09,
+                  type: 'spring',
+                  stiffness: 260,
+                  damping: 18,
+                }}
               >
-                <span className="block font-display text-base sm:text-2xl uppercase leading-none text-white group-enabled:group-hover:text-[#ff2bd6] transition-colors">
+                <span className="block font-display text-base sm:text-2xl uppercase leading-none text-white group-enabled:group-hover:text-(--insanity) transition-colors">
                   {o.title}
                 </span>
-                <span className="block font-mono text-[9px] uppercase tracking-widest" style={{ color: PINK }}>
+                <span className="block font-mono text-[9px] uppercase tracking-widest" style={{ color: ACCENT }}>
                   {o.detail}
                 </span>
               </motion.button>
@@ -103,7 +151,7 @@ export default function HeartMenu({ open, sanity, onClose, onRecover }: HeartMen
           <motion.button
             type="button"
             onClick={onClose}
-            className="absolute top-2 right-2 p-1 text-white/70 hover:text-[#ff2bd6]"
+            className="absolute top-2 right-2 p-1 text-white/70 hover:text-(--insanity)"
             title="Voltar (os dados voltam ao coração)"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

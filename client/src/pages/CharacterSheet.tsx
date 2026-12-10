@@ -761,9 +761,8 @@ export default function CharacterSheet() {
   };
 
   // Reserva de Sanidade
+  // janela do teste: só sem WebGL (com o tórax 3D o teste acontece dentro do quadro)
   const [sanityTestOpen, setSanityTestOpen] = useState(false);
-  // aposta escolhida tocando nos dados do tórax (a janela abre já rolando)
-  const [sanityInitialBet, setSanityInitialBet] = useState<SanityDice | null>(null);
   // o botão de sanidade da ficha abre o painel de insanidade no modo de escolher dados
   const [sanityTestRequest, setSanityTestRequest] = useState(0);
   const requestSanityTest = () => {
@@ -2110,17 +2109,9 @@ export default function CharacterSheet() {
 
       <SanityTestDialog
         open={sanityTestOpen}
-        onOpenChange={(open) => {
-          setSanityTestOpen(open);
-          if (!open) setSanityInitialBet(null);
-        }}
-        initialBet={sanityInitialBet}
+        onOpenChange={setSanityTestOpen}
         sanity={character.sanityReserve}
-        pavorAvailable={pavorAvailable}
-        pavorActive={!!pavorDie}
         onBet={handleSanityBet}
-        onAutoFail={handleSanityAutoFail}
-        onPavor={(die) => handleActivatePavor('sanidade', die)}
       />
 
       {/* Insanity Panel - Second Retractable Sidebar */}
@@ -2135,16 +2126,11 @@ export default function CharacterSheet() {
         onInsanityInvoke={handleInvokeInsanity}
         sanity={character.sanityReserve}
         onGradeChange={handleSanityGradeChange}
-        onOpenSanityTest={() => {
-          setSanityInitialBet(null);
-          setSanityTestOpen(true);
-        }}
-        onRollBet={(bet) => {
-          setSanityInitialBet(bet);
-          setSanityTestOpen(true);
-        }}
+        onOpenSanityTest={() => setSanityTestOpen(true)}
+        onSpendBet={handleSanityBet}
         sanityTestRequest={sanityTestRequest}
         onForceLimit={handleForceLimit}
+        onAutoFail={handleSanityAutoFail}
         onRecover={handleSanityRecover}
         pavorDie={pavorDie}
         pavorAvailable={pavorAvailable}

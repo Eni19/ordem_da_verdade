@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, Trash2, Plus, Minus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, Trash2, Plus } from 'lucide-react';
 import anime from 'animejs';
 import TextMorph from './TextMorph';
 import ReserveChest from './ReserveChest';
 import HeartMenu, { type RecoverKind } from './HeartMenu';
+import { AnimatePresence, motion } from 'framer-motion';
+import type { ThoraxEffect } from './thoraxScene';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
-import { LAST_GRADE, canForceLimit, formatDice, gradeInfo, totalDice, type SanityDice, type SanityState } from '@/utils/sanity';
+import { FORCE_LIMIT_MAX_DICE, LAST_GRADE, formatDice, gradeInfo, rollBet, totalDice, type SanityDice, type SanityState } from '@/utils/sanity';
+import SanityReels from './SanityReels';
 
 interface Insanity {
   id: string;
@@ -26,8 +29,9 @@ interface InsanityPanelProps {
   onInsanityInvoke?: (insanity: Insanity, action?: 'fobia-mestre' | 'fobia-jogador' | 'mania-complicacao' | 'mania-influencia') => void;
   sanity: SanityState; // Reserva de Sanidade e Grau de Insanidade
   onGradeChange: (steps: number) => void; // ajuste à mão (decisão do mestre)
-  onOpenSanityTest: () => void; // janela do teste (reserva vazia ou sem WebGL)
-  onRollBet: (bet: SanityDice) => void; // aposta escolhida nos dados do tórax
+  onOpenSanityTest: () => void; // janela do teste (sem WebGL)
+  onAutoFail: () => void; // teste com a reserva vazia: falha direto e sobe 1 grau
+  onSpendBet: (bet: SanityDice) => void; // tira da reserva a aposta escolhida nos dados do tórax
   sanityTestRequest: number; // muda quando o botão da ficha pede um teste
   onForceLimit: () => void;
   onRecover: (kind: RecoverKind) => void; // menu do coração
@@ -50,7 +54,8 @@ export default function InsanityPanel({
   sanity,
   onGradeChange,
   onOpenSanityTest,
-  onRollBet,
+  onAutoFail,
+  onSpendBet,
   sanityTestRequest,
   onForceLimit,
   pavorDie,
@@ -67,11 +72,77 @@ export default function InsanityPanel({
   const [webgl, setWebgl] = useState(true);
   const [heartMenu, setHeartMenu] = useState(false);
   const betCount = totalDice(bet);
+  // Animações de peso no tórax: o painel trava enquanto tocam e mostra um título grande
+  const [effect, setEffect] = useState<{ id: number; kind: ThoraxEffect; title: string; sub: string } | null>(null);
+  const [effectText, setEffectText] = useState<{ title: string; sub: string } | null>(null);
+  const pendingRoll = useRef<SanityDice | null>(null);
+  // a rolagem acontece dentro do quadro: os dados que sobraram voam para fora e os rolos aparecem
+  const [reading, setReading] = useState<{ id: number; rolls: Array<{ sides: number; value: number }> } | null>(null);
+  const [readingDone, setReadingDone] = useState(false);
+  const pendingEmpty = useRef(false); // a animação de forçar está tocando por um teste sem reserva
+  const busy = !!effect || !!reading;
+  const play = (kind: ThoraxEffect, title: string, sub: string) => {
+    setEffect({ id: Date.now(), kind, title, sub });
+    setEffectText({ title, sub });
+  };
+  const forceBlockReason = sanity.ruptured
+    ? 'O personagem já rompeu'
+    : sanity.grade >= LAST_GRADE
+      ? 'Não há grau acima deste'
+      : sanity.forcedLimitThisScene
+        ? 'Já forçou o limite nesta cena'
+        : totalDice(sanity.dice) > FORCE_LIMIT_MAX_DICE
+          ? `Só com ${FORCE_LIMIT_MAX_DICE} dados ou menos na reserva`
+          : null;
   const startTest = () => {
-    if (!totalDice(sanity.dice) || !webgl) onOpenSanityTest();
-    else {
-      setHeartMenu(false);
-      setSelecting(true);
+    if (busy) return;
+    setHeartMenu(false);
+    if (!totalDice(sanity.dice)) {
+      // teste sem reserva: falha sozinho. Mesma animação de forçar o limite (o grau sobe e a
+      // reserva nova explode do coração); a falha entra no auge, sem janela
+      if (!webgl) {
+        onAutoFail();
+        return;
+      }
+      pendingEmpty.current = true;
+      const last = sanity.grade >= LAST_GRADE;
+      const next = gradeInfo(sanity.grade + 1);
+      play('force', last ? 'Ruptura' : 'Reserva vazia', last ? 'o último grau se esgotou' : `falhou · ${next.name} · +${next.count}d${next.die}`);
+    } else if (!webgl) onOpenSanityTest();
+    else setSelecting(true);
+  };
+  const rollChosen = () => {
+    pendingRoll.current = bet;
+    setSelecting(false);
+    play('test', formatDice(bet), 'apostados no coração');
+  };
+  const pressForce = () => {
+    if (busy) return;
+    setHeartMenu(false);
+    if (forceBlockReason) {
+      play('denied', 'Não dá', forceBlockReason);
+      return;
+    }
+    const next = gradeInfo(sanity.grade + 1);
+    play('force', 'Forçar o limite', `${next.name} · +${next.count}d${next.die}`);
+  };
+  const onEffectPeak = (kind: ThoraxEffect) => {
+    if (kind !== 'force') return;
+    if (pendingEmpty.current) {
+      pendingEmpty.current = false;
+      onAutoFail();
+    } else onForceLimit();
+  };
+  const onEffectEnd = (kind: ThoraxEffect) => {
+    setEffect(null);
+    // o título fica um instante a mais, para ler
+    window.setTimeout(() => setEffectText(null), kind === 'denied' ? 1400 : kind === 'force' ? 900 : 200);
+    if (kind === 'test' && pendingRoll.current) {
+      const chosen = pendingRoll.current;
+      pendingRoll.current = null;
+      setReadingDone(false);
+      setReading({ id: Date.now(), rolls: rollBet(chosen) });
+      onSpendBet(chosen);
     }
   };
   useEffect(() => {
@@ -82,6 +153,7 @@ export default function InsanityPanel({
     if (!isOpen) {
       setSelecting(false);
       setHeartMenu(false);
+      setReading(null);
     }
   }, [isOpen]);
   const sanityDie = grade.die;
@@ -119,8 +191,9 @@ export default function InsanityPanel({
       {showToggle && (
         <button
           onClick={onToggle}
-          className={`group fixed top-32 z-[60] h-16 w-6 hover:w-36 overflow-hidden bg-black border-2 border-[#ff2bd6] hover:bg-[#ff2bd6] hover:bg-opacity-10 flex items-center justify-start text-[#ff8be9] transition-all duration-300 pointer-events-auto ${isOpen ? 'right-[85vw] sm:right-[34rem]' : 'right-0'
-            }`}
+          className={`group fixed top-32 z-[60] h-16 w-6 hover:w-36 overflow-hidden bg-black border-2 border-(--insanity) hover:bg-(--insanity) hover:bg-opacity-10 flex items-center justify-start text-(--insanity) transition-all duration-300 pointer-events-auto ${
+            isOpen ? 'right-[85vw] sm:right-[34rem]' : 'right-0'
+          }`}
         >
           <span className="flex h-full w-5 flex-shrink-0 items-center justify-center">
             <ChevronLeft size={14} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
@@ -133,17 +206,18 @@ export default function InsanityPanel({
 
       {/* Panel */}
       <div
-        className={`h-full bg-black overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-black [&::-webkit-scrollbar-thumb]:bg-[#ff2bd6] [&::-webkit-scrollbar-thumb]:rounded-full [scrollbar-width:thin] [scrollbar-color:#ff2bd6_black] transition-all duration-300 pointer-events-auto ${isOpen ? 'w-[85vw] sm:w-[34rem] border-l-2 border-[#ff2bd6]' : 'w-0 border-l-0'
-          }`}
+        className={`h-full bg-black overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-black [&::-webkit-scrollbar-thumb]:bg-(--insanity) [&::-webkit-scrollbar-thumb]:rounded-full [scrollbar-width:thin] [scrollbar-color:var(--insanity)_black] transition-all duration-300 pointer-events-auto ${
+          isOpen ? 'w-[85vw] sm:w-[34rem] border-l-2 border-(--insanity)' : 'w-0 border-l-0'
+        }`}
       >
         <div className="p-4 space-y-6">
           {/* Insanities Section */}
           <div>
-            <div className="flex items-center justify-between mb-3 border-b-2 border-[#ff2bd6] pb-2">
-              <h3 className="font-display text-lg text-[#ff8be9] uppercase">Fobias e Manias</h3>
+            <div className="flex items-center justify-between mb-3 border-b-2 border-(--insanity) pb-2">
+              <h3 className="font-display text-lg text-(--insanity) uppercase">Fobias e Manias</h3>
               <button
                 onClick={() => setShowInsanityForm((prev) => !prev)}
-                className="bg-[#ff2bd6] text-black font-bold px-2 py-1 hover:bg-[#ff5ce0] transition-colors flex items-center gap-1 text-xs uppercase"
+                className="bg-(--insanity) text-black font-bold px-2 py-1 hover:bg-(--insanity) transition-colors flex items-center gap-1 text-xs uppercase"
               >
                 <Plus size={14} />
                 Adicionar
@@ -152,34 +226,25 @@ export default function InsanityPanel({
 
             <div className="space-y-3 mb-4">
               {insanities.map((insanity) => (
-                <div key={insanity.id} className="bg-black border-2 border-[#ff2bd6] p-2 space-y-1">
+                <div key={insanity.id} className="bg-black border-2 border-(--insanity) p-2 space-y-1">
                   <div className="flex justify-between items-start">
                     <input
                       type="text"
                       value={insanity.name}
-                      onChange={(e) =>
-                        onInsanityUpdate(insanity.id, { ...insanity, name: e.target.value })
-                      }
-                      className="bg-black text-[#ffc2f3] text-sm font-bold border-b border-[#ff2bd6] outline-none flex-1"
+                      onChange={(e) => onInsanityUpdate(insanity.id, { ...insanity, name: e.target.value })}
+                      className="bg-black text-(--insanity) text-sm font-bold border-b border-(--insanity) outline-none flex-1"
                       placeholder="Nome"
                     />
-                    <div className="ml-2 text-[10px] px-2 py-0.5 uppercase font-bold text-[#ff8be9] border border-[#ff2bd6] rounded">
-                      {insanity.type}
-                    </div>
-                    <button
-                      onClick={() => onInsanityRemove(insanity.id)}
-                      className="text-[#ff5ce0] hover:text-[#ff8be9] ml-2"
-                    >
+                    <div className="ml-2 text-[10px] px-2 py-0.5 uppercase font-bold text-(--insanity) border border-(--insanity) rounded">{insanity.type}</div>
+                    <button onClick={() => onInsanityRemove(insanity.id)} className="text-(--insanity) hover:text-(--insanity) ml-2">
                       <Trash2 size={16} />
                     </button>
                   </div>
                   <textarea
                     value={insanity.description}
-                    onChange={(e) =>
-                      onInsanityUpdate(insanity.id, { ...insanity, description: e.target.value })
-                    }
+                    onChange={(e) => onInsanityUpdate(insanity.id, { ...insanity, description: e.target.value })}
                     onInput={(e) => autoResizeTextarea(e.currentTarget)}
-                    className="w-full bg-black text-[#ffc2f3] text-xs border border-[#ff2bd6] p-1 outline-none resize-none overflow-hidden"
+                    className="w-full bg-black text-(--insanity) text-xs border border-(--insanity) p-1 outline-none resize-none overflow-hidden"
                     rows={2}
                     placeholder="Descrição"
                   />
@@ -188,14 +253,14 @@ export default function InsanityPanel({
                       <div className="flex gap-1">
                         <button
                           onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'fobia-mestre')}
-                          className="flex-1 bg-[#ff2bd6] text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-[#ff5ce0]"
+                          className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
                           title="Invocar pelo Mestre: sofre o efeito de medo"
                         >
                           Invocar (Mestre)
                         </button>
                         <button
                           onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'fobia-jogador')}
-                          className="flex-1 bg-[#ff2bd6] text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-[#ff5ce0]"
+                          className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
                           title="Invocar pelo Jogador: sofre o efeito de medo"
                         >
                           Invocar (Jogador)
@@ -204,14 +269,14 @@ export default function InsanityPanel({
                     )}
                     {insanity.type === 'mania' && (
                       <>
-                        <div className="flex justify-between items-center bg-[#2a0622]/30 px-2 py-1 border border-[#ff2bd6]/50 mb-1">
-                          <span className="text-[10px] text-[#ff8be9] uppercase font-bold">Compulsões</span>
+                        <div className="flex justify-between items-center bg-[#2a0622]/30 px-2 py-1 border border-(--insanity)/50 mb-1">
+                          <span className="text-[10px] text-(--insanity) uppercase font-bold">Compulsões</span>
                           <div className="flex gap-1">
                             {[0, 1, 2].map((idx) => (
                               <div
                                 key={idx}
-                                className={`w-3 h-3 border border-[#ff2bd6] rounded-full transition-colors ${
-                                  (insanity.compulsoes || 0) > idx ? 'bg-[#ff2bd6]' : 'bg-transparent'
+                                className={`w-3 h-3 border border-(--insanity) rounded-full transition-colors ${
+                                  (insanity.compulsoes || 0) > idx ? 'bg-(--insanity)' : 'bg-transparent'
                                 }`}
                               />
                             ))}
@@ -223,14 +288,14 @@ export default function InsanityPanel({
                               if (onInsanityInvoke) onInsanityInvoke(insanity, 'mania-complicacao');
                               onToggle();
                             }}
-                            className="flex-1 bg-[#ff2bd6] text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-[#ff5ce0]"
+                            className="flex-1 bg-(--insanity) text-black font-bold py-1 uppercase text-[10px] leading-tight hover:bg-(--insanity)"
                             title="Gerou complicação (invocar): fecha o painel"
                           >
                             Invocar
                           </button>
                           <button
                             onClick={() => onInsanityInvoke && onInsanityInvoke(insanity, 'mania-influencia')}
-                            className="w-8 flex-shrink-0 bg-[#ff2bd6] text-black font-bold py-1 flex items-center justify-center hover:bg-[#ff5ce0]"
+                            className="w-8 flex-shrink-0 bg-(--insanity) text-black font-bold py-1 flex items-center justify-center hover:bg-(--insanity)"
                             title="Influenciou Ações: Ganha 1 Ponto de Compulsão"
                           >
                             <Plus size={14} />
@@ -241,7 +306,7 @@ export default function InsanityPanel({
                     {insanity.type === 'surto' && (
                       <button
                         onClick={() => onInsanityInvoke && onInsanityInvoke(insanity)}
-                        className="w-full bg-[#ff2bd6] text-black font-bold py-1 uppercase text-xs hover:bg-[#ff5ce0]"
+                        className="w-full bg-(--insanity) text-black font-bold py-1 uppercase text-xs hover:bg-(--insanity)"
                       >
                         Invocar Surto
                       </button>
@@ -253,43 +318,43 @@ export default function InsanityPanel({
 
             {/* Add Insanity */}
             {showInsanityForm && (
-              <div className="space-y-2 border border-[#ff2bd6] p-2 bg-[#2a0622]/10">
+              <div className="space-y-2 border border-(--insanity) p-2 bg-[#2a0622]/10">
                 <input
                   type="text"
                   value={newInsanityName}
                   onChange={(e) => setNewInsanityName(e.target.value)}
-                  className="w-full bg-black text-[#ffc2f3] text-sm border border-[#ff2bd6] p-2 outline-none"
+                  className="w-full bg-black text-(--insanity) text-sm border border-(--insanity) p-2 outline-none"
                   placeholder="Nova Insanidade"
                 />
                 <textarea
                   value={newInsanityDesc}
                   onChange={(e) => setNewInsanityDesc(e.target.value)}
                   onInput={(e) => autoResizeTextarea(e.currentTarget)}
-                  className="w-full bg-black text-[#ffc2f3] text-sm border border-[#ff2bd6] p-2 outline-none resize-none overflow-hidden"
+                  className="w-full bg-black text-(--insanity) text-sm border border-(--insanity) p-2 outline-none resize-none overflow-hidden"
                   rows={2}
                   placeholder="Descrição"
                 />
                 <div className="flex items-center gap-2 text-xs uppercase font-bold">
-                  <div className="text-[10px] text-[#ff5ce0]">Tipo:</div>
+                  <div className="text-[10px] text-(--insanity)">Tipo:</div>
                   <div className="flex gap-1">
                     <button
                       type="button"
                       onClick={() => setNewInsanityType('fobia')}
-                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'fobia' ? 'bg-[#ff2bd6] text-black border border-[#ff2bd6]' : 'bg-black text-[#ff8be9] border border-[#ff2bd6] hover:bg-[#ff2bd6]/20'}`}
+                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'fobia' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
                     >
                       Fobia
                     </button>
                     <button
                       type="button"
                       onClick={() => setNewInsanityType('mania')}
-                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'mania' ? 'bg-[#ff2bd6] text-black border border-[#ff2bd6]' : 'bg-black text-[#ff8be9] border border-[#ff2bd6] hover:bg-[#ff2bd6]/20'}`}
+                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'mania' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
                     >
                       Mania
                     </button>
                     <button
                       type="button"
                       onClick={() => setNewInsanityType('surto')}
-                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'surto' ? 'bg-[#ff2bd6] text-black border border-[#ff2bd6]' : 'bg-black text-[#ff8be9] border border-[#ff2bd6] hover:bg-[#ff2bd6]/20'}`}
+                      className={`px-2 py-1 text-xs rounded cursor-pointer ${newInsanityType === 'surto' ? 'bg-(--insanity) text-black border border-(--insanity)' : 'bg-black text-(--insanity) border border-(--insanity) hover:bg-(--insanity)/20'}`}
                     >
                       Surto
                     </button>
@@ -298,14 +363,14 @@ export default function InsanityPanel({
                 <div className="flex gap-2">
                   <button
                     onClick={addInsanity}
-                    className="flex-1 bg-[#ff2bd6] text-black font-bold py-1 hover:bg-[#ff5ce0] transition-colors flex items-center justify-center gap-1 text-xs uppercase"
+                    className="flex-1 bg-(--insanity) text-black font-bold py-1 hover:bg-(--insanity) transition-colors flex items-center justify-center gap-1 text-xs uppercase"
                   >
                     <Plus size={14} />
                     Salvar
                   </button>
                   <button
                     onClick={() => setShowInsanityForm(false)}
-                    className="flex-1 border border-[#ff2bd6] text-[#ff8be9] font-bold py-1 hover:bg-[#ff2bd6] hover:text-black transition-colors text-xs uppercase"
+                    className="flex-1 border border-(--insanity) text-(--insanity) font-bold py-1 hover:bg-(--insanity) hover:text-black transition-colors text-xs uppercase"
                   >
                     Cancelar
                   </button>
@@ -317,39 +382,34 @@ export default function InsanityPanel({
           {/* Insanidade: um bloco só — grau, tórax com a reserva em 3D e os comandos colados nele */}
           <div
             className={`border bg-black transition-colors duration-500 ${
-              pavorDie ? 'border-[#6b6690] shadow-[0_0_30px_rgba(141,125,202,0.25)]' : 'border-[#ff2bd6]/45 shadow-[0_0_24px_rgba(255,43,214,0.12)]'
+              pavorDie
+                ? 'border-[#6b6690] shadow-[0_0_30px_rgba(141,125,202,0.25)]'
+                : 'border-(--insanity)/45 shadow-[0_0_24px_color-mix(in_srgb,var(--insanity)_12%,transparent)]'
             }`}
           >
-            {/* Cabeçalho: grau (− / +) e reserva */}
-            <div className="flex items-center justify-between gap-2 px-2 py-1.5 border-b border-[#ff2bd6]/30">
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => onGradeChange(-1)}
-                  disabled={sanity.grade <= 0}
-                  className="chest-icon-btn"
-                  title="Baixar um grau (decisão do mestre: fim de arco ou campanha)"
-                >
-                  <Minus size={12} />
-                </button>
-                <span className="font-display text-lg uppercase leading-none text-white min-w-[6.5rem] text-center">
-                  {sanity.ruptured ? 'Ruptura' : grade.name}
-                  <span className="text-sm ml-1 text-[#ff2bd6]" style={{ fontFamily: INSANITY_DIE_FONT }}>
+            {/* Cabeçalho tipográfico: grau e reserva (o ajuste − / + do grau fica no menu do coração) */}
+            <div className="flex items-end justify-between gap-3 px-3 pt-2 pb-2 border-b border-(--insanity)/30">
+              <div className="min-w-0">
+                <div className="font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-(--insanity)">Insanidade</div>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="heart-glitch font-display text-4xl leading-[0.8] uppercase text-white" data-text={sanity.ruptured ? 'Ruptura' : grade.name}>
+                    {sanity.ruptured ? 'Ruptura' : grade.name}
+                  </span>
+                  <span className="text-xl leading-none text-(--insanity)" style={{ fontFamily: INSANITY_DIE_FONT }}>
                     d{sanityDie}
                   </span>
-                </span>
-                <button
-                  onClick={() => onGradeChange(1)}
-                  disabled={sanity.grade >= LAST_GRADE}
-                  className="chest-icon-btn"
-                  title="Subir um grau à mão"
-                >
-                  <Plus size={12} />
-                </button>
+                </div>
               </div>
-              <span className="font-mono text-xs font-bold text-white" title="Reserva de sanidade">
-                {reserveCount ? formatDice(sanity.dice) : <span className="text-yellow-300">vazia</span>}
-                <span className="text-[#ff2bd6]/70 font-normal text-[10px]"> / {grade.count}d{grade.die}</span>
-              </span>
+              <div className="text-right shrink-0" title="Reserva de sanidade">
+                <div className="font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-(--insanity)">Reserva</div>
+                <div className="font-mono text-lg font-bold leading-none text-white mt-1">
+                  {reserveCount ? formatDice(sanity.dice) : <span className="text-yellow-300">vazia</span>}
+                  <span className="text-(--insanity) font-normal text-[10px]">
+                    {' '}
+                    / {grade.count}d{grade.die}
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Tórax (só monta com o painel aberto) */}
@@ -362,8 +422,11 @@ export default function InsanityPanel({
                   selecting={selecting}
                   onSelectionChange={setBet}
                   onWebglChange={setWebgl}
-                  menuOpen={heartMenu}
-                  onHeartClick={() => setHeartMenu(true)}
+                  menuOpen={heartMenu || !!reading}
+                  onHeartClick={() => !busy && setHeartMenu(true)}
+                  effect={effect}
+                  onEffectPeak={onEffectPeak}
+                  onEffectEnd={onEffectEnd}
                 />
               )}
               {selecting && (
@@ -371,7 +434,49 @@ export default function InsanityPanel({
                   <span className="font-display text-base uppercase text-white tracking-wide bg-black/70 px-2">Toque nos dados para apostar</span>
                 </div>
               )}
-              {!selecting && !heartMenu && webgl && (
+              {/* Título grande das animações de peso */}
+              <AnimatePresence>
+                {effectText && (
+                  <motion.div
+                    key={effectText.title + effectText.sub}
+                    className="absolute inset-x-0 top-[12%] z-10 text-center pointer-events-none"
+                    initial={{ opacity: 0, scale: 1.25, filter: 'blur(8px)' }}
+                    animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, y: -10, filter: 'blur(6px)', transition: { duration: 0.3 } }}
+                    transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
+                  >
+                    <div className="heart-glitch font-display text-4xl sm:text-5xl uppercase leading-none text-white" data-text={effectText.title}>
+                      {effectText.title}
+                    </div>
+                    <div className="inline-block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-white bg-black/85 border-l-2 border-(--insanity) px-2 py-0.5 mt-2">
+                      {effectText.sub}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              {/* Rolagem do teste, no lugar dos dados */}
+              {reading && (
+                <div
+                  className={`absolute inset-0 z-10 ${readingDone ? 'cursor-pointer' : ''}`}
+                  onClick={() => readingDone && setReading(null)}
+                  role={readingDone ? 'button' : undefined}
+                  aria-label={readingDone ? 'Voltar aos dados' : undefined}
+                >
+                  <SanityReels key={reading.id} rolls={reading.rolls} onFinish={() => setReadingDone(true)} className="h-full" />
+                  {readingDone && (
+                    <motion.div
+                      className="absolute bottom-2 inset-x-0 text-center pointer-events-none"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: 0.5 }}
+                    >
+                      <div className="font-mono text-[10px] text-white/75">Igual ou maior que o Dado de Horror: resistiu.</div>
+                      <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-white/40 mt-1">toque para voltar</div>
+                    </motion.div>
+                  )}
+                </div>
+              )}
+              {!selecting && !heartMenu && !effectText && !reading && webgl && (
                 <div className="absolute bottom-1.5 inset-x-0 text-center pointer-events-none font-mono text-[9px] uppercase tracking-[0.25em] text-white/40">
                   toque no coração
                 </div>
@@ -380,6 +485,7 @@ export default function InsanityPanel({
                 open={heartMenu}
                 sanity={sanity}
                 onClose={() => setHeartMenu(false)}
+                onGradeChange={onGradeChange}
                 onRecover={(kind) => {
                   onRecover(kind);
                   setHeartMenu(false);
@@ -389,26 +495,19 @@ export default function InsanityPanel({
 
             {/* Comandos colados no quadro */}
             {selecting ? (
-              <div className="grid grid-cols-[auto_1fr] border-t border-[#ff2bd6]/40">
-                <button onClick={() => setSelecting(false)} className="chest-btn px-4 text-white/70 border-r border-[#ff2bd6]/30">
+              <div className="grid grid-cols-[auto_1fr] border-t border-(--insanity)/40">
+                <button onClick={() => setSelecting(false)} className="chest-btn px-4 text-white/70 border-r border-(--insanity)/30">
                   Cancelar
                 </button>
-                <button
-                  onClick={() => {
-                    onRollBet(bet);
-                    setSelecting(false);
-                  }}
-                  disabled={betCount < 1}
-                  className="chest-btn chest-btn-hot"
-                >
+                <button onClick={rollChosen} disabled={betCount < 1} className="chest-btn chest-btn-hot">
                   {betCount < 1 ? 'Nenhum dado escolhido' : `Rolar ${formatDice(bet)}`}
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-3 border-t border-[#ff2bd6]/40">
+              <div className="grid grid-cols-3 border-t border-(--insanity)/40">
                 <button
                   onClick={startTest}
-                  disabled={sanity.ruptured || heartMenu}
+                  disabled={sanity.ruptured || busy}
                   className="chest-btn chest-btn-hot"
                   title="Teste de sanidade: escolha nos dados quantos apostar"
                 >
@@ -416,9 +515,9 @@ export default function InsanityPanel({
                   <small>de sanidade</small>
                 </button>
                 <button
-                  onClick={onForceLimit}
-                  disabled={!canForceLimit(sanity) || heartMenu}
-                  className="chest-btn border-x border-[#ff2bd6]/30"
+                  onClick={pressForce}
+                  disabled={busy}
+                  className={`chest-btn border-x border-(--insanity)/30 ${forceBlockReason ? 'chest-btn-blocked' : ''}`}
                   title={
                     sanity.grade >= LAST_GRADE
                       ? 'Não dá para forçar no último grau'
@@ -446,7 +545,7 @@ export default function InsanityPanel({
                 ) : (
                   <button
                     onClick={onActivatePavor}
-                    disabled={!pavorAvailable || heartMenu}
+                    disabled={!pavorAvailable || busy}
                     className="chest-btn"
                     title={pavorAvailable ? 'Ativa o Dado de Pavor da cena (d6)' : 'Esta cena já deu um Dado de Pavor: só a nova cena libera outro'}
                   >
@@ -459,7 +558,7 @@ export default function InsanityPanel({
               </div>
             )}
             {sanity.ruptured && (
-              <p className="px-2 py-1.5 border-t border-[#ff2bd6]/30 text-[11px] font-mono text-yellow-300 leading-snug">
+              <p className="px-2 py-1.5 border-t border-(--insanity)/30 text-[11px] font-mono text-yellow-300 leading-snug">
                 Ruptura: a reserva acabou no último grau. O personagem sai do controle do jogador; o destino fica com a história.
               </p>
             )}

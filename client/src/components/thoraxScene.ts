@@ -33,6 +33,8 @@ const LABEL_FONT = "'Cinzel', serif"; // mesma fonte do dado de insanidade (INSA
 // centro do coração na imagem (uv, y para baixo), medido nos pixels vermelhos
 const HEART_CENTER = { x: 0.5, y: 0.515 };
 
+export type ThoraxEffect = 'test' | 'force' | 'denied';
+
 export interface ThoraxScene {
   setDice: (dice: Record<number, number>) => void;
   setGrade: (grade: number) => void; // 0–5
@@ -45,13 +47,25 @@ export interface ThoraxScene {
   onHeartClick: (cb: () => void) => void;
   /** Menu do coração aberto: os dados saem voando para a tela e o fundo apaga em volta do coração */
   setMenu: (open: boolean) => void;
+  /**
+   * Animações de peso: 'test' (os dados apostados são puxados para o coração), 'force' (o
+   * coração dispara e a nova reserva explode dele; também no teste sem reserva) e 'denied'
+   * (tremida curta). onPeak no auge, onEnd no fim.
+   */
+  playEffect: (kind: ThoraxEffect, handlers?: { onPeak?: () => void; onEnd?: () => void }) => void;
   destroy: () => void;
 }
 
 // cor das arestas por tamanho de dado
+// cor tema da insanidade: vem da variável --insanity do index.css (painel, menu do coração e o
+// contorno em rabisco dos dados usam a mesma)
+const FALLBACK_ACCENT = '#ff06ab';
+const insanityAccent = () =>
+  (typeof document !== 'undefined' && getComputedStyle(document.documentElement).getPropertyValue('--insanity').trim()) || FALLBACK_ACCENT;
+
 export const DIE_NEON: Record<number, string> = {
   4: '#c8ff3a',
-  6: '#ff2bd6',
+  6: '#ff06ab',
   8: '#ff1744',
   10: '#3dfcff',
   12: '#ffb13d',
@@ -79,6 +93,8 @@ const fragmentShader = /* glsl */ `
   uniform float uPavor;
   uniform float uForm;
   uniform float uMenu;
+  uniform float uTension; // peso do teste: aperta, escurece, glitch
+  uniform float uFlash;   // clarão vermelho-branco do auge
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
   float noise(vec2 p) {
@@ -118,7 +134,7 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec2 uv = vUv;
     vec2 px = 1.0 / uRes;
-    float g = uGlitch;
+    float g = min(1.0, uGlitch + uTension * 0.45 + uFlash * 0.6);
     float t = uTime;
 
     // ---------- formação (holo-formation): fluido marmorizado que se desfaz por profundidade ----------
@@ -200,6 +216,12 @@ const fragmentShader = /* glsl */ `
     float heartZone = smoothstep(0.2, 0.07, length((buv - uHeart) * vec2(1.0, 0.85)));
     col = mix(col, col * (0.18 + 0.9 * heartZone) + vec3(0.25, 0.0, 0.12) * heartZone * uBeat, uMenu);
 
+    // peso: o quadro aperta em volta do coração
+    col *= mix(1.0, 0.25 + 0.75 * smoothstep(0.62, 0.12, length(buv - uHeart)), uTension * 0.85);
+    // clarão do auge: branco no coração, vermelho no resto
+    float nearHeart = smoothstep(0.45, 0.0, length(buv - uHeart));
+    col += uFlash * (vec3(1.0, 0.08, 0.3) * 0.55 + vec3(1.0, 0.75, 0.85) * nearHeart * 0.9);
+
     // vinheta
     col *= 0.45 + 0.55 * smoothstep(0.85, 0.35, length(vUv - 0.5));
 
@@ -232,6 +254,9 @@ interface DieObject {
   spin: THREE.Vector3;
   phase: number;
   selected: boolean;
+  absorb: number; // 0–1: puxado para dentro do coração na aposta
+  absorbedAt: number;
+  fromHeart: boolean; // nasce do coração (forçar o limite) em vez de cair de cima
   sel: number; // 0–1 suavizado (destaque de selecionado)
   hover: number; // 0–1 suavizado
 }
@@ -272,18 +297,22 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
     uPavor: { value: 0 },
     uForm: { value: 0 },
     uMenu: { value: 0 },
+    uTension: { value: 0 },
+    uFlash: { value: 0 },
   };
   const bgMaterial = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthWrite: false });
   const bg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), bgMaterial);
   bg.renderOrder = -1;
   scene.add(bg);
 
+  const OUTLINE_ACCENT = new THREE.Color(insanityAccent()).convertLinearToSRGB();
   // ---------- pós: contorno em rabisco nos dados (skill scribble-outline) ----------
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new OutputPass());
   const outline = new ScribbleOutlinePass(scene, camera, {
-    color: '#ff2bd6',
+    // o passe roda depois do OutputPass: a cor vai em valores de tela (sRGB)
+    color: OUTLINE_ACCENT,
     thickness: 1.8,
     wobble: 4,
     secondStroke: 0.5,
@@ -405,6 +434,9 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
       spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
       phase: Math.random() * Math.PI * 2,
       selected: false,
+      absorb: 0,
+      absorbedAt: 0,
+      fromHeart: time < spawnFromHeartUntil,
       sel: 0,
       hover: 0,
     };
@@ -420,10 +452,12 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
       const need = want.get(sides) ?? 0;
       // gastos: os últimos daquele tamanho saem
       // gastos: os selecionados saem primeiro (são os apostados), depois os últimos
-      have.sort((a, b) => Number(a.selected) - Number(b.selected));
+      const spentFirst = (d: DieObject) => Number(d.selected || d.absorb > 0);
+      have.sort((a, b) => spentFirst(a) - spentFirst(b));
       for (let k = need; k < have.length; k++) {
         have[k].state = 'out';
-        have[k].t = 0;
+        // o que já foi engolido pelo coração não precisa do clarão de saída
+        have[k].t = have[k].absorb >= 1 ? 0.55 : 0;
         have[k].selected = false;
       }
       for (let k = have.length; k < need; k++) dice.push(makeDie(sides));
@@ -468,6 +502,18 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
   let selecting = false;
   let clearSelectionAt = 0;
   let menuOpen = false;
+  // ---------- animações de peso ----------
+  let fx: { kind: ThoraxEffect; t: number; peaked: boolean; onPeak?: () => void; onEnd?: () => void } | null = null;
+  let tension = 0;
+  let flash = 0;
+  let shake = 0;
+  let zoom = 0;
+  let spawnFromHeartUntil = 0;
+  const FX_TIME: Record<ThoraxEffect, { peak: number; end: number }> = {
+    test: { peak: 1.35, end: 1.6 },
+    force: { peak: 1.2, end: 2.4 },
+    denied: { peak: 0, end: 0.45 },
+  };
   let menuT = 0; // 0–1 suavizado
   let heartCb: (() => void) | null = null;
   let selectionCb: ((bet: Record<number, number>) => void) | null = null;
@@ -575,11 +621,66 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
     pavor += (pavorTarget - pavor) * ease(3);
     form = Math.min(1, form + dt / 1.5);
 
+    // linha do tempo da animação de peso
+    let tensionT = 0;
+    let zoomT = 0;
+    let bpmExtra = 0;
+    if (fx) {
+      fx.t += dt;
+      const t = fx.t;
+      const { peak, end } = FX_TIME[fx.kind];
+      const up = (a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
+      if (fx.kind === 'test') {
+        tensionT = t < peak ? up(0, peak) : 1 - up(peak, end + 0.3);
+        zoomT = tensionT * 0.22;
+        bpmExtra = 95 * tensionT;
+        shake = Math.max(shake, tensionT * tensionT * 0.35);
+        // os apostados são puxados para dentro do coração
+        for (const d of dice) {
+          if (d.selected && d.state === 'idle' && t < peak) {
+            d.absorb = Math.max(d.absorb, THREE.MathUtils.clamp((t - 0.25) / (peak - 0.25), 0, 1));
+            d.absorbedAt = time;
+          }
+        }
+      } else if (fx.kind === 'force') {
+        tensionT = t < peak ? up(0, peak) : 1 - up(peak, end);
+        zoomT = tensionT * 0.16;
+        bpmExtra = 130 * tensionT;
+        shake = Math.max(shake, t < peak ? up(0.2, peak) * 0.9 : 0);
+      }
+      if (!fx.peaked && t >= peak) {
+        fx.peaked = true;
+        if (fx.kind === 'denied') {
+          shake = 0.5;
+          flash = Math.max(flash, 0.3);
+        } else {
+          flash = 1;
+          shake = fx.kind === 'test' ? 0.6 : 1.1;
+          beatClock = Math.ceil(beatClock); // uma batida forte bem no auge
+          if (fx.kind === 'test') for (const d of dice) if (d.absorb > 0) d.absorb = 1; // engolidos
+          if (fx.kind === 'force') spawnFromHeartUntil = time + 0.6;
+        }
+        fx.onPeak?.();
+      }
+      if (t >= end) {
+        if (fx.kind === 'test') dice.forEach((d) => (d.selected = false));
+        const done = fx.onEnd;
+        fx = null;
+        done?.();
+      }
+    }
+    tension += (tensionT - tension) * ease(8);
+    zoom += (zoomT - zoom) * ease(5);
+    flash *= Math.exp(-dt * 3.2);
+    shake *= Math.exp(-dt * 3);
+
     // batida em dois tempos (tum-tum), mais rápida com o grau e com o pavor
-    const bpm = GRADE_BPM[Math.round(Math.min(5, Math.max(0, grade)))] + pavor * 25;
+    const bpm = GRADE_BPM[Math.round(Math.min(5, Math.max(0, grade)))] + pavor * 25 + bpmExtra;
     beatClock += (dt * bpm) / 60;
     const ph = beatClock % 1;
-    const beat = reduceMotion ? 0 : Math.exp(-ph * 9) + 0.6 * Math.exp(-Math.max(0, ph - 0.2) * 11) * (ph > 0.2 ? 1 : 0);
+    const beat = reduceMotion
+      ? 0
+      : (Math.exp(-ph * 9) + 0.6 * Math.exp(-Math.max(0, ph - 0.2) * 11) * (ph > 0.2 ? 1 : 0)) * (1 + tension * 0.9);
 
     uniforms.uTime.value = reduceMotion ? 0 : time;
     uniforms.uBoil.value = reduceMotion ? 0 : Math.floor(time * 8);
@@ -589,13 +690,20 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
     uniforms.uForm.value = form;
     menuT += ((menuOpen ? 1 : 0) - menuT) * ease(menuOpen ? 3.2 : 4);
     uniforms.uMenu.value = menuT;
+    uniforms.uTension.value = tension;
+    uniforms.uFlash.value = Math.min(1, flash);
 
     // posição do coração no mundo (o fundo é quadrado e centrado)
     const side = bg.scale.x;
     const heartX = (HEART_CENTER.x - 0.5) * side;
     const heartY = (0.5 - HEART_CENTER.y) * side;
     heartLight.position.set(heartX, heartY, 0.9);
-    heartLight.intensity = 2.5 + beat * 9;
+    heartLight.intensity = 2.5 + beat * 9 + flash * 14;
+
+    // câmera: chega perto do coração com o peso e treme no auge
+    const jx = (Math.random() - 0.5) * shake * 0.14;
+    const jy = (Math.random() - 0.5) * shake * 0.14;
+    camera.position.set(heartX * zoom * 1.4 + jx, heartY * zoom * 1.4 + jy, camZ * (1 - zoom));
 
     tilt.x += (tilt.tx - tilt.x) * ease(5);
     tilt.y += (tilt.ty - tilt.y) * ease(5);
@@ -643,8 +751,15 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
         // cai de cima girando, com um clarão das arestas
         const p = Math.min(1, d.t / 0.9);
         const e = 1 - Math.pow(1 - p, 3);
-        tmp.y += (1 - e) * viewH * 0.7;
-        scale = e;
+        if (d.fromHeart) {
+          // explode do coração para o anel, maior no caminho
+          tmp.multiplyScalar(e);
+          tmp.z += (1 - e) * 0.8;
+          scale = e * (1 + Math.sin(p * Math.PI) * 0.6);
+        } else {
+          tmp.y += (1 - e) * viewH * 0.7;
+          scale = e;
+        }
         d.lines.material.color.set(DIE_NEON[d.sides] ?? '#fff').lerp(new THREE.Color('#ffffff'), 1 - p);
         d.glow.material.opacity = 0.35 + (1 - p) * 0.6;
         if (p >= 1) {
@@ -679,12 +794,21 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
         d.body.material.opacity = 0.92 - dim * 0.35;
         d.lines.material.opacity = 1 - dim * 0.45;
         d.label.material.opacity = 1 - dim * 0.5;
-        tmp.z += d.sel * size * 2.2;
-        tmp.y += d.sel * size * 0.35;
-        scale = 1 + d.sel * 0.3 + d.hover * 0.12;
+        // escolhido vem um pouco à frente, sem crescer a ponto de cobrir o vizinho
+        tmp.z += d.sel * size * 0.8;
+        scale = 1 + d.sel * 0.12 + d.hover * 0.1;
+        if (d.absorb > 0) {
+          // aposta: vai para dentro do coração, encolhendo e acendendo
+          if (!fx && time - d.absorbedAt > 5) d.absorb = 0; // a aposta não saiu: devolve o dado
+          const a = d.absorb * d.absorb;
+          tmp.multiplyScalar(1 - a);
+          tmp.z = tmp.z * (1 - a) + a * 0.2;
+          scale *= 1 + Math.sin(d.absorb * Math.PI) * 0.4 - a * 0.95;
+          d.glow.material.opacity = 0.6 + d.absorb * 0.4;
+        }
       }
-      d.group.position.lerp(tmp, d.state === 'in' ? 1 : ease(6));
-      d.group.visible = fly < 0.98;
+      d.group.position.lerp(tmp, d.state === 'in' || d.absorb > 0 ? 1 : ease(6));
+      d.group.visible = fly < 0.98 && d.absorb < 1;
       d.group.scale.setScalar(Math.max(0.001, size * scale));
       const spinRate = d.state === 'out' ? 9 : reduceMotion ? 0 : (0.5 + grade * 0.12) * (1 + d.sel * 1.5);
       d.group.rotateOnAxis(d.spin, dt * spinRate);
@@ -692,7 +816,7 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
 
     // contorno em rabisco: em todos; na aposta, só nos escolhidos (em branco)
     outline.selectedObjects = dice.filter((d) => d.state !== 'out' && (!selecting || d.selected)).map((d) => d.body);
-    outline.setColor(selecting ? '#ffffff' : '#ff2bd6');
+    outline.setColor(selecting ? '#ffffff' : OUTLINE_ACCENT);
     outline.boilRate = reduceMotion ? 0 : 8;
     composer.render(dt);
   };
@@ -723,6 +847,21 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
     },
     onHeartClick(cb) {
       heartCb = cb;
+    },
+    playEffect(kind, handlers = {}) {
+      if (reduceMotion || !visible) {
+        handlers.onPeak?.();
+        handlers.onEnd?.();
+        return;
+      }
+      // uma animação por vez: a anterior termina na hora
+      if (fx) {
+        if (!fx.peaked) fx.onPeak?.();
+        fx.onEnd?.();
+      }
+      // a aposta segura a marca dos dados até eles entrarem no coração
+      if (kind === 'test') clearSelectionAt = 0;
+      fx = { kind, t: 0, peaked: false, ...handlers };
     },
     setMenu(open) {
       menuOpen = open;

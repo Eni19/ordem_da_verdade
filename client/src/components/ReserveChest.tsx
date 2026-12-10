@@ -2,7 +2,7 @@
 // em 3D em volta do coração. Sem WebGL, mostra a reserva em texto.
 
 import { useEffect, useRef, useState } from 'react';
-import { createThoraxScene, type ThoraxScene } from '@/components/thoraxScene';
+import { createThoraxScene, type ThoraxEffect, type ThoraxScene } from '@/components/thoraxScene';
 import { formatDice, type SanityDice, type SanityState } from '@/utils/sanity';
 
 interface ReserveChestProps {
@@ -14,6 +14,10 @@ interface ReserveChestProps {
   onWebglChange?: (available: boolean) => void;
   menuOpen?: boolean; // menu do coração aberto: dados voam para fora
   onHeartClick?: () => void;
+  /** Animação de peso pedida pelo painel; muda o id para tocar de novo */
+  effect?: { id: number; kind: ThoraxEffect } | null;
+  onEffectPeak?: (kind: ThoraxEffect) => void;
+  onEffectEnd?: (kind: ThoraxEffect) => void;
 }
 
 export default function ReserveChest({
@@ -25,7 +29,12 @@ export default function ReserveChest({
   onWebglChange,
   menuOpen = false,
   onHeartClick,
+  effect = null,
+  onEffectPeak,
+  onEffectEnd,
 }: ReserveChestProps) {
+  const fxRef = useRef({ onEffectPeak, onEffectEnd });
+  fxRef.current = { onEffectPeak, onEffectEnd };
   const heartRef = useRef(onHeartClick);
   heartRef.current = onHeartClick;
   const selectionRef = useRef(onSelectionChange);
@@ -58,11 +67,22 @@ export default function ReserveChest({
   useEffect(() => sceneRef.current?.setPavor(pavorActive), [pavorActive, webgl]);
   useEffect(() => sceneRef.current?.setSelecting(selecting), [selecting, webgl]);
   useEffect(() => sceneRef.current?.setMenu(menuOpen), [menuOpen, webgl]);
+  useEffect(() => {
+    if (!effect) return;
+    const { kind } = effect;
+    const handlers = { onPeak: () => fxRef.current.onEffectPeak?.(kind), onEnd: () => fxRef.current.onEffectEnd?.(kind) };
+    // sem cena (sem WebGL): o efeito acontece na hora
+    if (sceneRef.current) sceneRef.current.playEffect(kind, handlers);
+    else {
+      handlers.onPeak();
+      handlers.onEnd();
+    }
+  }, [effect?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={hostRef} className={className} aria-label={`Reserva de sanidade: ${formatDice(sanity.dice)}`} role="img">
       {!webgl && (
-        <div className="absolute inset-0 flex items-center justify-center font-mono text-[#ffc2f3] text-lg">{formatDice(sanity.dice)}</div>
+        <div className="absolute inset-0 flex items-center justify-center font-mono text-(--insanity) text-lg">{formatDice(sanity.dice)}</div>
       )}
     </div>
   );

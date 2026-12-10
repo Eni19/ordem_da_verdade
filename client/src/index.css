@@ -78,6 +78,9 @@
 }
 
 :root {
+  /* cor tema da insanidade (painel, menu do coração, tela do teste, contorno dos dados).
+     Rosa neon #ff06ab, o mesmo do d6 (testados e descartados: #6a5acd, #003b38, #feff17, #7fff00, #ff4060, #f2ead8, #00e5ff, #ffd400, #eaff00) */
+  --insanity: #ff06ab;
   /* Dark Occult Minimalism - Paleta de Cores */
   --primary: #FF1744;
   --primary-foreground: #FFFFFF;
@@ -726,7 +729,8 @@ body,
   opacity: 1;
 }
 
-/* Comandos do quadro de insanidade: pretos, colados no tórax, rosa dos dados; glitch ao passar */
+/* Comandos do quadro de insanidade: pretos, colados no tórax, no rosa dos dados.
+   Mesma tipografia das perícias (font-display + font-mono); hover sólido, sem sombra, para ler bem. */
 .chest-btn {
   position: relative;
   display: flex;
@@ -736,58 +740,45 @@ body,
   min-height: 3.25rem;
   padding: 0.4rem 0.25rem;
   background: #000;
-  color: #ff8be9;
+  color: var(--insanity);
   font-family: 'Bebas Neue', sans-serif;
-  font-size: 1.15rem;
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.05em;
   line-height: 1;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  transition: color 0.15s, background-color 0.15s;
+  transition: color 0.12s, background-color 0.12s;
 }
 .chest-btn small {
   font-family: 'Roboto Mono', monospace;
-  font-size: 0.55rem;
-  letter-spacing: 0.18em;
-  opacity: 0.7;
-  margin-top: 0.2rem;
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  margin-top: 0.25rem;
+  opacity: 0.75;
 }
-.chest-btn i { font-style: normal; font-size: 0.95em; }
-.chest-btn::after {
-  content: '';
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  bottom: 5px;
-  height: 2px;
-  background: currentColor;
-  opacity: 0;
-  transform: scaleX(0.2) skewX(-25deg);
-  transition: transform 0.2s, opacity 0.2s;
-}
-.chest-btn:hover:not(:disabled) {
-  color: #fff;
-  background: rgba(255, 43, 214, 0.1);
-  text-shadow: -2px 0 #3dfcff, 2px 0 #c8ff3a;
-}
-.chest-btn:hover:not(:disabled)::after { opacity: 0.9; transform: scaleX(1) skewX(-25deg); }
+.chest-btn i { font-style: normal; font-weight: 400; }
+.chest-btn:hover:not(:disabled) { color: #000; background: var(--insanity); }
+.chest-btn:hover:not(:disabled) small { opacity: 1; }
 .chest-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-.chest-btn-hot { color: #fff; background: linear-gradient(180deg, rgba(255, 43, 214, 0.28), rgba(255, 43, 214, 0.08)); }
-.chest-btn-pavor { color: #c9c2ec; background: radial-gradient(ellipse at center, rgba(141, 125, 202, 0.3), transparent 70%); }
-.chest-btn-pavor:hover:not(:disabled) { background: rgba(141, 125, 202, 0.25); }
+.chest-btn-hot { color: #000; background: var(--insanity); }
+.chest-btn-hot:hover:not(:disabled) { color: #000; background: #fff; }
+.chest-btn-pavor { color: #c9c2ec; background: rgba(141, 125, 202, 0.18); }
+.chest-btn-pavor:hover:not(:disabled) { color: #000; background: #8d7dca; }
 .chest-icon-btn {
   display: grid;
   place-items: center;
   width: 1.4rem;
   height: 1.4rem;
-  border: 1px solid rgba(255, 43, 214, 0.6);
-  color: #ff8be9;
+  border: 1px solid color-mix(in srgb, var(--insanity) 60%, transparent);
+  color: var(--insanity);
   transition: background-color 0.15s, color 0.15s;
 }
-.chest-icon-btn:hover:not(:disabled) { background: #ff2bd6; color: #000; }
+.chest-icon-btn:hover:not(:disabled) { background: var(--insanity); color: #000; }
 .chest-icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
 
 /* Nome do grau no menu do coração: cópias deslocadas em ciano e limão, em saltos */
-.heart-glitch { position: relative; text-shadow: 0 0 18px rgba(255, 43, 214, 0.7); }
+.heart-glitch { position: relative; text-shadow: 0 0 18px color-mix(in srgb, var(--insanity) 70%, transparent); }
 .heart-glitch::before,
 .heart-glitch::after {
   content: attr(data-text);
@@ -811,3 +802,5 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .heart-glitch::before, .heart-glitch::after { animation: none; }
 }
+/* forçar o limite fora da regra: continua tocável (explica o porquê), mas apagado */
+.chest-btn-blocked { opacity: 0.45; }
