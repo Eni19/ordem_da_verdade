@@ -43,8 +43,8 @@ describe('cartas de habilidade', () => {
   });
 
   it('usa a ilustração própria quando existe e a arte gerada nas outras', () => {
-    expect(cardFromAbility(findProfileAbility('executor.impeto')!).image).toBe('/skills/impeto/impeto1.jpg');
-    expect(cardFromAbility(findProfileAbility('executor.estoico')!).image).toBeUndefined();
+    expect(cardFromAbility(findProfileAbility('executor.impeto')!).image).toBe('/skills/impeto/impeto1.webp');
+    expect(cardFromAbility(findProfileAbility('executor.estoico')!).image).toBe('/skills/impeto/impeto7.webp');
     expect(BLANK_CARD.image).toBeUndefined();
   });
 

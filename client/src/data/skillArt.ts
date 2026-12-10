@@ -1,11 +1,34 @@
-// Ilustrações próprias das cartas de habilidade (em client/public/skills/).
-// Habilidade sem imagem aqui usa a arte gerada por semente (components/skillCardCanvas.ts).
-// Provisório: imagens de teste do Executor (ímpeto), em baixa resolução (~190 × 230 px).
+// Ilustrações próprias das cartas de habilidade (em client/public/skills/<perfil>/).
+// As cartas usam cópias .webp (no máximo 640 px de altura) geradas dos originais do autor,
+// que ficam na mesma pasta. Habilidade sem imagem aqui usa a arte gerada por semente
+// (components/skillCardCanvas.ts). Sobras sem habilidade: impeto10, analista10 e o recorte GZW2.
 
 export const SKILL_ART: Record<string, string> = {
-  'executor.impeto': '/skills/impeto/impeto1.jpg',
-  'executor.impeto-controlado': '/skills/impeto/impeto2.jpg',
-  'executor.incansavel': '/skills/impeto/impeto3.jpg',
-  'executor.forca-bruta': '/skills/impeto/impeto4.jpg',
-  'executor.retaliacao': '/skills/impeto/impeto5.jpg',
+  'executor.impeto': '/skills/impeto/impeto1.webp',
+  'executor.carregar-impeto': '/skills/impeto/impeto6.webp',
+  'executor.estoico': '/skills/impeto/impeto7.webp',
+  'executor.forca-bruta': '/skills/impeto/impeto4.webp',
+  'executor.impeto-controlado': '/skills/impeto/impeto2.webp',
+  'executor.impeto-fervilhante': '/skills/impeto/impeto8.webp',
+  'executor.incansavel': '/skills/impeto/impeto3.webp',
+  'executor.retaliacao': '/skills/impeto/impeto5.webp',
+  'executor.tenacidade': '/skills/impeto/impeto9.webp',
+  'analista.analise': '/skills/analista/analista1.webp',
+  'analista.amor-pela-descoberta': '/skills/analista/analista2.webp',
+  'analista.analise-instintiva': '/skills/analista/analista3.webp',
+  'analista.analise-rapida': '/skills/analista/analista4.webp',
+  'analista.leitura-de-combate': '/skills/analista/analista5.webp',
+  'analista.olhar-infalivel': '/skills/analista/analista6.webp',
+  'analista.ponto-fraco': '/skills/analista/analista7.webp',
+  'analista.prever-ataque': '/skills/analista/analista8.webp',
+  'analista.racionalidade-inflexivel': '/skills/analista/analista9.webp',
+  'vigilante.prontidao': '/skills/vigilante/vigilante1.webp',
+  'vigilante.antecipacao-tatica': '/skills/vigilante/vigilante2.webp',
+  'vigilante.aproveitar-brecha': '/skills/vigilante/vigilante3.webp',
+  'vigilante.ecletico': '/skills/vigilante/vigilante4.webp',
+  'vigilante.esquiva': '/skills/vigilante/vigilante5.webp',
+  'vigilante.guardiao': '/skills/vigilante/vigilante6.webp',
+  'vigilante.interrupcao-estrategica': '/skills/vigilante/vigilante7.webp',
+  'vigilante.planejamento-defensivo': '/skills/vigilante/vigilante9.webp',
+  'vigilante.varredura-ampla': '/skills/vigilante/vigilante10.webp',
 };
