@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import anime from 'animejs';
+import { clearSlotMarks, equipSlotAt, markSlots, useEdgeAutoScroll } from './equipment/dragToSlot';
 
 export interface InventoryItem {
   id: string;
@@ -18,14 +19,19 @@ export interface InventoryItem {
   hasExtraEffect?: boolean;
   extraEffect?: string;
   icon?: string;
+  /** Item do catálogo de onde veio (data/items.ts). */
+  catalogId?: string;
+  /** Slot do corpo onde o item está em uso (vestimenta, ferramenta, acessório). */
+  equippedSlot?: string;
+  /** Posição na mochila livre: centro em unidades de célula e ângulo em graus. */
+  freePosition?: { x: number; y: number; angle: number };
 }
 
 interface InventoryGridProps {
   containerId: string;
   title: string;
   cols: number;
-  rows: number; // Safe rows
-  hasOverload: boolean; // Se true, tem + `rows` de sobrecarga vermelha em baixo
+  rows: number;
   items: InventoryItem[];
   cellSize?: number;
   onItemMove: (itemId: string, targetContainerId: string, position: { x: number, y: number }, rotation: number) => void;
@@ -33,8 +39,10 @@ interface InventoryGridProps {
   onItemRightClick: (e: React.MouseEvent, item: InventoryItem) => void;
   onHeaderContextMenu?: (e: React.MouseEvent) => void;
   activeWeaponIds?: string[];
-  onEquipDrop?: (itemId: string) => void;
-  isCharacterOverloaded?: boolean;
+  /** Item solto sobre um slot do corpo (elemento com data-equip-slot) no painel de equipamento. */
+  onSlotDrop?: (itemId: string, slot: string) => void;
+  /** Se o item pode ir no slot; slots que aceitam acendem durante o arrasto. */
+  canDropOnSlot?: (item: InventoryItem, slot: string) => boolean;
 }
 
 // Helper to get actual shape matrix after rotation
@@ -62,7 +70,6 @@ export default function InventoryGrid({
   title,
   cols,
   rows,
-  hasOverload,
   items,
   cellSize = 40,
   onItemMove,
@@ -70,34 +77,18 @@ export default function InventoryGrid({
   onItemRightClick,
   onHeaderContextMenu,
   activeWeaponIds = [],
-  onEquipDrop,
-  isCharacterOverloaded = false,
+  onSlotDrop,
+  canDropOnSlot,
 }: InventoryGridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const totalRows = rows;
-  const totalCols = hasOverload ? cols + Math.ceil(cols / 2) : cols;
-
-  useEffect(() => {
-    if (isCharacterOverloaded && gridRef.current) {
-      anime({
-        targets: gridRef.current,
-        translateX: [
-          { value: -1, duration: 50 },
-          { value: 1, duration: 50 },
-          { value: -1, duration: 50 },
-          { value: 1, duration: 50 },
-          { value: 0, duration: 50 },
-        ],
-        delay: anime.random(0, 1000),
-        loop: true,
-        endDelay: 2500,
-        easing: 'linear'
-      });
-    } else if (gridRef.current) {
-      anime.remove(gridRef.current);
-      gridRef.current.style.transform = 'none';
-    }
-  }, [isCharacterOverloaded]);
+  // Sem sobrecarga (retirada em 2026-12-11): a largura é a das colunas do Físico.
+  // Itens de fichas antigas que estavam na antiga zona de sobrecarga alargam o grid
+  // até eles, para não sumirem.
+  const totalCols = items.reduce((max, item) => {
+    if (!item.position || !item.shape?.length) return max;
+    return Math.max(max, item.position.x + getRotatedShape(item.shape, item.rotation || 0)[0].length);
+  }, cols);
 
   // State para dragging
   const [draggedItem, setDraggedItem] = useState<InventoryItem | null>(null);
@@ -106,6 +97,10 @@ export default function InventoryGrid({
   const [currentDragPos, setCurrentDragPos] = useState({ x: 0, y: 0 }); // Em pixels
   const [dragRotation, setDragRotation] = useState<number>(0);
   const dragRef = useRef<HTMLDivElement>(null);
+  const pointerRef = useRef({ x: 0, y: 0 });
+
+  // Arrastando perto da borda do painel, ele rola sozinho (para alcançar os slots do corpo).
+  useEdgeAutoScroll(!!draggedItem && isDragging, gridRef, pointerRef);
 
   const [clickStartPos, setClickStartPos] = useState({ x: 0, y: 0 });
 
@@ -127,36 +122,10 @@ export default function InventoryGrid({
         y: e.clientY - dragOffset.y,
       });
 
-      // --- VISUAL FEEDBACK PARA EQUIP SLOTS ---
-      if (draggedItem && draggedItem.type === 'weapon') {
-        const equipSlots = Array.from(document.querySelectorAll('.equip-slot'));
-        const dragRect = dragRef.current?.getBoundingClientRect();
-
-        equipSlots.forEach(slot => {
-          const innerDiv = slot.querySelector('.equip-slot-inner');
-          if (!innerDiv) return;
-
-          let isHovered = false;
-          if (dragRect) {
-            const slotRect = slot.getBoundingClientRect();
-            const intersectLeft = Math.max(dragRect.left, slotRect.left);
-            const intersectRight = Math.min(dragRect.right, slotRect.right);
-            const intersectTop = Math.max(dragRect.top, slotRect.top);
-            const intersectBottom = Math.min(dragRect.bottom, slotRect.bottom);
-
-            if (intersectRight > intersectLeft && intersectBottom > intersectTop) {
-              isHovered = true;
-            }
-          }
-
-          if (isHovered) {
-            innerDiv.classList.add('bg-primary/20', 'border-primary', 'border-solid', 'scale-105', 'text-primary');
-            innerDiv.classList.remove('border-dashed', 'border-primary/30', 'text-primary/40');
-          } else {
-            innerDiv.classList.remove('bg-primary/20', 'border-primary', 'border-solid', 'scale-105', 'text-primary');
-            innerDiv.classList.add('border-dashed', 'border-primary/30', 'text-primary/40');
-          }
-        });
+      // --- slots do corpo: acende o slot sob o ponteiro (ok = aceita, no = recusa) ---
+      pointerRef.current = { x: e.clientX, y: e.clientY };
+      if (draggedItem && onSlotDrop) {
+        markSlots(e.clientX, e.clientY, (slot) => (canDropOnSlot ? canDropOnSlot(draggedItem, slot) : true));
       }
 
       if (dragRef.current) {
@@ -248,90 +217,35 @@ export default function InventoryGrid({
   const handleDrop = (e: PointerEvent) => {
     if (!draggedItem) return;
 
-    // Manual intersection check for equip-slots using AABB (Bounding Box) to be 100% reliable
-    // This allows dropping large items where the mouse might not be over the slot
-    const equipSlots = Array.from(document.querySelectorAll('.equip-slot'));
-    let targetEquipSlot: HTMLElement | null = null;
-
-    const dragRect = dragRef.current?.getBoundingClientRect();
-    if (dragRect) {
-      let maxArea = 0;
-      for (const slot of equipSlots) {
-        const slotRect = slot.getBoundingClientRect();
-
-        const intersectLeft = Math.max(dragRect.left, slotRect.left);
-        const intersectRight = Math.min(dragRect.right, slotRect.right);
-        const intersectTop = Math.max(dragRect.top, slotRect.top);
-        const intersectBottom = Math.min(dragRect.bottom, slotRect.bottom);
-
-        if (intersectRight > intersectLeft && intersectBottom > intersectTop) {
-          const area = (intersectRight - intersectLeft) * (intersectBottom - intersectTop);
-          if (area > maxArea) {
-            maxArea = area;
-            targetEquipSlot = slot as HTMLElement;
-          }
-        }
-      }
-    }
-
-    // Always fallback to pointer coordinates if AABB failed
-    if (!targetEquipSlot) {
-      for (const slot of equipSlots) {
-        const rect = slot.getBoundingClientRect();
-        if (e.clientX >= rect.left && e.clientX <= rect.right &&
-          e.clientY >= rect.top && e.clientY <= rect.bottom) {
-          targetEquipSlot = slot as HTMLElement;
-          break;
-        }
-      }
-    }
-
-    if (targetEquipSlot && draggedItem.type === 'weapon') {
-      try {
-        if (onEquipDrop) onEquipDrop(draggedItem.id);
-
-        // Animate the drop
+    // Solto sobre um slot do corpo: equipa (ou volta para o lugar, se o slot recusa)
+    // o fantasma (dragRef) só existe depois que o arrasto começou de fato
+    const slotEl = onSlotDrop && dragRef.current ? equipSlotAt(e.clientX, e.clientY) : null;
+    clearSlotMarks();
+    if (slotEl) {
+      const slot = slotEl.dataset.equipSlot!;
+      const ok = canDropOnSlot ? canDropOnSlot(draggedItem, slot) : true;
+      if (ok) {
+        onSlotDrop!(draggedItem.id, slot);
         if (dragRef.current) {
           const clone = dragRef.current.cloneNode(true) as HTMLElement;
           document.body.appendChild(clone);
-          const rect = targetEquipSlot.getBoundingClientRect();
+          const rect = slotEl.getBoundingClientRect();
           anime({
             targets: clone,
             left: rect.left + rect.width / 2 - clone.offsetWidth / 2,
             top: rect.top + rect.height / 2 - clone.offsetHeight / 2,
-            scale: 0.1,
+            scale: 0.4,
             opacity: 0,
-            duration: 400,
+            duration: 320,
             easing: 'easeInBack',
-            complete: () => clone.remove()
+            complete: () => clone.remove(),
           });
         }
-      } catch (e) {
-        console.error("Error during equip drop:", e);
-      } finally {
-        // Clean up hover states just in case
-        equipSlots.forEach(slot => {
-          const innerDiv = slot.querySelector('.equip-slot-inner');
-          if (innerDiv) {
-            innerDiv.classList.remove('bg-primary/20', 'border-primary', 'border-solid', 'scale-105', 'text-primary');
-            innerDiv.classList.add('border-dashed', 'border-primary/30', 'text-primary/40');
-          }
-        });
-
-        setDraggedItem(null);
-        setIsDragging(false);
       }
+      setDraggedItem(null);
+      setIsDragging(false);
       return;
     }
-
-    // Clean up hover states when dropped outside or not a weapon
-    equipSlots.forEach(slot => {
-      const innerDiv = slot.querySelector('.equip-slot-inner');
-      if (innerDiv) {
-        innerDiv.classList.remove('bg-primary/20', 'border-primary', 'border-solid', 'scale-105', 'text-primary');
-        innerDiv.classList.add('border-dashed', 'border-primary/30', 'text-primary/40');
-      }
-    });
 
     // Hide the drag wrapper temporarily to ensure elementsFromPoint gets the underlying elements
     const dragWrapper = dragRef.current;
@@ -459,7 +373,7 @@ export default function InventoryGrid({
 
       <div
         ref={gridRef}
-        className={`inventory-grid relative border-2 drag-handle transition-colors duration-500 ${isCharacterOverloaded ? 'bg-red-950/20 border-red-800 shadow-[0_0_15px_rgba(220,38,38,0.3)]' : 'bg-green-950/20 border-green-800'}`}
+        className={`inventory-grid relative border-2 drag-handle transition-colors duration-500 bg-green-950/20 border-green-800`}
         data-container-id={containerId}
         data-cols={totalCols}
         data-rows={totalRows}
@@ -467,30 +381,12 @@ export default function InventoryGrid({
           width: totalCols * cellSize + 4, // +4 for borders
           height: totalRows * cellSize + 4,
           backgroundImage: `
-            linear-gradient(to right, ${isCharacterOverloaded ? 'rgba(220, 38, 38, 0.15)' : 'rgba(34, 197, 94, 0.1)'} 1px, transparent 1px),
-            linear-gradient(to bottom, ${isCharacterOverloaded ? 'rgba(220, 38, 38, 0.15)' : 'rgba(34, 197, 94, 0.1)'} 1px, transparent 1px)
+            linear-gradient(to right, rgba(34, 197, 94, 0.1) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(34, 197, 94, 0.1) 1px, transparent 1px)
           `,
           backgroundSize: `${cellSize}px ${cellSize}px`,
         }}
       >
-        {/* Overload Zone Background */}
-        {hasOverload && (
-          <div
-            className="absolute right-0 top-0 bottom-0 bg-red-900/30 pointer-events-none flex items-center justify-center overflow-hidden"
-            style={{ width: Math.ceil(cols / 2) * cellSize }}
-          >
-            <span className="text-red-500/20 font-display font-black text-xl md:text-2xl uppercase tracking-[0.2em] select-none pointer-events-none whitespace-normal text-center leading-tight">
-              SOBRE<br />CARGA
-            </span>
-          </div>
-        )}
-        {hasOverload && (
-          <div
-            className="absolute top-0 bottom-0 border-l-2 border-red-500 pointer-events-none shadow-[0_0_10px_rgba(239,68,68,0.5)]"
-            style={{ left: cols * cellSize }}
-          />
-        )}
-
         {/* Itens */}
         {items.map(item => {
           if (!item.position) return null;

@@ -10,7 +10,7 @@ import {
   resolveEsquiva,
   resolveChoqueDeArmas,
   resolveBrecha,
-  rollCounterAttackDamage,
+  counterAttackDamage,
   type BloqueioResult,
   type EsquivaResult,
   type ChoqueDeArmasResult,
@@ -19,8 +19,8 @@ import {
 export interface ActiveDefenseWeaponOption {
   id: string;
   name: string;
-  damageDiceCount: number;
-  damageDiceSides: number;
+  /** Bônus de dano da arma (já com Afiada/Cruel). */
+  damageBonus: number;
 }
 
 interface ActiveDefenseOverlayProps {
@@ -379,13 +379,11 @@ export function ActiveDefenseOverlay({
 
   const handleRollBrecha = () => {
     if (!apararResult || !chosenAttribute) return;
-    const attrValue = attributeValues[chosenAttribute] ?? 0;
     const weapon = meleeWeapons.find((w) => w.id === chosenWeaponId);
     if (weapon) {
-      const counter = rollCounterAttackDamage({
-        damageDiceCount: weapon.damageDiceCount,
-        damageDiceSides: weapon.damageDiceSides,
-        attributeValue: attrValue,
+      const counter = counterAttackDamage({
+        parryDice: apararResult.yourDice,
+        damageBonus: weapon.damageBonus,
       });
       setApararResult({ ...apararResult, counter });
       setShowBrecha(true);
@@ -677,7 +675,7 @@ export function ActiveDefenseOverlay({
                   </span>
                 </div>
                 <div className="text-[10px] text-[#ACBFA4]/60 uppercase font-mono tracking-wider">
-                  ({apararResult.counter.rolls.join(' + ')} dados + atributo)
+                  (RA {apararResult.counter.rolls[0]} + bônus da arma {apararResult.counter.total - apararResult.counter.rolls[0]})
                 </div>
               </div>
             )}

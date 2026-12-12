@@ -11,6 +11,7 @@ Leia este arquivo inteiro antes de mudar qualquer coisa. Ele é curto de propós
 | `CONTEXT.md` | Domínio do RPG (glossário de regras) + arquitetura + modelo de dados e persistência | Antes de mexer em regra de jogo, ficha ou salvamento |
 | `PROJECT.md` | Visão, estado atual, roadmap, decisões e problemas conhecidos | Antes de planejar uma feature |
 | `CONTRIBUTING.md` | Fluxo de branches, commits, checklist de PR, como adicionar um campo à ficha | Antes de commitar |
+| `docs/itens.md` | Catálogo de itens: como acrescentar um item e gerar a arte em recorte de papel | Antes de mexer em itens, artes ou no catálogo |
 | `docs/regras/README.md` | Índice das regras por tema, glossário (RA, RB, PA, passo…) e divergências livro × ficha | Antes de implementar qualquer regra nova |
 | `docs/regras/engenharia-reversa/*.md` | Todas as regras separadas por tema (criação, perícias, níveis, perfis, vocações, equipamento, NEX, rituais, insanidade…). O topo de cada arquivo diz a fonte: **autor** (vale sobre as outras) ou **engenharia reversa** | Leia **só o arquivo do tema** que vai implementar |
 | `a engenharia reversa definitiva.md` | O mesmo livro, inteiro e original | Só para conferir o texto original |
@@ -38,6 +39,7 @@ pnpm check            # tsc --noEmit (ver "baseline de tipos" abaixo)
 pnpm test             # vitest (testes do banco em server/storage/)
 pnpm db:backup        # cópia do banco em data/backups/
 pnpm db:import ...    # importa fichas do Turso ou de JSON exportado
+pnpm itens:arte       # gera os recortes de papel dos itens (Python + Pillow + numpy; ver docs/itens.md)
 pnpm build            # build do cliente + bundle do servidor em dist/
 pnpm format           # prettier
 ```
@@ -48,7 +50,7 @@ Testes ficam em `*.test.ts` ao lado do código (`server/**`, `client/src/**`, `s
 
 ## Baseline de tipos
 
-`pnpm check` hoje termina com **10 erros pré-existentes** (ConjurationOverlay, FuzzyText, InventoryPanel, ItemShapeEditor, RitualsPanel, WeaponEditor, CharacterSheet). Regra: **sua mudança não pode aumentar esse número**. Se corrigir algum, atualize a contagem aqui e em `PROJECT.md`.
+`pnpm check` hoje termina com **8 erros pré-existentes** (ConjurationOverlay ×2, FuzzyText, InventoryPanel, ItemShapeEditor, RitualsPanel ×2, CharacterSheet). Regra: **sua mudança não pode aumentar esse número**. Se corrigir algum, atualize a contagem aqui e em `PROJECT.md`.
 
 ## Onde as coisas estão
 
@@ -57,7 +59,8 @@ client/src/pages/CharacterSheet.tsx   # a ficha inteira: estado, handlers, save/
 client/src/components/                # painéis e overlays (dados, inventário, rituais, insanidade, defesa...)
 client/src/components/ui/             # shadcn/ui gerado — não editar à mão sem motivo
 client/src/utils/                     # regras puras: dice, vitality, activeDefenseLogic, pokerLogic, pavorWave
-client/src/data/                      # tabelas estáticas: usos de esperança, presságios, símbolos de ritual
+client/src/data/                      # tabelas estáticas: usos de esperança, presságios, símbolos de ritual, catálogo de itens (items.ts)
+assets/itens/                         # artes originais dos itens (fonte de client/public/itens/, ver docs/itens.md)
 server/storage/                       # SQLite: migrações, mapeamento ficha<->tabelas, repositório, testes
 server/db.ts                          # abre o banco e expõe getRepository()
 server/app.ts                         # única implementação das rotas /api/*

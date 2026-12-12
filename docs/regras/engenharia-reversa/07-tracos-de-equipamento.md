@@ -11,7 +11,10 @@
 
 ## Na ficha hoje
 
-- A ficha tem `tags` livres nas armas (com descrição), sem efeito automático. Traços com efeito em passo de dado seriam bons candidatos a automação.
+- **Traços de arma implementados** (2026-12-11, `utils/weapons.ts`). Com efeito automático: Afiada/Cruel, Certeira/Precisa, Ameaçadora (crítico no 19–20 do presságio), Explosivo, Automática (botão de rajada com RB), Grande (duas mãos), Leve, Mira telescópica e Munição extra. Só como lembrete: Arremessável, Arrombador, Carregado, Discreto, Mira fatal, Tática e Trespassante (avisa no crítico).
+- Até 3 especiais por arma, sem repetir, +1 de custo cada; Cruel exige Afiada e Precisa exige Certeira (leitura do texto). Munição extra fica no pacote e não conta no limite.
+- As antigas `tags` viraram "notas livres", sem efeito.
+- **Traços de armadura não implementados** (decisão do autor: só armas nesta etapa).
 
 ---
 

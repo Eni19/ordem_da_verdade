@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Save, Box, Briefcase, Skull, Sword, Shield, RefreshCw } from 'lucide-react';
+import { Save, Box, Briefcase, Skull, Sword, Shield } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -7,72 +7,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-
-const CATEGORIZED_ICONS = [
-  {
-    category: 'Armas Brancas',
-    icons: [
-      { id: 'machado', url: '/armas_png/armas_brancas/Machado.png', name: 'Machado' },
-      { id: 'espada', url: '/armas_png/armas_brancas/espada.png', name: 'Espada' },
-      { id: 'espada_2', url: '/armas_png/armas_brancas/espada_2.png', name: 'Espada 2' },
-      { id: 'faca', url: '/armas_png/armas_brancas/faca.png', name: 'Faca' },
-      { id: 'pe_de_cabra', url: '/armas_png/armas_brancas/Pe de Cabra.png', name: 'Pé de Cabra' },
-    ]
-  },
-  {
-    category: 'Armas de Fogo',
-    icons: [
-      { id: 'pistola', url: '/armas_png/armas_de_fogo/Pistola.png', name: 'Pistola' },
-      { id: 'fuzil', url: '/armas_png/armas_de_fogo/fuzil.png', name: 'Fuzil' },
-      { id: 'escopeta', url: '/armas_png/armas_de_fogo/escopeta.png', name: 'Escopeta' },
-      { id: 'sniper', url: '/armas_png/armas_de_fogo/sniper.png', name: 'Sniper' },
-      { id: 'municao', url: '/armas_png/armas_de_fogo/Municao.png', name: 'Munição' },
-      { id: 'explosivo', url: '/armas_png/armas_de_fogo/explosivo.png', name: 'Explosivo' },
-      { id: 'taser', url: '/armas_png/armas_de_fogo/taser.png', name: 'Taser' },
-    ]
-  },
-  {
-    category: 'Comuns',
-    icons: [
-      { id: 'celular', url: '/armas_png/comuns/celular.png', name: 'Celular' },
-      { id: 'chaves', url: '/armas_png/comuns/chaves.png', name: 'Chaves' },
-      { id: 'corda', url: '/armas_png/comuns/corda.png', name: 'Corda' },
-      { id: 'distintivo', url: '/armas_png/comuns/distintivo.png', name: 'Distintivo' },
-      { id: 'ferramentas', url: '/armas_png/comuns/ferramentas.png', name: 'Ferramentas' },
-      { id: 'lanterna', url: '/armas_png/comuns/lanterna.png', name: 'Lanterna' },
-      { id: 'walkie_talkie', url: '/armas_png/comuns/walkie talkie.png', name: 'Walkie Talkie' },
-    ]
-  },
-  {
-    category: 'Medicina',
-    icons: [
-      { id: 'bandagem', url: '/armas_png/medicina/bandagem.png', name: 'Bandagem' },
-      { id: 'medkit', url: '/armas_png/medicina/medkit.png', name: 'Kit Médico' },
-      { id: 'seringa', url: '/armas_png/medicina/seringa.png', name: 'Seringa' },
-    ]
-  },
-  {
-    category: 'Ocultismo',
-    icons: [
-      { id: 'amuleto', url: '/armas_png/ocultismo/Amuleto.png', name: 'Amuleto' },
-      { id: 'componentes', url: '/armas_png/ocultismo/componentes.png', name: 'Componentes' },
-      { id: 'kit_de_ocultismo', url: '/armas_png/ocultismo/kit de ocultismo.png', name: 'Kit de Ocultismo' },
-    ]
-  },
-  {
-    category: 'Proteção',
-    icons: [
-      { id: 'protecao', url: '/armas_png/protecao/protecao.png', name: 'Proteção' },
-    ]
-  },
-  {
-    category: 'Suprimentos',
-    icons: [
-      { id: 'cantil', url: '/armas_png/suprimentos/cantil.png', name: 'Cantil' },
-      { id: 'comida', url: '/armas_png/suprimentos/comida.png', name: 'Comida' },
-    ]
-  }
-];
 
 export type InventoryItemType = 'common' | 'dead_weight' | 'backpack' | 'quick_draw' | 'weapon' | 'protection' | 'pocket';
 
@@ -90,6 +24,11 @@ export interface InventoryItem {
   defenseBonus?: number;
   protectionType?: 'light' | 'heavy';
   icon?: string;
+  catalogId?: string;
+  /** Slot do corpo onde o item está em uso (vestimenta, ferramenta, acessório). */
+  equippedSlot?: string;
+  /** Posição na mochila livre: centro em unidades de célula e ângulo em graus. */
+  freePosition?: { x: number; y: number; angle: number };
 }
 
 interface ItemShapeEditorProps {
@@ -106,7 +45,6 @@ export default function ItemShapeEditor({ isOpen, onClose, onSave, onDelete, ini
   const [description, setDescription] = useState('');
   const [type, setType] = useState<InventoryItemType>('common');
   const [icon, setIcon] = useState<string | undefined>(undefined);
-  const [showIconSelector, setShowIconSelector] = useState(false);
   
   // O grid máximo de desenho será 5x5
   const MAX_GRID = 5;
@@ -123,7 +61,6 @@ export default function ItemShapeEditor({ isOpen, onClose, onSave, onDelete, ini
         setDescription(initialItem.description);
         setType(initialItem.type);
         setIcon(initialItem.icon);
-        setShowIconSelector(!initialItem.id);
         setGridSize(initialItem.gridSize || { cols: 2, rows: 2 });
 
         const newShape = Array(MAX_GRID).fill(null).map(() => Array(MAX_GRID).fill(false));
@@ -142,7 +79,6 @@ export default function ItemShapeEditor({ isOpen, onClose, onSave, onDelete, ini
         setDescription('');
         setType('common');
         setIcon(undefined);
-        setShowIconSelector(true);
         setGridSize({ cols: 2, rows: 2 });
         const newShape = Array(MAX_GRID).fill(null).map(() => Array(MAX_GRID).fill(false));
         newShape[0][0] = true;
@@ -221,16 +157,6 @@ export default function ItemShapeEditor({ isOpen, onClose, onSave, onDelete, ini
   };
 
   const isWeapon = type === 'weapon' || type === 'protection';
-  
-  const filteredIcons = CATEGORIZED_ICONS.filter(cat => {
-    if (type === 'weapon') {
-      return cat.category === 'Armas Brancas' || cat.category === 'Armas de Fogo';
-    }
-    if (type === 'protection') {
-      return cat.category === 'Proteção';
-    }
-    return cat.category === 'Comuns' || cat.category === 'Medicina' || cat.category === 'Ocultismo' || cat.category === 'Suprimentos';
-  });
   
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -418,61 +344,18 @@ export default function ItemShapeEditor({ isOpen, onClose, onSave, onDelete, ini
                   <div className="space-y-4">
                     <label className="text-xs text-green-500 uppercase tracking-widest w-full text-center border-b border-green-500/30 pb-1 block">Arte do Item</label>
                     
-                    {!showIconSelector ? (
-                      <div className="flex flex-col items-center justify-center min-h-[160px] pt-4">
-                        <div className="flex flex-col items-center">
-                          {icon ? (
-                            <div className="w-32 h-32 flex items-center justify-center p-2 bg-black border border-green-500/30 rounded shadow-[0_0_15px_rgba(34,197,94,0.1)]">
-                              <img src={icon} alt="Arte selecionada" className="max-w-full max-h-full object-contain drop-shadow-[0_0_8px_rgba(34,197,94,0.3)]" />
-                            </div>
-                          ) : (
-                            <div className="w-32 h-32 flex items-center justify-center p-2 bg-black/50 border border-dashed border-green-500/30 rounded text-green-700 text-xs font-bold uppercase tracking-widest text-center">
-                              Sem Arte
-                            </div>
-                          )}
-                          <button
-                            onClick={() => setShowIconSelector(true)}
-                            className="mt-2 p-2 text-green-600/60 hover:text-green-400 transition-colors"
-                            title="Alterar Arte"
-                          >
-                            <RefreshCw size={16} />
-                          </button>
+                    <div className="flex flex-col items-center justify-center min-h-[160px] pt-4">
+                      {icon ? (
+                        <div className="w-40 h-40 flex items-center justify-center p-2">
+                          <img src={icon} alt="Arte do item" className="max-w-full max-h-full object-contain" />
                         </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        <button
-                          onClick={() => { setIcon(undefined); setShowIconSelector(false); }}
-                          className={`w-full h-8 border rounded flex items-center justify-center transition-all ${
-                            !icon ? 'bg-green-500/20 border-green-400 shadow-[0_0_10px_rgba(34,197,94,0.5)]' : 'bg-black border-green-900/50 hover:border-green-500/50'
-                          }`}
-                        >
-                          <span className={`text-[10px] uppercase font-bold tracking-widest ${!icon ? 'text-green-300' : 'text-green-600'}`}>Sem Arte</span>
-                        </button>
-
-                        <div className="space-y-4 max-h-[40vh] overflow-y-auto pr-2 scrollbar-thin">
-                          {filteredIcons.map(cat => (
-                            <div key={cat.category} className="space-y-2">
-                              <h4 className="text-[10px] text-green-500/70 font-bold uppercase tracking-widest">{cat.category}</h4>
-                              <div className="grid grid-cols-4 gap-2 w-full">
-                                {cat.icons.map(i => (
-                                  <button
-                                    key={i.id}
-                                    onClick={() => { setIcon(i.url); setShowIconSelector(false); }}
-                                    className={`aspect-square border rounded bg-black flex items-center justify-center p-1 transition-all ${
-                                      icon === i.url ? 'border-green-400 shadow-[0_0_10px_rgba(34,197,94,0.5)]' : 'border-green-900/50 hover:border-green-500/50'
-                                    }`}
-                                    title={i.name}
-                                  >
-                                    <img src={i.url} alt={i.name} className="w-full h-full object-contain pointer-events-none" />
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
+                      ) : (
+                        <div className="w-32 h-32 flex items-center justify-center p-2 bg-black/50 border border-dashed border-green-500/30 text-green-700 text-xs font-bold uppercase tracking-widest text-center">
+                          Sem arte
                         </div>
-                      </div>
-                    )}
+                      )}
+                      <p className="mt-2 text-[10px] uppercase tracking-widest text-green-700">A arte vem do catálogo</p>
+                    </div>
                   </div>
                 )}
                 

@@ -1,29 +1,7 @@
 import { Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 import WeaponEditor from '@/components/WeaponEditor';
-
-interface WeaponTag {
-  id: string;
-  name: string;
-  description: string;
-}
-
-interface Weapon {
-  id: string;
-  name: string;
-  category: string;
-  damageDiceCount: number;
-  damageDiceSides: number;
-  criticalThreshold: number;
-  criticalMultiplier: number;
-  skill: string;
-  attribute: string;
-  hasExtraEffect: boolean;
-  extraEffect?: string;
-  isActive?: boolean;
-  range?: 'melee' | 'ranged';
-  tags: WeaponTag[];
-}
+import { isTwoHanded, type Weapon } from '@/utils/weapons';
 
 interface WeaponsListProps {
   weapons: Weapon[];
@@ -64,6 +42,17 @@ export default function WeaponsList({
       <div className="space-y-4">
         {[0, 1].map((index) => {
           const weapon = activeWeapons[index];
+          // Arma Grande ocupa as duas mãos: o segundo espaço fica preso a ela
+          const heldByTwoHanded = !weapon && index === 1 && activeWeapons[0] && isTwoHanded(activeWeapons[0]);
+          if (heldByTwoHanded) {
+            return (
+              <div key={`equip-slot-${index}`} className="equip-slot relative">
+                <div className="equip-slot-inner h-12 bg-black border-2 border-dashed border-primary/20 flex items-center justify-center text-primary/40 uppercase font-bold text-[10px] tracking-widest">
+                  Duas mãos · {activeWeapons[0].name || 'arma'}
+                </div>
+              </div>
+            );
+          }
           return (
             <div key={`equip-slot-${index}`} className="equip-slot relative">
               {weapon ? (

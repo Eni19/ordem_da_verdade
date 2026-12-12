@@ -13,8 +13,9 @@
 
 ## Na ficha hoje
 
-- A ficha tem **outro** sistema de inventário (grid estilo Tetris, mochilas, sobrecarga por colunas → −3 Defesa) e armas com **dados de dano** (`2d6` etc.), não "RA + bônus". Divergência importante: confirmar com o autor qual vale antes de mexer.
-- Não há riqueza, espaços de compra, pontos de armadura nem dado de munição.
+- **Armas: implementadas** (2026-12-11, `utils/weapons.ts` + `data/weapons.ts`): catálogo das quatro tabelas, dano = RA + bônus, custo base + traços especiais, alcance e Dado de Munição por arma (−/+, fim de cena, novo pacote). O crítico continua no d20 de presságio e não muda o dano (decisão do autor).
+- O inventário continua o grid estilo Tetris (decisão do autor), agora **sem sobrecarga**. O limite de itens por Físico não foi implementado.
+- Faltam: riqueza e espaços de compra (o custo da arma aparece, mas não é descontado de nada), armaduras com pontos de armadura (a proteção continua leve/pesada com bônus na Evasão), utensílios/vestimentas, kit médico e granadas.
 
 ---
 

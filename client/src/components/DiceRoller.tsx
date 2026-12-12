@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { computeWeaponDamage, type TestDie, type WeaponAttackInfo } from '@/utils/weapons';
 import { Dice6 } from 'lucide-react';
 import anime from 'animejs';
 import HoloDie from '@/components/HoloDie';
@@ -23,9 +24,8 @@ interface SkillRollRequest {
   modifier?: number;
   weaponName?: string;
   criticalThreshold?: number;
-  criticalMultiplier?: number;
-  damageDiceCount?: number;
-  damageDiceSides?: number;
+  // Arma do teste: o dano sai dos dados do próprio teste (RA + bônus)
+  weaponAttack?: WeaponAttackInfo;
   forceInterference?: 20 | 1;
   // Dados extras escolhidos ao rolar a perícia (d4–d12), somados ao teste
   bonusDiceSides?: number[];
@@ -261,65 +261,58 @@ export default function DiceRoller({
     }
   };
 
-  const rollWeaponDamage = () => {
-    if (!lastAttackWeapon || isRolling) return;
-    if (lastAttackWeapon.damageDiceCount === undefined || lastAttackWeapon.damageDiceSides === undefined) return;
+  /**
+   * Dano da arma (utils/weapons): RA do teste + bônus da arma; na rajada (Automática), RB.
+   * Explosivo rola um dado extra para cada dado do teste no valor máximo.
+   */
+  const rollWeaponDamage = (burst = false) => {
+    const info = lastAttackWeapon?.weaponAttack;
+    if (!info || !rollRequest || isRolling || displayRolls.length < 2) return;
 
-    const diceCount = lastAttackWeapon.damageDiceCount;
-    const diceType = lastAttackWeapon.damageDiceSides;
-    let multiplier = 1;
-
-    if (isCritical && lastAttackWeapon.criticalMultiplier) {
-      multiplier = lastAttackWeapon.criticalMultiplier;
+    const annul = pavorEmbracedRef.current ? null : pavorValueRef.current;
+    const dice: TestDie[] = [
+      { sides: getAttributeRollConfig(rollRequest.attributeValue).animationDie, value: effectiveValue(displayRolls[0], annul) },
+      { sides: rollRequest.trainingDie, value: effectiveValue(displayRolls[1], annul) },
+      ...bonusDiceRef.current.map((die) => ({ sides: die.sides, value: effectiveValue(die.value, annul) })),
+    ];
+    if (pavorEmbracedRef.current && pavorValueRef.current && rollRequest.pavorDie) {
+      dice.push({ sides: rollRequest.pavorDie, value: pavorValueRef.current });
     }
 
+    const result = computeWeaponDamage({
+      dice,
+      damageBonus: info.damageBonus,
+      explosive: info.explosive,
+      burst,
+      rollDie: (sides) => Math.floor(Math.random() * sides) + 1,
+    });
+
+    const label = burst ? 'RB' : 'RA';
+    const explosion = result.explosionSides.map((sides) => ` + 1d${sides}`).join('');
+    const bonusText = result.bonus !== 0 ? ` ${result.bonus > 0 ? '+' : '−'} ${Math.abs(result.bonus)}` : '';
+    const formula = `${label} ${result.base}${bonusText}${explosion ? `${explosion} (explosivo)` : ''}`;
+    const crit = isCritical ? ' · crítico' : '';
+
     setDisplayMode('custom');
-    setCustomFormula(`${diceCount}d${diceType}${multiplier > 1 ? ` x${multiplier}` : ''}`);
-    setDisplaySubtitle(`${lastAttackWeapon.weaponName || 'Dano da arma'}${multiplier > 1 ? ' (Crítico)' : ''}`);
-    setDisplayModifier(0);
-    setDisplayMessage(null);
+    setCustomFormula(formula);
+    setDisplaySubtitle(`${info.name}${burst ? ' · rajada' : ''}${crit}`);
+    setDisplayModifier(result.bonus);
+    setDisplayMessage(isCritical && info.trespassante ? 'Trespassante: ataque extra!' : null);
     setDisplayFlash(null);
-    setIsRolling(true);
-    setDisplayRolls(Array.from({ length: diceCount }, () => Math.floor(Math.random() * diceType) + 1));
-
-    const animationDuration = 650;
-    const startTime = Date.now();
-    let lastUpdate = startTime;
-
-    const animateRoll = () => {
-      const now = Date.now();
-      const elapsed = now - startTime;
-
-      if (elapsed < animationDuration) {
-        if (now - lastUpdate > 40) {
-          setDisplayRolls(Array.from({ length: diceCount }, () => Math.floor(Math.random() * diceType) + 1));
-          lastUpdate = now;
-        }
-        requestAnimationFrame(animateRoll);
-        return;
-      }
-
-      const rolls = Array.from({ length: diceCount }, () => Math.floor(Math.random() * diceType) + 1);
-      let total = rolls.reduce((sum, current) => sum + current, 0);
-      total *= multiplier;
-
-      const result: DiceResult = {
-        formula: `${diceCount}d${diceType}${multiplier > 1 ? ` x${multiplier}` : ''}`,
-        total,
-        rolls,
+    setDisplayRolls([result.base, ...result.explosionRolls]);
+    setHistory((prev) => [
+      {
+        formula: `${info.name}: ${formula}`,
+        total: result.total,
+        rolls: [result.base, ...result.explosionRolls],
         timestamp: new Date().toLocaleTimeString('pt-BR', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit',
         }),
-      };
-
-      setHistory((prev) => [result, ...prev.slice(0, 4)]);
-      setDisplayRolls(rolls);
-      setIsRolling(false);
-    };
-
-    animateRoll();
+      },
+      ...prev.slice(0, 4),
+    ]);
   };
 
   const reRollDice = (diceToReRoll: 'attribute' | 'training') => {
@@ -1326,13 +1319,31 @@ export default function DiceRoller({
             </div>
           )}
 
-          {displayMode === 'skill' && hasSkillResult && !isRolling && displayFlash !== 'fail' && lastAttackWeapon?.damageDiceCount && lastAttackWeapon?.damageDiceSides && (
-            <button
-              onClick={rollWeaponDamage}
-              className="w-full mb-3 py-2 bg-primary hover:bg-primary/80 text-black font-display text-lg uppercase leading-none transition-all shadow-[0_0_14px_rgba(255,23,68,0.5)]"
-            >
-              Rolar Dano
-            </button>
+          {displayMode === 'skill' && hasSkillResult && !isRolling && displayFlash !== 'fail' && lastAttackWeapon?.weaponAttack && (
+            <div className="mb-3 space-y-1.5">
+              {isCritical && lastAttackWeapon.weaponAttack.trespassante && (
+                <div className="text-center text-[10px] font-bold uppercase tracking-widest text-purple-300">
+                  Trespassante: crítico dá um ataque extra
+                </div>
+              )}
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => rollWeaponDamage(false)}
+                  className="flex-1 py-2 bg-primary hover:bg-primary/80 text-black font-display text-lg uppercase leading-none transition-all shadow-[0_0_14px_rgba(255,23,68,0.5)]"
+                >
+                  Dano · RA {lastAttackWeapon.weaponAttack.damageBonus >= 0 ? '+' : '−'} {Math.abs(lastAttackWeapon.weaponAttack.damageBonus)}
+                </button>
+                {lastAttackWeapon.weaponAttack.automatic && (
+                  <button
+                    onClick={() => rollWeaponDamage(true)}
+                    title="Rajada: dois testes de ataque, o dano soma a RB (menor dado) em vez da RA"
+                    className="flex-1 py-2 border-2 border-primary text-primary hover:bg-primary/15 font-display text-lg uppercase leading-none transition-all"
+                  >
+                    Rajada · RB
+                  </button>
+                )}
+              </div>
+            </div>
           )}
 
           {displayMode === 'skill' && hasSkillResult && !isRolling && (

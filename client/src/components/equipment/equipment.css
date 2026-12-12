@@ -1,0 +1,202 @@
+/* Painel de equipamento: mesmo idioma do quadro de insanidade (.chest-btn), no vermelho da ficha. */
+
+.eq-cmd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding: 0.4rem 0.25rem;
+  background: #000;
+  color: var(--primary);
+  font-family: 'Bebas Neue', sans-serif;
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+  transition: color 0.12s, background-color 0.12s;
+}
+.eq-cmd small {
+  font-family: 'Roboto Mono', monospace;
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  margin-top: 0.25rem;
+  opacity: 0.75;
+  text-transform: uppercase;
+}
+.eq-cmd:hover:not(:disabled) { color: #000; background: var(--primary); }
+.eq-cmd:hover:not(:disabled) small { opacity: 1; }
+.eq-cmd:disabled { cursor: default; }
+.eq-cmd-hot { color: #000; background: var(--primary); }
+.eq-cmd-hot:hover:not(:disabled) { color: #000; background: #fff; }
+.eq-cmd-static { color: #fff; }
+
+/* linha do slot ativo: tracejado correndo até o corpo */
+.eq-line-active {
+  stroke-dasharray: 6 4;
+  animation: eq-line-run 0.8s linear infinite;
+}
+@keyframes eq-line-run { to { stroke-dashoffset: -10; } }
+
+.eq-slot[data-hover], .eq-slot[aria-pressed='true'] { z-index: 15; }
+.eq-slot-art { z-index: 10; transition: scale 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s; }
+.eq-slot[data-hover] .eq-slot-art { scale: 1.05; }
+/* o botão é só para teclado: o anel de foco aparece na caixa */
+.eq-slot:focus-visible { outline: none; }
+.eq-slot:focus-visible > span:nth-child(2) { outline: 2px solid #fff; outline-offset: 2px; }
+/* slot escolhido com arte: o recorte ganha um contorno vermelho em vez da caixa */
+.eq-slot[aria-pressed='true'] .eq-slot-art { scale: 1.08; filter: drop-shadow(0 0 1.5px var(--primary)) drop-shadow(0 0 1.5px var(--primary)) drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 55%, transparent)); }
+/* arrastando um item do inventário: slots que aceitam pulsam; o slot sob o ponteiro acende
+   (branco = aceita, apagado = recusa). Os atributos vêm do InventoryGrid. */
+.eq-slot[data-drop-candidate] > span:last-child { animation: eq-drop-pulse 1s ease-in-out infinite; }
+.eq-slot[data-drop='ok'] { z-index: 16; }
+.eq-slot[data-drop='ok'] > span:last-child {
+  border-color: #fff !important;
+  box-shadow: 0 0 0 2px #fff, 0 0 22px var(--primary);
+  scale: 1.12;
+}
+.eq-slot[data-drop='ok'] .eq-slot-art { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 12px var(--primary)); }
+/* contorno em rabisco (ScribbleArtFilter; SCRIBBLE_EQUIPPED = false desliga) */
+.eq-slot-art.eq-scribble { filter: url(#eq-scribble); }
+.eq-slot[aria-pressed='true'] .eq-slot-art.eq-scribble { filter: url(#eq-scribble) drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 55%, transparent)); }
+.eq-slot[data-drop='ok'] .eq-slot-art.eq-scribble { filter: url(#eq-scribble) drop-shadow(0 0 2px #fff) drop-shadow(0 0 12px var(--primary)); }
+.eq-slot[data-drop='no'] { opacity: 0.35; }
+@keyframes eq-drop-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent); }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 70%, transparent); }
+}
+.eq-slot { animation: eq-slot-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes eq-slot-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* munição herdada do editor de armas */
+.eq-ammo .text-primary { color: #fff; }
+
+/* grid da mochila no vermelho do painel */
+.eq-bag .inventory-grid {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent) !important;
+  background-color: #060506 !important;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--primary) 14%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--primary) 14%, transparent) 1px, transparent 1px) !important;
+}
+.eq-bag h3.text-green-400 {
+  color: var(--primary);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.3em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eq-line-active, .eq-slot, .eq-slot[data-drop-candidate] > span:last-child { animation: none; }
+}
+
+/* ---------- catálogo de itens ---------- */
+.eq-catalog-tabs { scrollbar-width: none; }
+.eq-catalog-tabs::-webkit-scrollbar { display: none; }
+
+/* mesa dos recortes: o preto puro da ficha */
+.eq-catalog-board {
+  scrollbar-color: var(--primary) #000;
+  scrollbar-width: thin;
+  background-color: #000;
+}
+
+/* disposição editorial: grade de 6 colunas com um item grande e os outros em colunas
+   desencontradas, deixando espaço vazio; o padrão se repete a cada 5 itens */
+.eq-mag {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 92px;
+  grid-auto-flow: row dense;
+  column-gap: 2.5rem;
+  row-gap: 2.25rem;
+}
+.eq-mag > :nth-child(5n + 1) { grid-column: 1 / span 3; grid-row: span 3; }
+.eq-mag > :nth-child(5n + 2) { grid-column: 5 / span 2; grid-row: span 2; }
+.eq-mag > :nth-child(5n + 3) { grid-column: 4 / span 2; grid-row: span 2; margin-top: 2rem; }
+.eq-mag > :nth-child(5n + 4) { grid-column: 2 / span 2; grid-row: span 2; }
+.eq-mag > :nth-child(5n + 5) { grid-column: 5 / span 2; grid-row: span 2; margin-top: -1rem; }
+@media (max-width: 640px) {
+  .eq-mag { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 74px; column-gap: 1.25rem; row-gap: 1.75rem; }
+  .eq-mag > :nth-child(5n + 1) { grid-column: 1 / span 2; grid-row: span 3; }
+  .eq-mag > :nth-child(5n + 2),
+  .eq-mag > :nth-child(5n + 4) { grid-column: 1 / span 1; grid-row: span 2; margin-top: 0; }
+  .eq-mag > :nth-child(5n + 3),
+  .eq-mag > :nth-child(5n + 5) { grid-column: 2 / span 1; grid-row: span 2; margin-top: 1.5rem; }
+}
+
+.eq-cut { animation: eq-cut-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.eq-cut-img {
+  transform: rotate(var(--rot, 0deg));
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.eq-cut:hover .eq-cut-img,
+.eq-cut:focus-visible .eq-cut-img { transform: rotate(0deg) scale(1.05); }
+.eq-cut:focus-visible { outline: none; }
+.eq-cut[aria-pressed='true'] .eq-cut-img { transform: rotate(0deg) scale(1.08); }
+@keyframes eq-cut-in { from { opacity: 0; transform: translateY(16px); } }
+
+/* fita vermelha prendendo o recorte escolhido */
+.eq-tape {
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  width: 40%;
+  height: 13px;
+  transform: translateX(-50%) rotate(-4deg);
+  background: color-mix(in srgb, var(--primary) 82%, transparent);
+  clip-path: polygon(2% 10%, 98% 0, 100% 88%, 96% 100%, 0 92%, 3% 50%);
+  z-index: 2;
+}
+
+.eq-flash { animation: eq-flash 1.6s ease-out both; }
+@keyframes eq-flash { 0% { opacity: 0; } 12%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .eq-cut, .eq-flash { animation: none; transition: none; }
+}
+
+/* ---------- mochila livre (FreeBag) ---------- */
+.eq-free-board {
+  background:
+    radial-gradient(circle at center, rgb(255 255 255 / 0.07) 1px, transparent 1.5px) 0 0 / var(--u) var(--u),
+    radial-gradient(ellipse at 50% 40%, #120a0c 0%, #050404 75%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent), inset 0 0 40px rgb(0 0 0 / 0.9);
+}
+.eq-free-item { transition: filter 0.15s, scale 0.15s; }
+.eq-free-item img { filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.7)); }
+.eq-free-item[data-state~='hover'] img { filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 3px 4px rgb(0 0 0 / 0.7)); }
+.eq-free-item[data-state~='sel'] img {
+  filter: drop-shadow(0 0 1.5px var(--primary)) drop-shadow(0 0 1.5px var(--primary)) drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 55%, transparent));
+}
+.eq-free-item[data-state~='drag'] { scale: 1.04; }
+.eq-free-item[data-state~='drag'] img { filter: drop-shadow(0 0 1.5px var(--primary)) drop-shadow(0 10px 12px rgb(0 0 0 / 0.85)); }
+/* em cima de outro item: não dá para soltar aqui */
+.eq-free-item[data-state~='blocked'] img { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 8px var(--primary)) sepia(0.4) hue-rotate(-30deg) saturate(1.6); }
+.eq-free-item[data-state~='drag'][data-state~='blocked'] { opacity: 0.75; }
+.eq-free-item[data-state~='away'] { opacity: 0.35; }
+.eq-free-card { background: #ece6da; box-shadow: 0 3px 5px rgb(0 0 0 / 0.6); }
+.eq-free-tag {
+  position: absolute; left: 50%; bottom: 4%; translate: -50% 0;
+  background: var(--primary); color: #000; padding: 0 4px;
+  font: 700 8px/1.4 'Roboto Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.eq-free-handle {
+  width: 26px; height: 26px; border-radius: 9999px;
+  background: #000; color: var(--primary); border: 1.5px solid var(--primary);
+  cursor: grab; touch-action: none;
+}
+.eq-free-handle:hover { background: var(--primary); color: #000; }
+.eq-free-btn {
+  display: inline-flex; align-items: center; justify-content: center; height: 26px; min-width: 26px;
+  border: 1px solid color-mix(in srgb, var(--primary) 60%, transparent); color: var(--primary);
+}
+.eq-free-btn:hover { background: var(--primary); color: #000; }
+.eq-free-out { cursor: grab; }
+.eq-free-out img { filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.7)); }
+@media (prefers-reduced-motion: reduce) {
+  .eq-free-item { transition: none; }
+}

@@ -1,0 +1,261 @@
+// Quadro do equipamento: a silhueta em three.js ocupa o quadro inteiro e os slots ficam nas
+// laterais, como caixas da ficha (fundo escuro, borda vermelha). Cada slot liga ao seu ponto do
+// corpo por uma linha fina; a do slot ativo acende e os vasos em volta do ponto brilham.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { BODY_ANCHORS, FIGURE_H, FIGURE_SRC, FIGURE_W } from './silhouetteFigure';
+import { createSilhouetteScene, figureRect, type SilhouetteScene } from './silhouetteScene';
+import { SLOT_DEFS, type SlotDef, type SlotId } from './slots';
+import ScribbleArtFilter, { SCRIBBLE_EQUIPPED } from './ScribbleArtFilter';
+import { useArtHulls } from './artShape';
+import { placedPolygon, pointInPolygon } from '@/utils/freeInventory';
+
+export interface SlotView {
+  def: SlotDef;
+  filled: boolean;
+  title?: string;
+  icon: LucideIcon;
+  /** Arte do item (url), se houver. */
+  art?: string;
+  /** Ocupado por outro slot (arma de duas mãos). */
+  linked?: boolean;
+}
+
+interface Props {
+  slots: SlotView[];
+  selected: SlotId;
+  onSelect: (id: SlotId) => void;
+  /** Muda a cada abertura do painel: refaz a formação. */
+  openKey: number;
+}
+
+const ROWS = [0.13, 0.38, 0.63, 0.88];
+/** Tamanho da arte equipada em relação à caixa do slot. */
+const ART_SCALE = 2.05;
+
+export default function EquipmentStage({ slots, selected, onSelect, openKey }: Props) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<SilhouetteScene | null>(null);
+  const [noGl, setNoGl] = useState(false);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [hovered, setHovered] = useState<SlotId | null>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const accent = getComputedStyle(host).getPropertyValue('--primary').trim() || '#ff1744';
+    const scene = createSilhouetteScene(host, { accent });
+    if (!scene) {
+      setNoGl(true);
+      return;
+    }
+    sceneRef.current = scene;
+    return () => {
+      scene.destroy();
+      sceneRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    sceneRef.current?.reform();
+  }, [openKey]);
+
+  const focusId = hovered ?? selected;
+  useEffect(() => {
+    const def = SLOT_DEFS.find((d) => d.id === focusId);
+    sceneRef.current?.setFocus(def ? BODY_ANCHORS[def.anchor] : null);
+  }, [focusId]);
+
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const update = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const { w, h } = size;
+
+  // ---------- hitbox: o mouse acerta o recorte (contorno da arte), não o quadrado da imagem ----------
+  const hulls = useArtHulls(slots.map((v) => (v.filled ? v.art : undefined)));
+  const artAngle = (def: SlotDef) => (def.row % 2 ? 1 : -1) * (def.side === 'left' ? 5 : -4);
+  const slotAt = (x: number, y: number): SlotId | null => {
+    const root = boxRef.current;
+    if (!root) return null;
+    // primeiro as artes (o slot escolhido fica por cima), depois as caixas vazias
+    const order = [...slots].sort((a, b) => Number(b.def.id === selected) - Number(a.def.id === selected));
+    for (const view of order) {
+      if (!view.filled || !view.art) continue;
+      const img = root.querySelector<HTMLImageElement>(`[data-art-slot="${view.def.id}"]`);
+      const hull = hulls[view.art];
+      if (!img) continue;
+      const r = img.getBoundingClientRect();
+      const size = img.offsetWidth; // tamanho sem a escala do hover
+      const center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      if (!hull) {
+        if (Math.hypot(x - center.x, y - center.y) < size * 0.35) return view.def.id;
+        continue;
+      }
+      const poly = placedPolygon({ hull, w: size, h: size }, { ...center, angle: artAngle(view.def) });
+      if (pointInPolygon({ x, y }, poly)) return view.def.id;
+    }
+    for (const view of slots) {
+      if (view.filled && view.art) continue;
+      const box = root.querySelector<HTMLElement>(`[data-slot-box="${view.def.id}"]`);
+      const r = box?.getBoundingClientRect();
+      if (r && x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 20 && y <= r.bottom + 4) return view.def.id;
+    }
+    return null;
+  };
+  const slotSize = Math.round(Math.max(44, Math.min(62, w * 0.13)));
+  const margin = 10;
+  const fig = figureRect(w, h);
+  const pos = (def: SlotDef) => {
+    const cy = h * ROWS[def.row];
+    const x = def.side === 'left' ? margin : w - margin - slotSize;
+    return { x, y: cy - slotSize / 2, cy };
+  };
+  const anchorPx = (def: SlotDef) => {
+    const a = BODY_ANCHORS[def.anchor];
+    return { x: fig.left + (a.x / FIGURE_W) * fig.width, y: fig.top + (a.y / FIGURE_H) * fig.height };
+  };
+
+  return (
+    <div
+      ref={boxRef}
+      className="relative aspect-[4/5] w-full overflow-hidden bg-[#060506]"
+      style={{ cursor: hovered ? 'pointer' : undefined }}
+      onPointerMove={(e) => {
+        if (e.pointerType !== 'mouse') return;
+        const hit = slotAt(e.clientX, e.clientY);
+        setHovered((cur) => (cur === hit ? cur : hit));
+      }}
+      onPointerLeave={() => setHovered(null)}
+      onClick={(e) => {
+        if (e.detail === 0) return; // teclado: o próprio botão trata
+        const hit = slotAt(e.clientX, e.clientY);
+        if (hit) onSelect(hit);
+      }}
+    >
+      <div ref={hostRef} className="absolute inset-0">
+        {noGl && <img src={FIGURE_SRC} alt="" className="absolute inset-0 m-auto h-[94%] object-contain" draggable={false} />}
+      </div>
+
+      {w > 0 && (
+        <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${w} ${h}`} fill="none">
+          {SLOT_DEFS.map((def) => {
+            const p = pos(def);
+            const a = anchorPx(def);
+            const left = def.side === 'left';
+            const sx = left ? p.x + slotSize : p.x;
+            const elbow = left ? Math.min(a.x - 12, sx + 18) : Math.max(a.x + 12, sx - 18);
+            const active = focusId === def.id;
+            return (
+              <polyline
+                key={def.id}
+                points={`${sx},${p.cy} ${elbow},${p.cy} ${a.x},${a.y}`}
+                stroke="var(--primary)"
+                strokeWidth={active ? 1.5 : 1}
+                strokeOpacity={active ? 1 : 0.3}
+                className={active ? 'eq-line-active' : undefined}
+              />
+            );
+          })}
+        </svg>
+      )}
+
+      {w > 0 &&
+        slots.map((view) => {
+          const { def } = view;
+          const p = pos(def);
+          const isSel = selected === def.id;
+          const isHover = hovered === def.id;
+          const Icon = view.icon;
+          const left = def.side === 'left';
+          const hasArt = view.filled && !!view.art;
+          return (
+            <button
+              key={def.id}
+              type="button"
+              // o mouse é tratado pelo quadro (slotAt); o botão fica para o teclado e leitores de tela
+              onClick={(e) => {
+                if (e.detail === 0) onSelect(def.id);
+              }}
+              onFocus={() => setHovered(def.id)}
+              onBlur={() => setHovered((cur) => (cur === def.id ? null : cur))}
+              aria-pressed={isSel}
+              data-hover={isHover ? '' : undefined}
+              data-equip-slot={def.id}
+              aria-label={`${def.label}${view.title ? `: ${view.title}` : ', vazio'}`}
+              title={view.title ? `${def.label}: ${view.title}` : def.label}
+              className={`eq-slot pointer-events-none absolute flex flex-col ${left ? 'items-start' : 'items-end'}`}
+              style={{ left: p.x, top: p.y - 16, width: slotSize }}
+            >
+              {/* com arte, o nome sai de cima e vira uma legenda pequena embaixo do recorte */}
+              <span
+                className={`relative z-20 mb-1 block w-[160%] truncate font-display text-[13px] leading-none ${left ? 'text-left' : 'text-right'} ${
+                  isSel ? 'text-primary' : isHover ? 'text-white' : 'text-white/80'
+                } ${hasArt ? 'invisible' : ''}`}
+              >
+                {def.label}
+              </span>
+              <span
+                className={`relative flex items-center justify-center transition-colors ${
+                  hasArt
+                    ? '' // com arte, a caixa some: fica só o recorte
+                    : isSel
+                      ? 'border-2 border-primary bg-primary text-black'
+                      : isHover
+                        ? 'border-2 border-primary bg-primary/15 text-primary'
+                        : 'border-2 border-primary/70 bg-black/75 text-primary'
+                }`}
+                data-slot-box={def.id}
+                style={{ width: slotSize, height: slotSize }}
+              >
+                {view.filled ? (
+                  view.art ? (
+                    // a arte do item ocupa o lugar da caixa, bem maior que ela, puxada para o lado do corpo
+                    <img
+                      src={view.art}
+                      alt=""
+                      draggable={false}
+                      data-art-slot={def.id}
+                      className={`eq-slot-art pointer-events-none absolute left-1/2 top-1/2 max-w-none object-contain ${SCRIBBLE_EQUIPPED && !view.linked ? 'eq-scribble' : ''} ${view.linked ? 'opacity-35' : ''}`}
+                      style={{
+                        width: slotSize * ART_SCALE,
+                        height: slotSize * ART_SCALE,
+                        transform: `translate(calc(-50% + ${left ? 1 : -1} * ${Math.round(slotSize * 0.55)}px), -50%) rotate(${artAngle(def)}deg)`,
+                      }}
+                    />
+                  ) : (
+                    <Icon className={`h-[48%] w-[48%] ${view.linked ? 'opacity-40' : ''}`} strokeWidth={1.6} />
+                  )
+                ) : (
+                  <span className={`font-mono text-lg leading-none ${isSel ? 'text-black' : 'text-primary/60'}`}>+</span>
+                )}
+              </span>
+              {hasArt && (
+                <span
+                  className={`eq-slot-caption relative z-20 block w-[170%] truncate font-mono text-[9px] uppercase leading-none tracking-[0.18em] ${
+                    left ? 'text-left' : 'self-end text-right'
+                  } ${isSel ? 'text-primary' : isHover ? 'text-white/80' : 'text-white/45'}`}
+                  style={{ marginTop: Math.round(slotSize * 0.5), textShadow: '0 0 3px #000, 0 0 3px #000', [left ? 'marginLeft' : 'marginRight']: Math.round(slotSize * 0.2) }}
+                >
+                  {def.label}
+                </span>
+              )}
+            </button>
+          );
+        })}
+
+      {SCRIBBLE_EQUIPPED && <ScribbleArtFilter />}
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-1.5 text-center font-mono text-[9px] uppercase tracking-[0.25em] text-white/40">
+        Toque num slot
+      </div>
+    </div>
+  );
+}

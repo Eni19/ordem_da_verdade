@@ -1,0 +1,174 @@
+// Catálogo de itens da ficha: o que aparece no "Catálogo" do inventário, por categoria.
+// Cada item tem uma arte de recorte de papel em public/itens/<categoria>/<id>.webp, gerada
+// por `pnpm itens:arte` a partir de assets/itens/<categoria>/<id>.png (ver docs/itens.md).
+//
+// Por enquanto os itens só têm nome, arte, descrição e tamanho no grid. Armas e proteção
+// trazem valores iniciais (editáveis na ficha) para a lógica de armas funcionar; os demais
+// efeitos de cada item ainda não existem.
+import type { WeaponGroup, WeaponRange, WeaponReach, WeaponTraitId } from './weapons';
+
+export type ItemCategory =
+  | 'armas'
+  | 'protecao'
+  | 'vestimentas'
+  | 'ferramentas'
+  | 'medicina'
+  | 'ocultismo'
+  | 'comunicacao'
+  | 'arremessaveis'
+  | 'itens-chave'
+  | 'diversos'
+  | 'mochilas';
+
+/** Ordem das abas do catálogo. */
+export const ITEM_CATEGORIES: Array<{ id: ItemCategory; label: string }> = [
+  { id: 'armas', label: 'Armas' },
+  { id: 'protecao', label: 'Proteção' },
+  { id: 'vestimentas', label: 'Vestimentas' },
+  { id: 'ferramentas', label: 'Ferramentas' },
+  { id: 'medicina', label: 'Medicina' },
+  { id: 'ocultismo', label: 'Ocultismo' },
+  { id: 'comunicacao', label: 'Comunicação' },
+  { id: 'arremessaveis', label: 'Arremessáveis' },
+  { id: 'itens-chave', label: 'Itens-chave' },
+  { id: 'diversos', label: 'Diversos' },
+  { id: 'mochilas', label: 'Mochilas' },
+];
+
+export interface CatalogWeaponStats {
+  group: WeaponGroup;
+  range: WeaponRange;
+  reach?: WeaponReach;
+  firearm?: boolean;
+  baseCost: number;
+  damageBonus: number;
+  traits: WeaponTraitId[];
+}
+
+export interface CatalogItem {
+  /** Igual ao nome do arquivo da arte (sem extensão). Único dentro do catálogo. */
+  id: string;
+  name: string;
+  category: ItemCategory;
+  description: string;
+  /** Forma no grid: uma linha por string, '#' ocupa a célula, '.' fica vazia. */
+  shape: string[];
+  /** Arma: vira uma arma da ficha (com traços) ao entrar no inventário. */
+  weapon?: CatalogWeaponStats;
+  /** Proteção: vai para o slot de proteção (só uma por ficha). */
+  protection?: { defenseBonus: number; protectionType: 'light' | 'heavy' };
+  /** Mochila: troca a mochila principal em vez de entrar no grid. */
+  container?: 'mochila_simples' | 'mochila_tatica' | 'mala';
+}
+
+const item = (
+  category: ItemCategory,
+  id: string,
+  name: string,
+  shape: string[],
+  description: string,
+  extra: Partial<CatalogItem> = {},
+): CatalogItem => ({ id, name, category, description, shape, ...extra });
+
+const melee = (group: WeaponGroup, baseCost: number, damageBonus: number, traits: WeaponTraitId[] = []): CatalogWeaponStats => ({
+  group,
+  range: 'melee',
+  baseCost,
+  damageBonus,
+  traits,
+});
+const firearm = (group: WeaponGroup, baseCost: number, damageBonus: number, reach: WeaponReach, traits: WeaponTraitId[]): CatalogWeaponStats => ({
+  group,
+  range: 'ranged',
+  reach,
+  firearm: true,
+  baseCost,
+  damageBonus,
+  traits: [...traits, 'requer_municao'],
+});
+
+/** Por enquanto todo item ocupa 2×2 no grid (pedido do autor, 2026-12-12). */
+const SIZE = ['##', '##'];
+
+export const ITEM_CATALOG: CatalogItem[] = [
+  // armas
+  item('armas', 'machado', 'Machado', SIZE, 'Cabo curto enrolado em fita. Corta lenha e o que mais precisar.', { weapon: melee('simples', 1, 1, ['arremessavel']) }),
+  item('armas', 'sabre', 'Sabre', SIZE, 'Lâmina longa e curva, de outro século.', { weapon: melee('marcial', 2, 2) }),
+  item('armas', 'pistola', 'Pistola', SIZE, 'Pistola compacta de serviço.', { weapon: firearm('simples', 1, 2, 'curto', []) }),
+  item('armas', 'pistola-automatica', 'Pistola automática', SIZE, 'Pistola pesada com cano longo.', { weapon: firearm('simples', 1, 2, 'curto', []) }),
+  item('armas', 'revolver-de-cano-longo', 'Revólver de cano longo', SIZE, 'Revólver antigo de cano comprido.', { weapon: firearm('simples', 1, 2, 'curto', []) }),
+  item('armas', 'rifle-antigo', 'Rifle antigo', SIZE, 'Rifle de ferrolho, pesado e confiável.', { weapon: firearm('simples', 2, 3, 'medio', ['grande']) }),
+  item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.'),
+  item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.'),
+
+  // proteção
+  item('protecao', 'colete-balistico', 'Colete balístico', SIZE, 'Colete de placas por baixo da roupa.', { protection: { defenseBonus: 1, protectionType: 'light' } }),
+
+  // vestimentas
+  item('vestimentas', 'jaqueta-de-couro', 'Jaqueta de couro', SIZE, 'Couro gasto, zíper pesado.'),
+  item('vestimentas', 'casaco-de-couro', 'Casaco de couro', SIZE, 'Casaco comprido para o frio.'),
+  item('vestimentas', 'jaqueta-surrada', 'Jaqueta surrada', SIZE, 'Já viu dias melhores.'),
+  item('vestimentas', 'gorro-de-pele', 'Gorro de pele', SIZE, 'Abas para as orelhas.'),
+  item('vestimentas', 'tenis', 'Tênis', SIZE, 'Par de tênis de cano alto.'),
+
+  // ferramentas
+  item('ferramentas', 'lanterna', 'Lanterna', SIZE, 'Lanterna de mão com alça.'),
+  item('ferramentas', 'pe-de-cabra', 'Pé de cabra', SIZE, 'Abre portas, caixas e cabeças.'),
+  item('ferramentas', 'corta-correntes', 'Corta-correntes', SIZE, 'Alicate de corte para correntes e cadeados.'),
+  item('ferramentas', 'kit-de-ferramentas', 'Kit de ferramentas', SIZE, 'Chaves, alicates e chaves de fenda num estojo.'),
+  item('ferramentas', 'camera-fotografica', 'Câmera fotográfica', SIZE, 'Câmera de filme com alça.'),
+  item('ferramentas', 'galao-de-combustivel', 'Galão de combustível', SIZE, 'Galão de metal, cheio.'),
+  item('ferramentas', 'cracha', 'Crachá', SIZE, 'Identificação com foto.'),
+
+  // medicina
+  item('medicina', 'kit-medico', 'Kit médico', SIZE, 'Bandagens, antisséptico e o básico para estancar.'),
+  item('medicina', 'seringa', 'Seringa', SIZE, 'Seringa com um líquido azul.'),
+  item('medicina', 'caixa-de-capsulas', 'Caixa de cápsulas', SIZE, 'Cápsulas azuis numa caixa amassada.'),
+  item('medicina', 'cartela-de-comprimidos', 'Cartela de comprimidos', SIZE, 'Cartela meio vazia.'),
+  item('medicina', 'frasco-de-comprimidos', 'Frasco de comprimidos', SIZE, 'Frasco laranja com tampa de pressão.'),
+  item('medicina', 'pomada', 'Pomada', SIZE, 'Pote de pomada.'),
+  item('medicina', 'tubo-de-vitaminas', 'Tubo de vitaminas', SIZE, 'Tubo de pastilhas efervescentes.'),
+
+  // ocultismo
+  item('ocultismo', 'apito-de-caveira', 'Apito de caveira', SIZE, 'Apito em forma de crânio. O som não é deste mundo.'),
+  item('ocultismo', 'esfera-escura', 'Esfera escura', SIZE, 'Uma esfera que parece se mexer por dentro.'),
+  item('ocultismo', 'medalha-solar', 'Medalha solar', SIZE, 'Medalha dourada em forma de sol.'),
+  item('ocultismo', 'pingente-de-bico', 'Pingente de bico', SIZE, 'Um bico de metal furado num cordão.'),
+
+  // comunicação
+  item('comunicacao', 'radio-transmissor', 'Rádio transmissor', SIZE, 'Caixa de rádio para longas distâncias.'),
+  item('comunicacao', 'radio-de-campanha', 'Rádio de campanha', SIZE, 'Rádio portátil com antena.'),
+  item('comunicacao', 'transceptor-de-manivela', 'Transceptor de manivela', SIZE, 'Funciona sem bateria, na manivela.'),
+  item('comunicacao', 'headset', 'Headset', SIZE, 'Fone com microfone.'),
+  item('comunicacao', 'fones-de-ouvido', 'Fones de ouvido', SIZE, 'Fones grandes com fio enrolado.'),
+
+  // arremessáveis
+  item('arremessaveis', 'bomba-improvisada', 'Bomba improvisada', SIZE, 'Fios, um visor e muita fita.'),
+  item('arremessaveis', 'garrafa-de-bebida', 'Garrafa de bebida', SIZE, 'Garrafa de vidro com algo forte.'),
+  item('arremessaveis', 'frasco-ambar', 'Frasco âmbar', SIZE, 'Frasco de vidro marrom.'),
+  item('arremessaveis', 'lata-de-aerossol', 'Lata de aerossol', SIZE, 'Lata pressurizada com bico.'),
+
+  // itens-chave
+  item('itens-chave', 'chave', 'Chave', SIZE, 'Uma chave sem identificação.'),
+  item('itens-chave', 'mapa', 'Mapa', SIZE, 'Mapa dobrado da cidade.'),
+  item('itens-chave', 'bilhete', 'Bilhete', SIZE, 'Um bilhete escrito à mão.'),
+
+  // diversos
+  item('diversos', 'prancheta', 'Prancheta', SIZE, 'Papéis presos e uma caneta.'),
+  item('diversos', 'disco', 'Disco', SIZE, 'Um disco numa caixa de plástico.'),
+  item('diversos', 'maco-de-cigarros', 'Maço de cigarros', SIZE, 'Ainda tem alguns.'),
+  item('diversos', 'sanduiche', 'Sanduíche', SIZE, 'Presunto e queijo.'),
+
+  // mochilas
+  item('mochilas', 'mochila-simples', 'Mochila simples', SIZE, 'Mochila de lona. Inventário com 4 linhas.', { container: 'mochila_simples' }),
+  item('mochilas', 'mochila-tatica', 'Mochila tática', SIZE, 'Cheia de alças e bolsos. Inventário com 6 linhas.', { container: 'mochila_tatica' }),
+  item('mochilas', 'mala-cargueira', 'Mala cargueira', SIZE, 'Bolsa grande de viagem. Inventário com 8 linhas.', { container: 'mala' }),
+];
+
+/** Caminho servido da arte do item. */
+export const itemArt = (item: Pick<CatalogItem, 'category' | 'id'>) => `/itens/${item.category}/${item.id}.webp`;
+
+/** '#'/'.' → matriz de células do grid. */
+export const parseItemShape = (shape: string[]): boolean[][] => shape.map((row) => row.split('').map((c) => c === '#'));
+
+export const findCatalogItem = (id?: string) => ITEM_CATALOG.find((i) => i.id === id);

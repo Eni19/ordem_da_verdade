@@ -64,6 +64,18 @@ describe('characterRepository', () => {
     expect(repo.get(id)!.data).toEqual(withVersion(sheet));
   });
 
+  it('mochila livre: posição e ângulo de cada item e o modo do inventário voltam iguais', () => {
+    const base = fullSheet();
+    const sheet = {
+      ...base,
+      inventoryMode: 'livre',
+      inventory: base.inventory.map((item, i) => ({ ...item, freePosition: { x: 1.25 + i, y: 2.5, angle: 37.5 }, equippedSlot: 'acessorio' })),
+      weapons: base.weapons.map((w) => ({ ...w, hand: 'mao2' })),
+    };
+    const { id } = repo.create(sheet);
+    expect(repo.get(id)!.data).toEqual(withVersion(sheet));
+  });
+
   it('tipos inesperados não quebram nem se perdem', () => {
     const sheet = {
       name: 'Estranha',

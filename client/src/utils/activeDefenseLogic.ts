@@ -14,8 +14,6 @@ export interface WeaponLike {
   id: string;
   isActive?: boolean;
   range?: 'melee' | 'ranged';
-  damageDiceCount: number;
-  damageDiceSides: number;
 }
 
 export interface InventoryItemLike {
@@ -191,14 +189,14 @@ export function resolveBrecha(yourDice: [number, number], attackerDice: [number,
   return yourDice.some((y) => attackerDice.includes(y));
 }
 
-export function rollCounterAttackDamage(params: {
-  damageDiceCount: number;
-  damageDiceSides: number;
-  attributeValue: number;
+/**
+ * Contra-ataque da Brecha (decisão do autor, 2026-12-11): RA do próprio teste de
+ * Aparar + bônus de dano da arma, sem traços nem recursos (Letalidade Focada).
+ */
+export function counterAttackDamage(params: {
+  parryDice: number[];
+  damageBonus: number;
 }): { rolls: number[]; total: number } {
-  const { damageDiceCount, damageDiceSides, attributeValue } = params;
-  const rolls = Array.from({ length: damageDiceCount }, () => rollDie(damageDiceSides));
-  // Bônus fixo pelo degrau do atributo (d4 = +0 ... d20 = +5)
-  const total = rolls.reduce((s, v) => s + v, 0) + getAttributeStep(attributeValue);
-  return { rolls, total };
+  const ra = params.parryDice.reduce((max, v) => Math.max(max, v), 0);
+  return { rolls: [ra], total: ra + params.damageBonus };
 }

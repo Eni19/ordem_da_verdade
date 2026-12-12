@@ -1,0 +1,87 @@
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ITEM_CATALOG, ITEM_CATEGORIES, itemArt, parseItemShape } from '@/data/items';
+import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot } from './items';
+
+const PUBLIC = path.resolve(__dirname, '../../public');
+const ASSETS = path.resolve(__dirname, '../../../assets/itens');
+
+describe('catálogo de itens', () => {
+  it('ids únicos', () => {
+    const ids = ITEM_CATALOG.map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('toda categoria existe e todo item tem arte gerada', () => {
+    const cats = new Set(ITEM_CATEGORIES.map((c) => c.id));
+    for (const item of ITEM_CATALOG) {
+      expect(cats.has(item.category)).toBe(true);
+      expect(existsSync(path.join(PUBLIC, itemArt(item))), `${itemArt(item)} (rode pnpm itens:arte)`).toBe(true);
+    }
+  });
+
+  it('toda arte original em assets/itens está no catálogo', () => {
+    const ids = new Set(ITEM_CATALOG.map((i) => `${i.category}/${i.id}`));
+    for (const cat of readdirSync(ASSETS)) {
+      for (const file of readdirSync(path.join(ASSETS, cat))) {
+        expect(ids.has(`${cat}/${file.replace(/\.[^.]+$/, '')}`), `${cat}/${file} sem entrada em data/items.ts`).toBe(true);
+      }
+    }
+  });
+
+  it('formas retangulares e com pelo menos uma célula', () => {
+    for (const item of ITEM_CATALOG) {
+      const m = parseItemShape(item.shape);
+      expect(m.every((row) => row.length === m[0].length)).toBe(true);
+      expect(m.flat().some(Boolean)).toBe(true);
+    }
+  });
+});
+
+describe('catalogToInventoryItem', () => {
+  const find = (id: string) => ITEM_CATALOG.find((i) => i.id === id)!;
+
+  it('item comum', () => {
+    const data = catalogToInventoryItem(find('lanterna'), 'pocket');
+    expect(data).toMatchObject({ name: 'Lanterna', type: 'common', containerId: 'pocket', icon: '/itens/ferramentas/lanterna.webp' });
+    expect(data.shape).toEqual([[true, true], [true, true]]);
+  });
+
+  it('arma traz os traços do catálogo', () => {
+    const rifle = find('rifle-antigo');
+    expect(catalogToInventoryItem(rifle).type).toBe('weapon');
+    expect(catalogToWeaponData(rifle)).toMatchObject({
+      range: 'ranged',
+      reach: 'medio',
+      firearm: true,
+      damageBonus: 3,
+      traits: ['grande', 'requer_municao'],
+      specialTraits: [],
+      skill: 'Pontaria',
+    });
+    expect(catalogToWeaponData(find('lanterna'))).toBeUndefined();
+  });
+
+  it('proteção traz bônus e tipo', () => {
+    expect(catalogToInventoryItem(find('colete-balistico'))).toMatchObject({ type: 'protection', defenseBonus: 1, protectionType: 'light' });
+  });
+});
+
+describe('dropLegacyItemArt', () => {
+  it('tira só a arte antiga', () => {
+    expect(dropLegacyItemArt({ name: 'a', icon: '/armas_png/comuns/celular.png' })).toEqual({ name: 'a' });
+    expect(dropLegacyItemArt({ name: 'b', icon: '/itens/armas/sabre.webp' })).toEqual({ name: 'b', icon: '/itens/armas/sabre.webp' });
+  });
+});
+
+describe('findFreeSpot', () => {
+  it('acha o primeiro buraco que cabe a forma', () => {
+    const occupied = [{ shape: [[true, true]], position: { x: 0, y: 0 } }];
+    expect(findFreeSpot(occupied, 4, 2, [[true, true]])).toEqual({ x: 2, y: 0 });
+    expect(findFreeSpot(occupied, 3, 2, [[true, true]])).toEqual({ x: 0, y: 1 });
+  });
+  it('null quando não cabe', () => {
+    expect(findFreeSpot([], 2, 2, [[true, true, true]])).toBeNull();
+  });
+});

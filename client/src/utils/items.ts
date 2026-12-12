@@ -1,0 +1,84 @@
+// Do catálogo para a ficha: monta os dados de um item novo do inventário (e da arma, se for
+// arma) a partir de uma entrada de data/items.ts. Funções puras, sem React.
+import { itemArt, parseItemShape, type CatalogItem } from '@/data/items';
+import { defaultSkillForRange, type Weapon } from './weapons';
+
+export interface NewInventoryItemData {
+  name: string;
+  description: string;
+  type: 'common' | 'weapon' | 'protection';
+  shape: boolean[][];
+  icon: string;
+  catalogId: string;
+  containerId: 'main' | 'pocket';
+  defenseBonus?: number;
+  protectionType?: 'light' | 'heavy';
+}
+
+/** Dados do item novo; `destino` diz se vai para a mochila ou para os bolsos. */
+export function catalogToInventoryItem(entry: CatalogItem, destino: 'main' | 'pocket' = 'main'): NewInventoryItemData {
+  return {
+    name: entry.name,
+    description: entry.description,
+    type: entry.weapon ? 'weapon' : entry.protection ? 'protection' : 'common',
+    shape: parseItemShape(entry.shape),
+    icon: itemArt(entry),
+    catalogId: entry.id,
+    containerId: destino,
+    ...(entry.protection ?? {}),
+  };
+}
+
+/** Estatísticas iniciais da arma criada a partir do item (traços do catálogo, sem especiais). */
+export function catalogToWeaponData(entry: CatalogItem): Partial<Weapon> | undefined {
+  const w = entry.weapon;
+  if (!w) return undefined;
+  return {
+    name: entry.name,
+    catalogId: entry.id,
+    group: w.group,
+    range: w.range,
+    reach: w.reach,
+    firearm: w.firearm,
+    baseCost: w.baseCost,
+    damageBonus: w.damageBonus,
+    traits: [...w.traits],
+    specialTraits: [],
+    skill: defaultSkillForRange(w.range),
+  };
+}
+
+/** Arte antiga (pasta armas_png, removida em 2026-12-12): some ao carregar a ficha. */
+export function dropLegacyItemArt<T extends { icon?: string }>(item: T): T {
+  if (item.icon && item.icon.startsWith('/armas_png/')) {
+    const { icon: _icon, ...rest } = item;
+    return rest as T;
+  }
+  return item;
+}
+
+/**
+ * Primeira posição livre (da esquerda para a direita, de cima para baixo) onde a forma cabe
+ * num grid cols×rows, sem sobrepor as células já ocupadas. null se não couber.
+ */
+export function findFreeSpot(
+  occupied: Array<{ shape: boolean[][]; position: { x: number; y: number } | null }>,
+  cols: number,
+  rows: number,
+  shape: boolean[][],
+): { x: number; y: number } | null {
+  const taken = new Set<string>();
+  for (const it of occupied) {
+    if (!it.position) continue;
+    it.shape.forEach((row, r) => row.forEach((on, c) => on && taken.add(`${it.position!.x + c},${it.position!.y + r}`)));
+  }
+  const h = shape.length;
+  const w = shape[0]?.length ?? 0;
+  for (let y = 0; y + h <= rows; y++) {
+    for (let x = 0; x + w <= cols; x++) {
+      const fits = shape.every((row, r) => row.every((on, c) => !on || !taken.has(`${x + c},${y + r}`)));
+      if (fits) return { x, y };
+    }
+  }
+  return null;
+}

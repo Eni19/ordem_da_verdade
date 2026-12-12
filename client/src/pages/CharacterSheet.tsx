@@ -79,6 +79,9 @@ import {
   type VitalityState,
 } from '@/utils/vitality';
 import type { VitalityHandlers } from '@/components/VitalityTracker';
+import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
+import { dropLegacyItemArt } from '@/utils/items';
+import { equipWeaponInHand } from '@/utils/equipment';
 import {
   INSANITY_DIE_FONT,
   getAttributeStep,
@@ -88,6 +91,17 @@ import {
   shiftPericiaDie,
 } from '@/utils/dice';
 import { toast } from 'sonner';
+import {
+  createWeapon,
+  getAttackModifier,
+  getCriticalThreshold,
+  getWeaponAttackInfo,
+  normalizeWeapon,
+  toggleWeaponEquipped,
+  type Weapon,
+  type WeaponAttackInfo,
+  type WeaponTag,
+} from '@/utils/weapons';
 import {
   detectAttributeScale,
   fetchCloudCharacter,
@@ -141,29 +155,14 @@ interface InventoryItem {
   tags?: WeaponTag[];
   hasExtraEffect?: boolean;
   extraEffect?: string;
-}
-
-interface WeaponTag {
-  id: string;
-  name: string;
-  description: string;
-}
-
-interface Weapon {
-  id: string;
-  name: string;
-  category: string;
-  damageDiceCount: number;
-  damageDiceSides: number;
-  criticalThreshold: number;
-  criticalMultiplier: number;
-  skill: string;
-  attribute: string;
-  hasExtraEffect: boolean;
-  extraEffect?: string;
-  isActive?: boolean;
-  range?: 'melee' | 'ranged';
-  tags: WeaponTag[];
+  /** Arte do item (recorte de papel em public/itens/). */
+  icon?: string;
+  /** Item do catálogo de onde veio (data/items.ts). */
+  catalogId?: string;
+  /** Slot do corpo onde o item está em uso (vestimenta, ferramenta, acessório). */
+  equippedSlot?: string;
+  /** Posição na mochila livre: centro em unidades de célula e ângulo em graus. */
+  freePosition?: { x: number; y: number; angle: number };
 }
 
 interface DamageRollRequest {
@@ -269,7 +268,9 @@ interface CharacterData {
     maxDefensiveCharges: number;
   };
   inventory: InventoryItem[];
-  mainContainer?: 'bolsos' | 'mochila_simples' | 'mochila_tatica' | 'mala' | 'mochila_militar';
+  mainContainer?: MainContainer;
+  /** Inventário como mochila livre (padrão) ou no grid antigo. */
+  inventoryMode?: 'livre' | 'grid';
   weapons: Weapon[];
   insanities: Insanity[];
   paranormalPowers: ParanormalPower[];
@@ -288,9 +289,7 @@ interface SkillRollRequest {
   trainingDie: number;
   weaponName?: string;
   criticalThreshold?: number;
-  criticalMultiplier?: number;
-  damageDiceCount?: number;
-  damageDiceSides?: number;
+  weaponAttack?: WeaponAttackInfo;
   modifier?: number;
   pavorDie?: number | null;
   forceInterference?: 20 | 1;
@@ -327,7 +326,6 @@ const normalizeAttributeKey = (key: string | undefined): AttributeKey | undefine
 
 const getTrainingLabelForDie = (trainingDie: number): string => `1d${trainingDie}`;
 
-const MAIN_CONTAINERS = ['bolsos', 'mochila_simples', 'mochila_tatica', 'mala', 'mochila_militar'] as const;
 
 // Ficha em branco: estado inicial, "Nova ficha" e base para carregar fichas salvas
 const createDefaultCharacter = (): CharacterData => ({
@@ -940,11 +938,10 @@ export default function CharacterSheet() {
       attributeValue: normalizedAttribute,
       trainingDie: skillTrainingDie,
       weaponName: weapon.name || 'Arma sem nome',
-      criticalThreshold: weapon.criticalThreshold,
-      criticalMultiplier: weapon.criticalMultiplier,
-      damageDiceCount: weapon.damageDiceCount,
-      damageDiceSides: weapon.damageDiceSides,
-      modifier: 0,
+      // Ameaçadora: crítico também no 19 do presságio; Certeira/Precisa: +1/+2 no ataque
+      criticalThreshold: getCriticalThreshold(weapon),
+      weaponAttack: getWeaponAttackInfo(weapon),
+      modifier: getAttackModifier(weapon),
       pavorDie,
       bonusDiceSides: takePendingBonusDice(),
     });
@@ -1046,21 +1043,15 @@ export default function CharacterSheet() {
       const nextState = { ...prev, inventory: [...prev.inventory, newItem] };
 
       if (newItem.type === 'weapon' && !prev.weapons.some(w => w.id === newItem.id)) {
+        // Arma escolhida do catálogo com o nome padrão: o item fica com o nome da arma
+        if (weaponData?.name && ['', 'Nova Arma', 'Novo Item'].includes(newItem.name.trim())) {
+          newItem.name = weaponData.name;
+        }
         nextState.weapons = [...prev.weapons, {
+          ...createWeapon(newItem.id),
+          ...weaponData,
           id: newItem.id,
           name: newItem.name,
-          category: '',
-          damageDiceCount: 1,
-          damageDiceSides: 6,
-          criticalThreshold: 18,
-          criticalMultiplier: 2,
-          skill: '',
-          attribute: '',
-          hasExtraEffect: false,
-          extraEffect: '',
-          isActive: false,
-          tags: [],
-          ...weaponData
         }];
       }
       return nextState;
@@ -1083,21 +1074,7 @@ export default function CharacterSheet() {
       if (field === 'type' && value === 'weapon' && !prev.weapons.some(w => w.id === id)) {
         const item = nextState.inventory.find(i => i.id === id);
         if (item) {
-          nextState.weapons = [...prev.weapons, {
-            id: item.id,
-            name: item.name,
-            category: '',
-            damageDiceCount: 1,
-            damageDiceSides: 6,
-            criticalThreshold: 18,
-            criticalMultiplier: 2,
-            skill: '',
-            attribute: '',
-            hasExtraEffect: false,
-            extraEffect: '',
-            isActive: false,
-            tags: [],
-          }];
+          nextState.weapons = [...prev.weapons, { ...createWeapon(item.id), name: item.name }];
         }
       }
 
@@ -1138,19 +1115,7 @@ export default function CharacterSheet() {
   const handleAddWeapon = (initialData?: Partial<Weapon>) => {
     const newId = initialData?.id || Date.now().toString();
     const newWeapon: Weapon = {
-      id: newId,
-      name: 'Nova Arma',
-      category: '',
-      damageDiceCount: 1,
-      damageDiceSides: 6,
-      criticalThreshold: 18,
-      criticalMultiplier: 2,
-      skill: '',
-      attribute: '',
-      hasExtraEffect: false,
-      extraEffect: '',
-      isActive: false,
-      tags: [],
+      ...createWeapon(newId),
       ...initialData,
     };
 
@@ -1189,44 +1154,8 @@ export default function CharacterSheet() {
   };
 
   const handleToggleWeaponActive = (weaponId: string) => {
-    setCharacter((prev) => {
-      const isCurrentlyActive = prev.weapons.find((w) => w.id === weaponId)?.isActive;
-
-      if (isCurrentlyActive) {
-        return {
-          ...prev,
-          weapons: prev.weapons.map((w) =>
-            w.id === weaponId ? { ...w, isActive: false } : w
-          ),
-        };
-      } else {
-        const activeCount = prev.weapons.filter((w) => w.isActive).length;
-
-        if (activeCount < 2) {
-          return {
-            ...prev,
-            weapons: prev.weapons.map((w) =>
-              w.id === weaponId ? { ...w, isActive: true } : w
-            ),
-          };
-        } else {
-          let firstActiveFound = false;
-          return {
-            ...prev,
-            weapons: prev.weapons.map((w) => {
-              if (w.id === weaponId) {
-                return { ...w, isActive: true };
-              }
-              if (w.isActive && !firstActiveFound) {
-                firstActiveFound = true;
-                return { ...w, isActive: false };
-              }
-              return w;
-            }),
-          };
-        }
-      }
-    });
+    // Duas mãos: arma Grande ocupa as duas (utils/weapons)
+    setCharacter((prev) => ({ ...prev, weapons: toggleWeaponEquipped(prev.weapons, weaponId) }));
   };
 
   const toggleInventoryPanel = () => {
@@ -1680,12 +1609,12 @@ export default function CharacterSheet() {
         current: Number(data.sanity.current ?? base.sanity.current),
         max: Number(data.sanity.max ?? base.sanity.max),
       } : base.sanity,
-      inventory: Array.isArray(data.inventory) ? data.inventory : base.inventory,
-      mainContainer: MAIN_CONTAINERS.includes(data.mainContainer as (typeof MAIN_CONTAINERS)[number])
-        ? data.mainContainer
-        : undefined,
+      inventory: Array.isArray(data.inventory) ? data.inventory.map((item: InventoryItem) => dropLegacyItemArt(item)) : base.inventory,
+      mainContainer: normalizeMainContainer(data.mainContainer),
+      inventoryMode: data.inventoryMode === 'grid' ? 'grid' : 'livre',
       weapons: Array.isArray(data.weapons)
-        ? data.weapons.map((weapon) => ({ ...weapon, attribute: normalizeAttributeKey(weapon.attribute) ?? 'físico' }))
+        ? data.weapons.map((weapon) =>
+            normalizeWeapon(weapon, (a) => normalizeAttributeKey(typeof a === 'string' ? a : undefined) ?? 'físico'))
         : base.weapons,
       insanities: Array.isArray(data.insanities) ? data.insanities : base.insanities,
       paranormalPowers: Array.isArray(data.paranormalPowers) ? data.paranormalPowers : base.paranormalPowers,
@@ -1734,47 +1663,10 @@ export default function CharacterSheet() {
     }
   };
 
-  const getContainerRows = (type?: string) => {
-    switch (type) {
-      case 'bolsos': return 2;
-      case 'mochila_simples': return 4;
-      case 'mochila_tatica': return 6;
-      case 'mala': return 8;
-      case 'mochila_militar': return 10;
-      default: return 4;
-    }
-  };
-
-  const getContainerCols = (f: number) => {
-    switch (f) {
-      case 0: return 4;
-      case 1: return 5;
-      case 2: return 6;
-      case 3: return 7;
-      case 4: return 8;
-      default: return 8;
-    }
-  };
-
-  const getRotatedShapeCols = (shape: boolean[][], rotation: number) => {
-    const turns = (rotation / 90) % 4;
-    return turns % 2 === 0 ? shape[0].length : shape.length;
-  };
-
-  const isOverloaded = character.inventory.some(item => {
-    if (item.containerId !== 'main' || !item.position || !item.shape) return false;
-    const safeCols = getContainerCols(getAttributeStep(character.attributes.físico));
-    const itemCols = getRotatedShapeCols(item.shape, item.rotation || 0);
-    return item.position.x + itemCols > safeCols;
-  });
-
-  const overloadEvasionPenalty = isOverloaded ? 3 : 0;
-  const totalEvasionPenalty = overloadEvasionPenalty;
   const totalEvasion =
     7 +
     getAttributeStep(getEffectiveAttributeValue('físico')) +
-    (character.inventory.find((i) => i.type === 'protection')?.defenseBonus || 0) -
-    totalEvasionPenalty;
+    (character.inventory.find((i) => i.type === 'protection')?.defenseBonus || 0);
 
   const protectionCategory = getProtectionCategory(character.inventory);
   const equippedMeleeWeapons = character.weapons.filter((w) => w.isActive && w.range !== 'ranged');
@@ -1793,8 +1685,7 @@ export default function CharacterSheet() {
   const meleeWeaponOptions: ActiveDefenseWeaponOption[] = equippedMeleeWeapons.map((w) => ({
     id: w.id,
     name: w.name,
-    damageDiceCount: w.damageDiceCount,
-    damageDiceSides: w.damageDiceSides,
+    damageBonus: getWeaponAttackInfo(w).damageBonus,
   }));
 
   return (
@@ -1926,17 +1817,6 @@ export default function CharacterSheet() {
           />
         </div>
 
-        {/* Deslocamento Visual - Alerta de Penalidades */}
-        {isOverloaded && (
-          <div className="flex flex-col md:flex-row gap-2 md:gap-4 mt-4">
-            <div className="flex-1 w-full bg-red-950/40 border border-red-500 p-2 text-center rounded-sm">
-              <span className="text-red-400 uppercase font-bold text-sm tracking-widest">
-                Sobrecarga de Inventário! -3 Defesa e -3m Deslocamento.
-              </span>
-            </div>
-          </div>
-        )}
-
         {/* Vitalidade + defesa + cérebro do perfil - empilha no celular */}
         <div className="flex flex-col md:flex-row gap-2 md:gap-4 mt-4">
           <div className="flex-1 min-w-0">
@@ -1954,8 +1834,7 @@ export default function CharacterSheet() {
                   protectionBonus={character.inventory.find(i => i.type === 'protection')?.defenseBonus || 0}
                   defensiveCharges={character.evasion.defensiveCharges}
                   maxDefensiveCharges={character.evasion.maxDefensiveCharges}
-                  evasionPenalty={totalEvasionPenalty}
-                  isEvasionAffected={isOverloaded}
+                  evasionPenalty={0}
                   areChargesDisabled={false}
                   onDefensiveChargesChange={handleDefensiveChargesChange}
                   onMaxDefensiveChargesChange={handleMaxDefensiveChargesChange}
@@ -2093,18 +1972,21 @@ export default function CharacterSheet() {
         inventory={character.inventory}
         mainContainer={character.mainContainer || 'mochila_simples'}
         fisico={getAttributeStep(character.attributes.físico)}
-        isOverloaded={isOverloaded}
         onAddItem={handleAddInventoryItem}
         onUpdateItem={handleUpdateInventoryItem}
         onUpdateMainContainer={(container) => setCharacter(prev => ({ ...prev, mainContainer: container }))}
+        inventoryMode={character.inventoryMode ?? 'livre'}
+        onChangeInventoryMode={(mode) => setCharacter(prev => ({ ...prev, inventoryMode: mode }))}
         onDeleteItem={handleDeleteInventoryItem}
         weapons={character.weapons}
         onUpdateWeapon={handleUpdateWeapon}
         onAddWeapon={handleAddWeapon}
         onDeleteWeapon={handleDeleteWeapon}
         onToggleWeaponActive={handleToggleWeaponActive}
+        onEquipWeaponInHand={(weaponId, hand) => setCharacter((prev) => ({ ...prev, weapons: equipWeaponInHand(prev.weapons, weaponId, hand) }))}
         onRollWeaponTest={handleRollWeaponTest}
         onCloseMenu={() => setOpenSidebar(null)}
+        evasion={totalEvasion}
       />
 
       <SanityTestDialog
