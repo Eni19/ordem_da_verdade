@@ -56,8 +56,10 @@ interface Props {
   origin: ForgeOrigin | null;
   /** Texto do botão de voltar (padrão: catálogo). */
   backLabel?: string;
-  /** Com isto o nome vira um campo editável (arma do inventário). */
+  /** Com isto o nome vira um campo editável (item do inventário). */
   onRename?: (name: string) => void;
+  /** Com isto a descrição (item que não é arma) vira um campo editável. */
+  onDescribe?: (description: string) => void;
   /** Rótulo pequeno do topo (categoria). */
   kicker: string;
   onChange?: (specialTraits: WeaponSpecialTraitId[]) => void;
@@ -83,7 +85,7 @@ const SHORT: Partial<Record<WeaponSpecialTraitId, string>> = {
   municao_extra: 'munição +1 passo',
 };
 
-export default function WeaponForge({ weapon, name, description, shape, itemStats, art, origin, backLabel = 'catálogo', onRename, kicker, onChange, onBack, actions, flash }: Props) {
+export default function WeaponForge({ weapon, name, description, shape, itemStats, art, origin, backLabel = 'catálogo', onRename, onDescribe, kicker, onChange, onBack, actions, flash }: Props) {
   const heroRef = useRef<HTMLImageElement>(null);
   const [denied, setDenied] = useState<{ trait: WeaponSpecialTraitId; reason: string } | null>(null);
 
@@ -175,8 +177,8 @@ export default function WeaponForge({ weapon, name, description, shape, itemStat
               <input
                 value={name}
                 onChange={(e) => onRename(e.target.value)}
-                aria-label="Nome da arma"
-                placeholder="Nome da arma"
+                aria-label="Nome"
+                placeholder="Nome"
                 className="eq-forge-name-input mt-2 w-full bg-transparent font-display text-5xl uppercase leading-[0.9] text-white outline-none sm:text-7xl"
                 style={{ rotate: '-2.5deg', transformOrigin: 'left' }}
               />
@@ -263,7 +265,18 @@ export default function WeaponForge({ weapon, name, description, shape, itemStat
                 <h3 className="eq-forge-traits-title font-display text-2xl uppercase leading-none text-white" style={{ rotate: '1.5deg' }}>
                   Sobre o item
                 </h3>
-                {description && <p className="max-w-[20rem] font-mono text-xs leading-snug text-white/85">{description}</p>}
+                {onDescribe ? (
+                  <textarea
+                    value={description ?? ''}
+                    onChange={(e) => onDescribe(e.target.value)}
+                    rows={4}
+                    placeholder="Descreva o item"
+                    aria-label="Descrição do item"
+                    className="eq-forge-desc-input w-full max-w-[20rem] resize-none bg-transparent font-mono text-xs leading-snug text-white/85 outline-none"
+                  />
+                ) : (
+                  description && <p className="max-w-[20rem] font-mono text-xs leading-snug text-white/85">{description}</p>
+                )}
                 {shape && shape.length > 0 && (
                   <div style={{ rotate: '-1.5deg' }}>
                     <div className="mb-1 font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-white/50">tamanho</div>

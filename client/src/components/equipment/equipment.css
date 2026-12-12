@@ -465,6 +465,8 @@
   text-shadow: 0 0 22px color-mix(in srgb, var(--primary) 55%, transparent);
 }
 .eq-forge-name-input:focus { border-bottom-color: var(--primary); }
+.eq-forge-desc-input { border: 1.5px dashed rgb(255 255 255 / 0.15); padding: 6px 8px; }
+.eq-forge-desc-input:focus { border-color: var(--primary); }
 /* arma sem arte: cartão de papel com o nome */
 .eq-forge-blank {
   min-width: 220px;
@@ -473,3 +475,25 @@
   clip-path: polygon(0 4%, 100% 0, 97% 100%, 3% 96%);
   box-shadow: 0 18px 22px rgb(0 0 0 / 0.9);
 }
+
+/* teste de ataque: a arma vem para o centro e o carimbo "Atacar" */
+.eq-attack {
+  background: radial-gradient(circle at 50% 45%, rgb(255 23 68 / 0.16), rgb(0 0 0 / 0.86) 62%);
+  backdrop-filter: blur(2px);
+}
+.eq-attack-weapon { filter: drop-shadow(0 0 2px var(--primary)) drop-shadow(0 16px 20px rgb(0 0 0 / 0.95)); }
+.eq-attack-btn {
+  padding: 8px 26px 4px;
+  font-size: 44px;
+  line-height: 0.9;
+  color: #000;
+  background: var(--primary);
+  clip-path: polygon(0 8%, 100% 0, 97% 100%, 2% 92%);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--primary) 60%, transparent);
+  animation: eq-attack-pulse 1.4s ease-in-out 0.8s infinite;
+}
+@keyframes eq-attack-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25) drop-shadow(0 0 12px var(--primary)); }
+}
+@media (prefers-reduced-motion: reduce) { .eq-attack-btn { animation: none; } }

@@ -1,7 +1,10 @@
 // Cartão do equipamento, no mesmo formato do quadro de insanidade: cabeçalho (rótulo mono +
 // nome grande em Bebas + valor à direita), o quadro com a silhueta e os slots, e embaixo a faixa
 // de comandos do slot selecionado, com uma linha de detalhe.
+import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import AttackPrompt from './AttackPrompt';
 import { WEAPON_SPECIAL_TRAITS, WEAPON_TRAITS } from '@/data/weapons';
 import { describeWeaponStats, isTwoHanded, type Weapon } from '@/utils/weapons';
 import { AmmoTracker } from '@/components/WeaponEditor';
@@ -53,6 +56,21 @@ interface Cmd {
 export default function EquipmentCard(props: Props) {
   const def = SLOT_DEFS.find((d) => d.id === props.selected) ?? SLOT_DEFS[0];
   const view = props.slots.find((s) => s.def.id === def.id);
+
+  // teste de ataque: tocar na arma de uma mão abre o carimbo "Atacar" no quadro
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [attack, setAttack] = useState<{ slot: SlotId; origin: { x: number; y: number } | null } | null>(null);
+  const selectSlot = (id: SlotId) => {
+    props.onSelect(id);
+    const v = props.slots.find((s) => s.def.id === id);
+    if ((id === 'mao1' || id === 'mao2') && v?.filled) {
+      const img = stageRef.current?.querySelector(`[data-art-slot="${id}"]`);
+      const box = stageRef.current?.getBoundingClientRect();
+      const r = img?.getBoundingClientRect();
+      setAttack({ slot: id, origin: r && box ? { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top } : null });
+    }
+  };
+  const attackWeapon = attack && attack.slot === props.selected ? props.weapon : undefined;
 
   let name = view?.title ?? 'Vazio';
   let cmds: Cmd[] = [];
@@ -138,7 +156,23 @@ export default function EquipmentCard(props: Props) {
         </div>
       </div>
 
-      <EquipmentStage slots={props.slots} selected={props.selected} onSelect={props.onSelect} openKey={props.openKey} onUnequip={props.onUnequipSlot} />
+      <div ref={stageRef} className="relative">
+        <EquipmentStage slots={props.slots} selected={props.selected} onSelect={selectSlot} openKey={props.openKey} onUnequip={props.onUnequipSlot} />
+        <AnimatePresence>
+          {attack && attackWeapon && (
+            <AttackPrompt
+              key={attack.slot}
+              weapon={attackWeapon}
+              art={props.slots.find((s) => s.def.id === attack.slot)?.art}
+              origin={attack.origin}
+              side={SLOT_DEFS.find((d) => d.id === attack.slot)?.side === 'right' ? 'right' : 'left'}
+              handLabel={SLOT_DEFS.find((d) => d.id === attack.slot)?.label ?? ''}
+              onAttack={props.onAttack}
+              onClose={() => setAttack(null)}
+            />
+          )}
+        </AnimatePresence>
+      </div>
 
       {cmds.length > 0 && (
         <div className="grid border-t border-primary/40" style={{ gridTemplateColumns: `repeat(${cmds.length}, minmax(0, 1fr))` }}>

@@ -5,7 +5,7 @@ import anime from 'animejs';
 import InventoryGrid, { InventoryItem, getRotatedShape } from './InventoryGrid';
 import ItemShapeEditor from './ItemShapeEditor';
 import WeaponEditor from './WeaponEditor';
-import WeaponBench from './equipment/WeaponBench';
+import ItemBench from './equipment/ItemBench';
 import ProtectionEditor from './ProtectionEditor';
 import { createWeapon, isTwoHanded, type Weapon } from '@/utils/weapons';
 import EquipmentCard from './equipment/EquipmentCard';
@@ -15,7 +15,7 @@ import { catalogToInventoryItem, catalogToWeaponData, findFreeSpot } from '@/uti
 import FreeBag from './equipment/FreeBag';
 import type { WeaponSpecialTraitId } from '@/data/weapons';
 import { OUTSIDE_BAG_BLOCK, WORN_SLOTS, slotDropBlocker, weaponsInHands, type BodySlot, type WornSlot } from '@/utils/equipment';
-import { findCatalogItem, itemArt, type CatalogItem } from '@/data/items';
+import { ITEM_CATEGORIES, findCatalogItem, itemArt, type CatalogItem } from '@/data/items';
 import type { SlotView } from './equipment/EquipmentStage';
 import { SLOT_DEFS, type SlotId } from './equipment/slots';
 import { MAIN_CONTAINER_OPTIONS, getContainerCols, getContainerRows, type MainContainer } from './equipment/containers';
@@ -167,16 +167,9 @@ export default function InventoryPanel({
 
   // Modals
   const [isEditorOpen, setIsEditorOpen] = useState(false);
-  // arma aberta na bancada (edição no estilo do catálogo)
-  const [benchWeaponId, setBenchWeaponId] = useState<string | null>(null);
-  const openItem = (item: InventoryItem) => {
-    if (item.type === 'weapon' && weapons.some((w) => w.id === item.id)) {
-      setBenchWeaponId(item.id);
-      return;
-    }
-    setEditingItem(item);
-    setIsEditorOpen(true);
-  };
+  // item aberto na bancada (edição no estilo do catálogo, para qualquer item)
+  const [benchItemId, setBenchItemId] = useState<string | null>(null);
+  const openItem = (item: InventoryItem) => setBenchItemId(item.id);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [activeTab, setActiveTab] = useState<'mochila' | 'bolsos'>('mochila');
 
@@ -624,30 +617,35 @@ export default function InventoryPanel({
           }}
         />
 
-        <WeaponBench
-          weapon={weapons.find((w) => w.id === benchWeaponId) ?? null}
-          art={(() => {
-            const w = weapons.find((x) => x.id === benchWeaponId);
-            const icon = inventory.find((i) => i.id === benchWeaponId)?.icon;
-            const cat = findCatalogItem(w?.catalogId);
-            return icon ?? (cat ? itemArt(cat) : undefined);
-          })()}
-          onRename={(name) => {
-            if (!benchWeaponId) return;
-            onUpdateWeapon(benchWeaponId, 'name', name);
-            onUpdateItem(benchWeaponId, 'name', name);
-          }}
-          onChangeTraits={(traits) => benchWeaponId && onUpdateWeapon(benchWeaponId, 'specialTraits', traits)}
-          onMoreOptions={() => {
-            const item = inventory.find((i) => i.id === benchWeaponId);
-            setBenchWeaponId(null);
-            if (item) {
-              setEditingItem(item);
-              setIsEditorOpen(true);
-            }
-          }}
-          onClose={() => setBenchWeaponId(null)}
-        />
+        {(() => {
+          const item = inventory.find((i) => i.id === benchItemId) ?? null;
+          const weapon = weapons.find((w) => w.id === benchItemId) ?? null;
+          const cat = findCatalogItem(item?.catalogId ?? weapon?.catalogId);
+          const kicker = cat ? ITEM_CATEGORIES.find((c) => c.id === cat.category)?.label ?? 'item' : weapon ? 'arma' : item?.type === 'protection' ? 'proteção' : 'item';
+          return (
+            <ItemBench
+              item={item}
+              weapon={weapon}
+              art={item?.icon ?? (cat ? itemArt(cat) : undefined)}
+              kicker={`inventário · ${kicker}`}
+              onRename={(name) => {
+                if (!benchItemId) return;
+                if (weapon) onUpdateWeapon(benchItemId, 'name', name);
+                onUpdateItem(benchItemId, 'name', name);
+              }}
+              onDescribe={(d) => benchItemId && onUpdateItem(benchItemId, 'description', d)}
+              onChangeTraits={(traits) => benchItemId && onUpdateWeapon(benchItemId, 'specialTraits', traits)}
+              onMoreOptions={() => {
+                setBenchItemId(null);
+                if (item) {
+                  setEditingItem(item);
+                  setIsEditorOpen(true);
+                }
+              }}
+              onClose={() => setBenchItemId(null)}
+            />
+          );
+        })()}
 
         <ItemShapeEditor
           isOpen={isEditorOpen}

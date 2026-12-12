@@ -107,7 +107,9 @@ Itens têm `shape` (matriz booleana até 5×5), `rotation`, `containerId` (`main
 
 **Fora da mochila não equipa**: item com `outsideBag` (ou que ficou de fora por falta de espaço) não vai para as mãos, a proteção nem os slots de uso (`slotDropBlocker` / `OUTSIDE_BAG_BLOCK` em `utils/equipment.ts`, e a checagem em `handleToggleWeaponActive`); só pode ir para os bolsos. Arrastar um item equipado para fora da mochila desequipa ele.
 
-**Editar arma do inventário**: abre a mesma bancada do catálogo (`equipment/WeaponBench.tsx`), com o nome editável e os aprimoramentos; "Mais opções" abre o editor antigo (perícia, efeito extra, notas, tamanho, excluir).
+**Editar item do inventário**: qualquer item abre a mesma bancada do catálogo (`equipment/ItemBench.tsx`): nome editável; arma com os aprimoramentos; os outros com descrição editável, tamanho e evasão (proteção). "Mais opções" abre o editor antigo (perícia, efeito extra, notas, formato, excluir). Item novo em branco continua no editor antigo.
+
+**Atacar (teste)**: tocar na arma de uma das mãos abre o carimbo de ataque no quadro (`equipment/AttackPrompt.tsx`): a arma vem do slot para o centro com um risco vermelho; "Atacar" dá um golpe com a arma e rola o mesmo teste do botão Atacar da faixa de comandos (que continua lá). Tocar fora ou no ✕ fecha.
 
 **Desequipar**: arraste o recorte do slot (mão, vestimenta, ferramenta ou acessório) e solte no inventário (`[data-unequip-drop]`); no toque, segure um instante antes de arrastar, para não atrapalhar a rolagem. Um toque simples só escolhe o slot. O item continua no inventário.
 
