@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WEAPON_CATALOG } from '@/data/weapons';
+import { WEAPON_CATALOG, type WeaponSpecialTraitId, type WeaponTraitId } from '@/data/weapons';
 import {
   ammoAfterSceneRoll,
   computeWeaponDamage,
@@ -21,6 +21,8 @@ import {
   shiftAmmoDie,
   specialTraitBlockReason,
   toggleWeaponEquipped,
+  specialTraitApplies,
+  toggleSpecialTrait,
   type Weapon,
 } from './weapons';
 
@@ -184,5 +186,28 @@ describe('fichas antigas', () => {
   it('formato novo volta igual', () => {
     const w = fromCatalog('espingarda', { specialTraits: ['afiada', 'cruel'], ammoDie: 6, isActive: true });
     expect(normalizeWeapon(JSON.parse(JSON.stringify(w)), attr)).toEqual(w);
+  });
+});
+
+describe('montagem da arma (bancada do catálogo)', () => {
+  const base = { traits: [] as WeaponTraitId[], range: 'melee' as const, firearm: false, specialTraits: [] as WeaponSpecialTraitId[] };
+
+  it('specialTraitApplies esconde o que não serve para a arma', () => {
+    expect(specialTraitApplies(base, 'leve')).toBe(false);
+    expect(specialTraitApplies({ ...base, traits: ['grande'] }, 'leve')).toBe(true);
+    expect(specialTraitApplies(base, 'mira_telescopica')).toBe(false);
+    expect(specialTraitApplies({ ...base, range: 'ranged', firearm: true }, 'mira_telescopica')).toBe(true);
+    expect(specialTraitApplies(base, 'municao_extra')).toBe(false);
+    expect(specialTraitApplies(base, 'afiada')).toBe(true);
+  });
+
+  it('toggleSpecialTrait põe, tira com dependentes e respeita limite e pré-requisito', () => {
+    expect(toggleSpecialTrait(base, 'cruel')).toEqual({ specialTraits: [], blocked: 'Requer Afiada.' });
+    let w = { ...base, specialTraits: toggleSpecialTrait(base, 'afiada').specialTraits };
+    w = { ...w, specialTraits: toggleSpecialTrait(w, 'cruel').specialTraits };
+    expect(w.specialTraits).toEqual(['afiada', 'cruel']);
+    expect(toggleSpecialTrait(w, 'afiada').specialTraits).toEqual([]);
+    w = { ...w, specialTraits: toggleSpecialTrait(w, 'certeira').specialTraits };
+    expect(toggleSpecialTrait(w, 'tatica').blocked).toMatch(/Máximo/);
   });
 });

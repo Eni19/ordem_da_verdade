@@ -5,6 +5,7 @@ import anime from 'animejs';
 import InventoryGrid, { InventoryItem, getRotatedShape } from './InventoryGrid';
 import ItemShapeEditor from './ItemShapeEditor';
 import WeaponEditor from './WeaponEditor';
+import WeaponBench from './equipment/WeaponBench';
 import ProtectionEditor from './ProtectionEditor';
 import { createWeapon, isTwoHanded, type Weapon } from '@/utils/weapons';
 import EquipmentCard from './equipment/EquipmentCard';
@@ -12,8 +13,9 @@ import ItemCatalog from './equipment/ItemCatalog';
 import { toast } from 'sonner';
 import { catalogToInventoryItem, catalogToWeaponData, findFreeSpot } from '@/utils/items';
 import FreeBag from './equipment/FreeBag';
-import { WORN_SLOTS, slotDropBlocker, weaponsInHands, type BodySlot, type WornSlot } from '@/utils/equipment';
-import type { CatalogItem } from '@/data/items';
+import type { WeaponSpecialTraitId } from '@/data/weapons';
+import { OUTSIDE_BAG_BLOCK, WORN_SLOTS, slotDropBlocker, weaponsInHands, type BodySlot, type WornSlot } from '@/utils/equipment';
+import { findCatalogItem, itemArt, type CatalogItem } from '@/data/items';
 import type { SlotView } from './equipment/EquipmentStage';
 import { SLOT_DEFS, type SlotId } from './equipment/slots';
 import { MAIN_CONTAINER_OPTIONS, getContainerCols, getContainerRows, type MainContainer } from './equipment/containers';
@@ -165,6 +167,16 @@ export default function InventoryPanel({
 
   // Modals
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  // arma aberta na bancada (edição no estilo do catálogo)
+  const [benchWeaponId, setBenchWeaponId] = useState<string | null>(null);
+  const openItem = (item: InventoryItem) => {
+    if (item.type === 'weapon' && weapons.some((w) => w.id === item.id)) {
+      setBenchWeaponId(item.id);
+      return;
+    }
+    setEditingItem(item);
+    setIsEditorOpen(true);
+  };
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [activeTab, setActiveTab] = useState<'mochila' | 'bolsos'>('mochila');
 
@@ -191,11 +203,11 @@ export default function InventoryPanel({
   const slotViews: SlotView[] = useMemo(() => SLOT_DEFS.map((def) => {
     switch (def.id) {
       case 'mao1':
-        return { def, filled: !!handOne, title: handOne?.name, icon: weaponIcon(handOne), art: artOf(handOne?.id) };
+        return { def, filled: !!handOne, title: handOne?.name, icon: weaponIcon(handOne), art: artOf(handOne?.id), removable: true };
       case 'mao2': {
         const linked = !handTwo && !!handOne && isTwoHanded(handOne);
         const w = handTwo ?? (linked ? handOne : null);
-        return { def, filled: !!w, linked, title: linked ? `${handOne?.name} (2 mãos)` : w?.name, icon: weaponIcon(w), art: artOf(w?.id) };
+        return { def, filled: !!w, linked, title: linked ? `${handOne?.name} (2 mãos)` : w?.name, icon: weaponIcon(w), art: artOf(w?.id), removable: true };
       }
       case 'protecao':
         return { def, filled: !!protectionItem, title: protectionItem?.name, icon: Shield, art: protectionItem?.icon };
@@ -208,7 +220,7 @@ export default function InventoryPanel({
       default: {
         const worn = wornIn(def.id as WornSlot);
         const icon = def.id === 'vestimenta' ? Shirt : def.id === 'ferramenta' ? Wrench : Gem;
-        return { def, filled: !!worn, title: worn?.name, icon, art: worn?.icon };
+        return { def, filled: !!worn, title: worn?.name, icon, art: worn?.icon, removable: true };
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -237,6 +249,7 @@ export default function InventoryPanel({
       else if (!weapons.find((w) => w.id === itemId)?.isActive) onToggleWeaponActive(itemId);
     } else if (slot === 'bolsos') {
       onUpdateItem(itemId, 'containerId', 'pocket');
+      if (item.outsideBag) onUpdateItem(itemId, 'outsideBag', undefined);
     } else if ((WORN_SLOTS as string[]).includes(slot)) {
       const previous = wornIn(slot as WornSlot);
       if (previous && previous.id !== itemId) onUpdateItem(previous.id, 'equippedSlot', undefined);
@@ -263,7 +276,7 @@ export default function InventoryPanel({
 
   // ---------- catálogo ----------
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
-  const handleAddFromCatalog = (entry: CatalogItem, destino: 'main' | 'pocket'): boolean => {
+  const handleAddFromCatalog = (entry: CatalogItem, destino: 'main' | 'pocket', specialTraits?: WeaponSpecialTraitId[]): boolean => {
     const data = catalogToInventoryItem(entry, destino);
     if (data.type === 'protection' && inventory.some((i) => i.type === 'protection')) {
       toast.error('Já há uma proteção na ficha.');
@@ -281,7 +294,8 @@ export default function InventoryPanel({
         return false;
       }
     }
-    onAddItem({ ...data, position, rotation: 0 }, catalogToWeaponData(entry));
+    const weaponData = catalogToWeaponData(entry);
+    onAddItem({ ...data, position, rotation: 0 }, weaponData && specialTraits ? { ...weaponData, specialTraits: [...specialTraits] } : weaponData);
     return true;
   };
 
@@ -430,10 +444,19 @@ export default function InventoryPanel({
                 onUpdateWeapon={(id, field, value) => onUpdateWeapon(id, field, value)}
                 onEditItem={(id) => {
                   const item = inventory.find((i) => i.id === id);
-                  if (item) { setEditingItem(item); setIsEditorOpen(true); }
+                  if (item) openItem(item);
                 }}
                 worn={(WORN_SLOTS as string[]).includes(selectedSlot) ? wornIn(selectedSlot as WornSlot) : undefined}
                 onUnequip={(id) => onUpdateItem(id, 'equippedSlot', undefined)}
+                onUnequipSlot={(slot) => {
+                  if (slot === 'mao1' || slot === 'mao2') {
+                    const w = slot === 'mao1' ? handOne : handTwo ?? (handOne && isTwoHanded(handOne) ? handOne : null);
+                    if (w?.isActive) onToggleWeaponActive(w.id);
+                  } else if ((WORN_SLOTS as string[]).includes(slot)) {
+                    const worn = wornIn(slot as WornSlot);
+                    if (worn) onUpdateItem(worn.id, 'equippedSlot', undefined);
+                  }
+                }}
                 onShowPockets={() => {
                   setActiveTab('bolsos');
                   bagRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -441,7 +464,7 @@ export default function InventoryPanel({
               />
 
               {/* Inventário: mochila em grid (lógica antiga mantida) e bolsos */}
-              <section ref={bagRef} className="eq-bag">
+              <section ref={bagRef} className="eq-bag" data-unequip-drop="">
                 <div className="flex items-center justify-between mb-3 border-b-2 border-primary pb-2">
                   <h3 className="font-display text-lg text-primary uppercase">Inventário</h3>
                   <div className="ml-auto mr-2 flex border border-primary/50" role="group" aria-label="Modo do inventário">
@@ -472,6 +495,7 @@ export default function InventoryPanel({
                     <button
                       key={tab}
                       type="button"
+                      data-stow-target={tab === 'bolsos' ? 'pocket' : undefined}
                       onClick={() => setActiveTab(tab)}
                       className={`eq-cmd min-h-0 py-2 ${activeTab === tab ? 'eq-cmd-hot' : ''} ${i ? 'border-l border-primary/30' : ''}`}
                     >
@@ -486,15 +510,25 @@ export default function InventoryPanel({
                     width={baseGrid.cols}
                     height={baseGrid.rows}
                     equippedIds={equippedIds}
-                    onPlace={(id, p) => onUpdateItem(id, 'freePosition', p ?? undefined)}
-                    onOpenItem={(item) => { setEditingItem(item); setIsEditorOpen(true); }}
+                    onPlace={(id, p) => {
+                      onUpdateItem(id, 'freePosition', p ?? undefined);
+                      if (p && inventory.find((i) => i.id === id)?.outsideBag) onUpdateItem(id, 'outsideBag', undefined);
+                    }}
+                    onMoveOut={(id) => {
+                      // fora da mochila não fica equipado
+                      if (weapons.find((w) => w.id === id)?.isActive) onToggleWeaponActive(id);
+                      if (inventory.find((i) => i.id === id)?.equippedSlot) onUpdateItem(id, 'equippedSlot', undefined);
+                      onUpdateItem(id, 'outsideBag', true);
+                    }}
+                    onDropBlocked={(msg) => toast.error(msg)}
+                    onOpenItem={openItem}
                     onItemContextMenu={handleContextMenu}
                     onSlotDrop={handleSlotDrop}
                     canDropOnSlot={canDropOnSlot}
                     onOverflow={(item) => toast(`${item.name} não coube: ficou fora da mochila.`)}
                   />
                 ) : activeTab === 'mochila' ? (
-                  <div className="w-full overflow-x-auto pb-8">
+                  <div className="w-full overflow-x-auto pb-8" data-stow-target="main">
                     <div className="relative mt-4 flex min-h-[600px] min-w-max flex-col items-center px-4">
                       <InventoryGrid
                         containerId="main"
@@ -504,7 +538,7 @@ export default function InventoryPanel({
                         cellSize={cellSize}
                         items={inventory.filter(i => i.containerId === 'main')}
                         onItemMove={handleItemMove}
-                        onItemClick={(item) => { setEditingItem(item); setIsEditorOpen(true); }}
+                        onItemClick={openItem}
                         onItemRightClick={handleContextMenu}
                         activeWeaponIds={equippedIds}
                         onSlotDrop={handleSlotDrop}
@@ -526,7 +560,7 @@ export default function InventoryPanel({
                             cellSize={cellSize}
                             items={inventory.filter(i => i.containerId === container.id)}
                             onItemMove={handleItemMove}
-                            onItemClick={(item) => { setEditingItem(item); setIsEditorOpen(true); }}
+                            onItemClick={openItem}
                             onItemRightClick={handleContextMenu}
                             onHeaderContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); handleTryDelete(container); }}
                             activeWeaponIds={equippedIds}
@@ -543,7 +577,7 @@ export default function InventoryPanel({
                       <div
                         key={item.id}
                         className="group flex cursor-pointer items-center justify-between border-2 border-primary bg-black p-2 transition-colors hover:bg-primary/10"
-                        onClick={() => { setEditingItem(item); setIsEditorOpen(true); }}
+                        onClick={() => openItem(item)}
                         onContextMenu={(e) => handleContextMenu(e, item)}
                       >
                         <div className="flex items-center gap-3 overflow-hidden">
@@ -582,6 +616,37 @@ export default function InventoryPanel({
           }}
           hasProtection={inventory.some((i) => i.type === 'protection')}
           currentContainer={mainContainer}
+          onStowStart={(destino) => {
+            // mostra onde o item vai parar antes de o catálogo encolher até lá
+            if (destino === 'main') setActiveTab('mochila');
+            const target = destino === 'main' ? bagRef.current?.querySelector('[data-stow-target="main"]') : bagRef.current;
+            (target ?? bagRef.current)?.scrollIntoView({ block: 'center' });
+          }}
+        />
+
+        <WeaponBench
+          weapon={weapons.find((w) => w.id === benchWeaponId) ?? null}
+          art={(() => {
+            const w = weapons.find((x) => x.id === benchWeaponId);
+            const icon = inventory.find((i) => i.id === benchWeaponId)?.icon;
+            const cat = findCatalogItem(w?.catalogId);
+            return icon ?? (cat ? itemArt(cat) : undefined);
+          })()}
+          onRename={(name) => {
+            if (!benchWeaponId) return;
+            onUpdateWeapon(benchWeaponId, 'name', name);
+            onUpdateItem(benchWeaponId, 'name', name);
+          }}
+          onChangeTraits={(traits) => benchWeaponId && onUpdateWeapon(benchWeaponId, 'specialTraits', traits)}
+          onMoreOptions={() => {
+            const item = inventory.find((i) => i.id === benchWeaponId);
+            setBenchWeaponId(null);
+            if (item) {
+              setEditingItem(item);
+              setIsEditorOpen(true);
+            }
+          }}
+          onClose={() => setBenchWeaponId(null)}
         />
 
         <ItemShapeEditor
@@ -713,8 +778,7 @@ export default function InventoryPanel({
             <button
               className="text-left px-4 py-2 text-xs uppercase tracking-wider text-primary hover:bg-primary/20 transition-colors border-b border-primary/20"
               onClick={() => {
-                setEditingItem(contextMenu.item);
-                setIsEditorOpen(true);
+                openItem(contextMenu.item);
                 setContextMenu(null);
               }}
             >

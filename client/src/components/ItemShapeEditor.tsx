@@ -29,6 +29,8 @@ export interface InventoryItem {
   equippedSlot?: string;
   /** Posição na mochila livre: centro em unidades de célula e ângulo em graus. */
   freePosition?: { x: number; y: number; angle: number };
+  /** Deixado fora da mochila (zona "Fora da mochila" da mochila livre). */
+  outsideBag?: boolean;
 }
 
 interface ItemShapeEditorProps {

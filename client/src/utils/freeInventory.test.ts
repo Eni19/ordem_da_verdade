@@ -8,6 +8,7 @@ import {
   placedPolygon,
   pointInPolygon,
   resolveDrag,
+  shrinkHull,
   separation,
   type FreeBoard,
   type FreeShape,
@@ -107,5 +108,17 @@ describe('findFreePlacement', () => {
       placed.push(p!);
     }
     expect(findFreePlacement(square, board(placed.map(() => square), placed))).toBeNull();
+  });
+});
+
+describe('shrinkHull', () => {
+  it('encolhe em direção ao centro e deixa itens encostados caberem', () => {
+    const small = shrinkHull(unitSquare, 0.9);
+    expect(small[0].x).toBeCloseTo(0.05);
+    expect(small[2].y).toBeCloseTo(0.95);
+    const shape = { hull: small, w: 2, h: 2 };
+    const b = { width: 6, height: 4, others: [placedPolygon(shape, { x: 1, y: 1, angle: 0 })] };
+    // os quadrados de 2 unidades se sobrepõem 0,15, mas os contornos de colisão não
+    expect(isFreeSpot(shape, { x: 2.85, y: 1, angle: 0 }, b)).toBe(true);
   });
 });

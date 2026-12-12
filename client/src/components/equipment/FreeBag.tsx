@@ -14,6 +14,7 @@ import {
   placedPolygon,
   pointInPolygon,
   pushOut,
+  shrinkHull,
   type FreeBoard,
   type FreePlacement,
   type FreeShape,
@@ -21,6 +22,8 @@ import {
 } from '@/utils/freeInventory';
 import { useArtHulls } from './artShape';
 import { clearSlotMarks, equipSlotAt, markSlots, useEdgeAutoScroll } from './dragToSlot';
+
+import { OUTSIDE_BAG_BLOCK as OUTSIDE_BAG_MESSAGE } from '@/utils/equipment';
 
 interface Props {
   items: InventoryItem[];
@@ -35,6 +38,10 @@ interface Props {
   canDropOnSlot?: (item: InventoryItem, slot: string) => boolean;
   /** Item novo que não coube em lugar nenhum. */
   onOverflow?: (item: InventoryItem) => void;
+  /** Item arrastado para fora do quadro: vai para "Fora da mochila". */
+  onMoveOut: (id: string) => void;
+  /** Soltou num slot um item que não pode ir lá (ex.: fora da mochila). */
+  onDropBlocked?: (message: string) => void;
 }
 
 interface Drag {
@@ -53,6 +60,8 @@ interface Drag {
 }
 
 const MAX_UNIT_PX = 64;
+/** Quanto o contorno de colisão encolhe em relação ao recorte (0,9 = 10% menor). */
+const COLLISION_SCALE = 0.9;
 const ROTATE_STEP = 15;
 
 const itemSize = (item: InventoryItem) => ({
@@ -74,6 +83,8 @@ export default function FreeBag({
   onSlotDrop,
   canDropOnSlot,
   onOverflow,
+  onMoveOut,
+  onDropBlocked,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -97,11 +108,17 @@ export default function FreeBag({
   }, [width]);
 
   const hulls = useArtHulls(items.map((i) => i.icon));
-  const shapeOf = (item: InventoryItem): FreeShape | null => {
+  // colisão com o contorno um pouco menor (só encostar na borda de papel não impede);
+  // o hover e o clique usam o contorno inteiro (hitShapeOf)
+  const hitShapeOf = (item: InventoryItem): FreeShape | null => {
     const { w, h } = itemSize(item);
     if (!item.icon) return { hull: SQUARE_HULL, w, h };
     const hull = hulls[item.icon];
     return hull ? { hull, w, h } : null;
+  };
+  const shapeOf = (item: InventoryItem): FreeShape | null => {
+    const shape = hitShapeOf(item);
+    return shape && { ...shape, hull: shrinkHull(shape.hull, COLLISION_SCALE) };
   };
   const ready = items.every((i) => shapeOf(i));
 
@@ -111,7 +128,7 @@ export default function FreeBag({
     for (const item of items) {
       const p = (item as { freePosition?: unknown }).freePosition;
       const shape = shapeOf(item);
-      if (!isPlacement(p) || !shape) continue;
+      if (item.outsideBag || !isPlacement(p) || !shape) continue;
       const poly = placedPolygon(shape, p);
       const inside = poly.every((v) => v.x > -0.02 && v.y > -0.02 && v.x < width + 0.02 && v.y < height + 0.02);
       if (inside) map.set(item.id, p);
@@ -137,7 +154,7 @@ export default function FreeBag({
     if (!ready || drag) return;
     const local = new Map(placements);
     for (const item of items) {
-      if (local.has(item.id)) continue;
+      if (local.has(item.id) || item.outsideBag) continue;
       if (triedRef.current.has(item.id)) continue;
       triedRef.current.add(item.id);
       const shape = shapeOf(item)!;
@@ -153,6 +170,25 @@ export default function FreeBag({
   }, [ready, items, placements, drag]);
 
   const outsideItems = items.filter((i) => !placements.has(i.id));
+
+  // item que acabou de entrar (catálogo, item em branco): chega com destaque
+  const seenRef = useRef<Set<string> | null>(null);
+  const [arriving, setArriving] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const ids = new Set(items.map((i) => i.id));
+    if (!seenRef.current) {
+      seenRef.current = ids;
+      return;
+    }
+    const fresh = items.filter((i) => !seenRef.current!.has(i.id)).map((i) => i.id);
+    seenRef.current = ids;
+    if (!fresh.length) return;
+    setArriving((a) => new Set([...Array.from(a), ...fresh]));
+    const t = window.setTimeout(() => {
+      setArriving((a) => new Set(Array.from(a).filter((id) => !fresh.includes(id))));
+    }, 2200);
+    return () => window.clearTimeout(t);
+  }, [items]);
 
   // ---------- coordenadas ----------
   const toUnits = (clientX: number, clientY: number): Vec => {
@@ -170,7 +206,7 @@ export default function FreeBag({
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i];
       const p = placementOf(item.id);
-      const shape = shapeOf(item);
+      const shape = hitShapeOf(item);
       if (p && shape && pointInPolygon(pt, placedPolygon(shape, p))) return item;
     }
     return null;
@@ -232,11 +268,15 @@ export default function FreeBag({
     blocked = !!next && !isFreeSpot(shape, next, board);
 
     const outside = !inside && d.mode === 'move';
-    if (outside && moved && onSlotDrop) markSlots(clientX, clientY, (slot) => (canDropOnSlot ? canDropOnSlot(item, slot) : true));
+    if (outside && moved && onSlotDrop) markSlots(clientX, clientY, (slot) => slotAllows(item, slot, !!d.start));
     else clearSlotMarks();
     setGhost(outside && moved ? { x: clientX, y: clientY } : null);
     setDrag({ ...d, current: next, angle: next?.angle ?? angle, moved, outside, blocked });
   };
+
+  /** Item que não está no quadro (fora da mochila) só vai para os bolsos, não equipa. */
+  const slotAllows = (item: InventoryItem, slot: string, inBag: boolean) =>
+    (inBag || slot === 'bolsos') && (canDropOnSlot ? canDropOnSlot(item, slot) : true);
 
   const endDrag = (clientX: number, clientY: number) => {
     const d = dragRef.current;
@@ -246,12 +286,16 @@ export default function FreeBag({
     if (!d) return;
     const item = items.find((i) => i.id === d.id);
     if (!item) return;
-    if (d.mode === 'move' && d.outside && d.moved && onSlotDrop) {
-      const slot = equipSlotAt(clientX, clientY)?.dataset.equipSlot;
+    if (d.mode === 'move' && d.outside && d.moved) {
+      const slot = onSlotDrop ? equipSlotAt(clientX, clientY)?.dataset.equipSlot : undefined;
       if (slot) {
-        if (!canDropOnSlot || canDropOnSlot(item, slot)) onSlotDrop(item.id, slot);
+        if (!d.start && slot !== 'bolsos') onDropBlocked?.(OUTSIDE_BAG_MESSAGE);
+        else if (!canDropOnSlot || canDropOnSlot(item, slot)) onSlotDrop!(item.id, slot);
         return; // o item continua onde estava na mochila
       }
+      // solto fora da mochila: vai para "Fora da mochila" (quem já estava lá, fica)
+      if (d.start) onMoveOut(item.id);
+      return;
     }
     if (!d.moved && d.mode === 'move') return;
     if (d.blocked) {
@@ -322,6 +366,7 @@ export default function FreeBag({
     <div ref={wrapRef} className="eq-free mt-4 w-full">
       <div
         ref={boardRef}
+        data-stow-target="main"
         className={`eq-free-board relative mx-auto touch-none select-none ${hovered && !drag ? 'cursor-grab' : ''} ${drag?.moved ? 'cursor-grabbing' : ''}`}
         style={{ width: width * unit, height: height * unit, '--u': `${unit}px` } as React.CSSProperties}
         onPointerDown={(e) => {
@@ -356,6 +401,7 @@ export default function FreeBag({
             hovered === item.id && !drag ? 'hover' : '',
             isDrag && drag.moved ? 'drag' : '',
             (isDrag && drag.blocked) || flash === item.id ? 'blocked' : '',
+            arriving.has(item.id) ? 'arrive' : '',
             isDrag && drag.outside && drag.moved ? 'away' : '',
           ].join(' ');
           return (
@@ -447,36 +493,43 @@ export default function FreeBag({
         )}
       </div>
 
-      {outsideItems.length > 0 && (
-        <div className="mx-auto mt-3" style={{ width: width * unit }}>
-          <p className="mb-1 font-mono text-[9px] uppercase tracking-[0.2em] text-primary">
-            Fora da mochila · arraste para dentro ou abra espaço
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {outsideItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                title={item.name}
-                className={`eq-free-out relative h-14 w-14 touch-none ${drag?.id === item.id ? 'opacity-30' : ''}`}
-                onPointerDown={(e) => {
-                  if (e.button !== 0) return;
-                  beginDrag(e, item, 'move');
-                }}
-                onPointerMove={(e) => dragRef.current && stepDrag(e.clientX, e.clientY)}
-                onPointerUp={(e) => endDrag(e.clientX, e.clientY)}
-                onContextMenu={(e) => onItemContextMenu(e, item)}
-              >
-                {item.icon ? (
-                  <img src={item.icon} alt={item.name} draggable={false} className="pointer-events-none h-full w-full object-contain" />
-                ) : (
-                  <span className="eq-free-card absolute inset-1 flex items-center justify-center text-[9px] font-bold uppercase text-black">{item.name}</span>
-                )}
-              </button>
-            ))}
-          </div>
+      {/* fora da mochila: sempre à mostra; arrastar um item para fora do quadro deixa ele aqui
+          (descartar, mochila menor, item que não coube) */}
+      <div className="mx-auto mt-4" style={{ width: width * unit }}>
+        <p className="mb-1.5 flex items-baseline justify-between font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-primary">
+          <span>Fora da mochila</span>
+          {outsideItems.length > 0 && <span className="text-white/40">{outsideItems.length}</span>}
+        </p>
+        <div className="eq-free-outzone flex min-h-[4.5rem] flex-wrap items-center gap-2 p-2" data-drop={drag?.outside && drag.moved && drag.start ? '' : undefined}>
+          {outsideItems.length === 0 && (
+            <span className="w-full text-center font-mono text-[9px] uppercase tracking-[0.18em] text-white/35">
+              {drag?.outside && drag.moved ? 'solte para deixar aqui' : 'arraste um item para fora da mochila'}
+            </span>
+          )}
+          {outsideItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              title={item.name}
+              data-state={arriving.has(item.id) ? 'arrive' : undefined}
+              className={`eq-free-out relative h-14 w-14 touch-none ${drag?.id === item.id ? 'opacity-30' : ''}`}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                beginDrag(e, item, 'move');
+              }}
+              onPointerMove={(e) => dragRef.current && stepDrag(e.clientX, e.clientY)}
+              onPointerUp={(e) => endDrag(e.clientX, e.clientY)}
+              onContextMenu={(e) => onItemContextMenu(e, item)}
+            >
+              {item.icon ? (
+                <img src={item.icon} alt={item.name} draggable={false} className="pointer-events-none h-full w-full object-contain" />
+              ) : (
+                <span className="eq-free-card absolute inset-1 flex items-center justify-center text-[9px] font-bold uppercase text-black">{item.name}</span>
+              )}
+            </button>
+          ))}
         </div>
-      )}
+      </div>
     </div>
   );
 }

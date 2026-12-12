@@ -81,7 +81,7 @@ import {
 import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt } from '@/utils/items';
-import { equipWeaponInHand } from '@/utils/equipment';
+import { OUTSIDE_BAG_BLOCK, equipWeaponInHand } from '@/utils/equipment';
 import {
   INSANITY_DIE_FONT,
   getAttributeStep,
@@ -163,6 +163,8 @@ interface InventoryItem {
   equippedSlot?: string;
   /** Posição na mochila livre: centro em unidades de célula e ângulo em graus. */
   freePosition?: { x: number; y: number; angle: number };
+  /** Deixado fora da mochila (zona "Fora da mochila" da mochila livre). */
+  outsideBag?: boolean;
 }
 
 interface DamageRollRequest {
@@ -1154,6 +1156,12 @@ export default function CharacterSheet() {
   };
 
   const handleToggleWeaponActive = (weaponId: string) => {
+    // item fora da mochila não equipa (desequipar sempre pode)
+    const isActive = character.weapons.find((w) => w.id === weaponId)?.isActive;
+    if (!isActive && character.inventory.find((i) => i.id === weaponId)?.outsideBag) {
+      toast.error(OUTSIDE_BAG_BLOCK);
+      return;
+    }
     // Duas mãos: arma Grande ocupa as duas (utils/weapons)
     setCharacter((prev) => ({ ...prev, weapons: toggleWeaponEquipped(prev.weapons, weaponId) }));
   };

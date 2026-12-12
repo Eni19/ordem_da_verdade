@@ -25,7 +25,11 @@ export interface EquippableItem {
   catalogId?: string;
   containerId?: string;
   equippedSlot?: string;
+  /** Deixado fora da mochila (mochila livre). */
+  outsideBag?: boolean;
 }
+
+export const OUTSIDE_BAG_BLOCK = 'Item fora da mochila: guarde na mochila antes de equipar.';
 
 const WORN_BY_CATEGORY: Partial<Record<ItemCategory, WornSlot>> = {
   vestimentas: 'vestimenta',
@@ -42,6 +46,8 @@ export function wornSlotOf(item: EquippableItem): WornSlot {
 
 /** Se o item pode ser solto no slot (null = pode; texto = motivo). */
 export function slotDropBlocker(item: EquippableItem, slot: BodySlot): string | null {
+  // fora da mochila só dá para levar aos bolsos; equipar (mãos, proteção, uso) não
+  if (item.outsideBag && slot !== 'bolsos' && slot !== 'mochila') return OUTSIDE_BAG_BLOCK;
   switch (slot) {
     case 'mao1':
     case 'mao2':

@@ -36,6 +36,7 @@ interface Props {
   onUpdateWeapon: (id: string, field: keyof Weapon, value: unknown) => void;
   onEditItem: (id: string) => void;
   onShowPockets: () => void;
+  onUnequipSlot?: (id: SlotId) => void;
   /** Item em uso no slot selecionado (vestimenta, ferramenta, acessório). */
   worn?: ItemLike;
   onUnequip?: (id: string) => void;
@@ -137,7 +138,7 @@ export default function EquipmentCard(props: Props) {
         </div>
       </div>
 
-      <EquipmentStage slots={props.slots} selected={props.selected} onSelect={props.onSelect} openKey={props.openKey} />
+      <EquipmentStage slots={props.slots} selected={props.selected} onSelect={props.onSelect} openKey={props.openKey} onUnequip={props.onUnequipSlot} />
 
       {cmds.length > 0 && (
         <div className="grid border-t border-primary/40" style={{ gridTemplateColumns: `repeat(${cmds.length}, minmax(0, 1fr))` }}>

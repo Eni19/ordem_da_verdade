@@ -167,6 +167,35 @@ export function specialTraitBlockReason(
 }
 
 /**
+ * Se o traço especial faz sentido para esta arma (independe do que já foi escolhido):
+ * Leve só em Grandes, Mira telescópica só em armas de fogo, Munição extra só com munição.
+ * A bancada de montagem esconde os que não se aplicam.
+ */
+export function specialTraitApplies(
+  w: Pick<Weapon, 'traits' | 'range' | 'firearm'>,
+  trait: WeaponSpecialTraitId,
+): boolean {
+  if (trait === 'leve') return hasTrait(w, 'grande');
+  if (trait === 'mira_telescopica') return w.range === 'ranged' && !!w.firearm;
+  if (trait === 'municao_extra') return hasTrait(w, 'requer_municao');
+  return true;
+}
+
+/**
+ * Liga ou desliga um traço especial na montagem: tirar leva junto os que dependem dele;
+ * pôr respeita o limite e os pré-requisitos (`blocked` diz por que não entrou).
+ */
+export function toggleSpecialTrait(
+  w: Pick<Weapon, 'specialTraits' | 'traits' | 'range' | 'firearm'>,
+  trait: WeaponSpecialTraitId,
+): { specialTraits: WeaponSpecialTraitId[]; blocked: string | null } {
+  if (hasSpecial(w, trait)) return { specialTraits: removeSpecialTrait(w.specialTraits, trait), blocked: null };
+  const blocked = specialTraitBlockReason(w, trait);
+  if (blocked) return { specialTraits: w.specialTraits, blocked };
+  return { specialTraits: [...w.specialTraits, trait], blocked: null };
+}
+
+/**
  * Tira um traço especial e os que dependem dele (Cruel sem Afiada, Precisa sem Certeira).
  */
 export function removeSpecialTrait(list: WeaponSpecialTraitId[], trait: WeaponSpecialTraitId): WeaponSpecialTraitId[] {

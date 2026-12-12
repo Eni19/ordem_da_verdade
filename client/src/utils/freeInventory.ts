@@ -72,6 +72,22 @@ export function hullFromAlpha(rgba: ArrayLike<number>, size: number, threshold =
   return simplifyHull(convexHull(pts).map((p) => ({ x: p.x / size, y: p.y / size })), 28);
 }
 
+/**
+ * Contorno de colisão: o hull encolhido em direção ao centro (k = 0,9 tira 10%). Assim um
+ * item que só encosta na borda de papel do outro ainda pode ficar ali; o hover usa o hull inteiro.
+ */
+export function shrinkHull(hull: Vec[], k: number): Vec[] {
+  let cx = 0;
+  let cy = 0;
+  for (const p of hull) {
+    cx += p.x;
+    cy += p.y;
+  }
+  cx /= hull.length;
+  cy /= hull.length;
+  return hull.map((p) => ({ x: cx + (p.x - cx) * k, y: cy + (p.y - cy) * k }));
+}
+
 /** Reduz o hull a no máximo `max` vértices, tirando os que menos mudam a área. */
 export function simplifyHull(hull: Vec[], max: number): Vec[] {
   const h = [...hull];

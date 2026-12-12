@@ -19,6 +19,13 @@ describe('slotDropBlocker', () => {
     expect(slotDropBlocker({ id: 'a', type: 'backpack' }, 'bolsos')).not.toBeNull();
     expect(slotDropBlocker({ id: 'a', type: 'common' }, 'mochila')).not.toBeNull();
   });
+  it('item fora da mochila não equipa (só vai para os bolsos)', () => {
+    const fora = { id: 'a', type: 'weapon', outsideBag: true };
+    expect(slotDropBlocker(fora, 'mao1')).toMatch(/fora da mochila/);
+    expect(slotDropBlocker({ id: 'j', type: 'common', catalogId: 'jaqueta-de-couro', outsideBag: true }, 'vestimenta')).toMatch(/fora da mochila/);
+    expect(slotDropBlocker({ id: 'p', type: 'protection', outsideBag: true }, 'protecao')).toMatch(/fora da mochila/);
+    expect(slotDropBlocker({ id: 'c', type: 'common', outsideBag: true }, 'bolsos')).toBeNull();
+  });
   it('slots de uso seguem a categoria do catálogo', () => {
     const jaqueta = { id: 'j', type: 'common', catalogId: 'jaqueta-de-couro' };
     expect(wornSlotOf(jaqueta)).toBe('vestimenta');

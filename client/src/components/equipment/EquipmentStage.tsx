@@ -2,6 +2,7 @@
 // laterais, como caixas da ficha (fundo escuro, borda vermelha). Cada slot liga ao seu ponto do
 // corpo por uma linha fina; a do slot ativo acende e os vasos em volta do ponto brilham.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { BODY_ANCHORS, FIGURE_H, FIGURE_SRC, FIGURE_W } from './silhouetteFigure';
 import { createSilhouetteScene, figureRect, type SilhouetteScene } from './silhouetteScene';
@@ -19,6 +20,8 @@ export interface SlotView {
   art?: string;
   /** Ocupado por outro slot (arma de duas mãos). */
   linked?: boolean;
+  /** Dá para tirar o item do slot arrastando para o inventário (mãos e slots de uso). */
+  removable?: boolean;
 }
 
 interface Props {
@@ -27,19 +30,24 @@ interface Props {
   onSelect: (id: SlotId) => void;
   /** Muda a cada abertura do painel: refaz a formação. */
   openKey: number;
+  /** Item arrastado do slot e solto no inventário ([data-unequip-drop]): sai do slot. */
+  onUnequip?: (id: SlotId) => void;
 }
 
 const ROWS = [0.13, 0.38, 0.63, 0.88];
 /** Tamanho da arte equipada em relação à caixa do slot. */
 const ART_SCALE = 2.05;
 
-export default function EquipmentStage({ slots, selected, onSelect, openKey }: Props) {
+export default function EquipmentStage({ slots, selected, onSelect, openKey, onUnequip }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<SilhouetteScene | null>(null);
   const [noGl, setNoGl] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hovered, setHovered] = useState<SlotId | null>(null);
+  // arrastar para desequipar: o recorte sai do slot e é solto no inventário
+  const [unequipDrag, setUnequipDrag] = useState<{ slot: SlotId; art?: string; x: number; y: number; over: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -110,6 +118,68 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey }: P
     }
     return null;
   };
+  const dropZoneAt = (x: number, y: number) =>
+    document.elementsFromPoint(x, y).find((el) => el instanceof HTMLElement && el.dataset.unequipDrop !== undefined) as HTMLElement | undefined;
+
+  /** Começa a arrastar o item do slot. Mouse: ao mover uns pixels. Toque: segurando um instante
+   *  (assim rolar a ficha por cima do corpo continua funcionando). */
+  const startUnequipDrag = (e: React.PointerEvent) => {
+    if (!onUnequip || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const slot = slotAt(e.clientX, e.clientY);
+    const view = slots.find((v) => v.def.id === slot);
+    if (!slot || !view?.filled || !view.removable || view.linked) return;
+    const touch = e.pointerType !== 'mouse';
+    const start = { x: e.clientX, y: e.clientY };
+    let last = start;
+    let active = false;
+    let zone: HTMLElement | undefined;
+    const begin = () => {
+      active = true;
+      suppressClickRef.current = true;
+      navigator.vibrate?.(15);
+      setUnequipDrag({ slot, art: view.art, x: last.x, y: last.y, over: false });
+    };
+    const holdTimer = touch ? window.setTimeout(begin, 320) : 0;
+    const setZone = (next: HTMLElement | undefined) => {
+      if (next === zone) return;
+      zone?.removeAttribute('data-unequip-hover');
+      next?.setAttribute('data-unequip-hover', '');
+      zone = next;
+    };
+    const move = (ev: PointerEvent) => {
+      last = { x: ev.clientX, y: ev.clientY };
+      if (!active) {
+        const far = Math.hypot(last.x - start.x, last.y - start.y) > 6;
+        if (far && touch) return finish(); // rolou a tela antes de segurar: não é arrasto
+        if (far) begin();
+        else return;
+      }
+      setZone(dropZoneAt(last.x, last.y));
+      setUnequipDrag((d) => d && { ...d, x: last.x, y: last.y, over: !!zone });
+    };
+    const blockScroll = (ev: TouchEvent) => {
+      if (active && ev.cancelable) ev.preventDefault();
+    };
+    const finish = (ev?: PointerEvent) => {
+      window.clearTimeout(holdTimer);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('touchmove', blockScroll);
+      const drop = active && ev && dropZoneAt(ev.clientX, ev.clientY);
+      setZone(undefined);
+      setUnequipDrag(null);
+      if (drop) onUnequip(slot);
+      if (active) window.setTimeout(() => (suppressClickRef.current = false), 0);
+    };
+    const up = (ev: PointerEvent) => finish(ev);
+    const cancel = () => finish();
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('touchmove', blockScroll, { passive: false });
+  };
+
   const slotSize = Math.round(Math.max(44, Math.min(62, w * 0.13)));
   const margin = 10;
   const fig = figureRect(w, h);
@@ -134,8 +204,11 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey }: P
         setHovered((cur) => (cur === hit ? cur : hit));
       }}
       onPointerLeave={() => setHovered(null)}
+      onPointerDown={startUnequipDrag}
+      onContextMenu={(e) => unequipDrag && e.preventDefault()}
       onClick={(e) => {
         if (e.detail === 0) return; // teclado: o próprio botão trata
+        if (suppressClickRef.current) return;
         const hit = slotAt(e.clientX, e.clientY);
         if (hit) onSelect(hit);
       }}
@@ -223,7 +296,7 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey }: P
                       alt=""
                       draggable={false}
                       data-art-slot={def.id}
-                      className={`eq-slot-art pointer-events-none absolute left-1/2 top-1/2 max-w-none object-contain ${SCRIBBLE_EQUIPPED && !view.linked ? 'eq-scribble' : ''} ${view.linked ? 'opacity-35' : ''}`}
+                      className={`eq-slot-art pointer-events-none absolute left-1/2 top-1/2 max-w-none object-contain ${SCRIBBLE_EQUIPPED && !view.linked ? 'eq-scribble' : ''} ${view.linked || unequipDrag?.slot === def.id ? 'opacity-35' : ''}`}
                       style={{
                         width: slotSize * ART_SCALE,
                         height: slotSize * ART_SCALE,
@@ -251,10 +324,24 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey }: P
           );
         })}
 
+      {/* recorte que segue o ponteiro ao arrastar para desequipar */}
+      {unequipDrag &&
+        createPortal(
+          <div
+            className="eq-unequip-ghost pointer-events-none fixed z-[200]"
+            data-over={unequipDrag.over ? '' : undefined}
+            style={{ left: unequipDrag.x, top: unequipDrag.y }}
+          >
+            {unequipDrag.art && <img src={unequipDrag.art} alt="" draggable={false} style={{ width: slotSize * 1.6, height: slotSize * 1.6 }} />}
+            <span>{unequipDrag.over ? 'solte para tirar' : 'arraste até o inventário'}</span>
+          </div>,
+          document.body,
+        )}
+
       {SCRIBBLE_EQUIPPED && <ScribbleArtFilter />}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-1.5 text-center font-mono text-[9px] uppercase tracking-[0.25em] text-white/40">
-        Toque num slot
+        {onUnequip ? 'Toque num slot · arraste o item até o inventário para tirar' : 'Toque num slot'}
       </div>
     </div>
   );
