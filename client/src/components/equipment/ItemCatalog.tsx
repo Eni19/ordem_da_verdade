@@ -162,7 +162,8 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
           </button>
         </div>
 
-        <div className="eq-catalog-tabs flex shrink-0 overflow-x-auto border-b border-primary/40" role="tablist">
+        {/* as abas quebram linha em vez de rolar de lado: todas ficam sempre à vista */}
+        <div className="eq-catalog-tabs flex shrink-0 flex-wrap border-b border-primary/40" role="tablist">
           {ITEM_CATEGORIES.map((c) => {
             const count = ITEM_CATALOG.filter((i) => i.category === c.id).length;
             const active = c.id === category;
@@ -177,7 +178,7 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
                   setForge(null);
                   setSelectedId(null);
                 }}
-                className={`shrink-0 border-r border-primary/30 px-3 pb-1.5 pt-2 font-display text-lg uppercase leading-none transition-colors ${
+                className={`-mb-px shrink-0 border-b border-r border-primary/30 px-2.5 pb-1.5 pt-2 font-display text-base uppercase leading-none transition-colors sm:px-3 sm:text-lg ${
                   active ? 'bg-primary text-black' : 'text-primary hover:bg-primary/15'
                 }`}
               >
