@@ -5,7 +5,7 @@ import anime from 'animejs';
 import HoloDie from '@/components/HoloDie';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { PROFILES, type AbilityRank } from '@/data/profiles';
-import { rouletteFace, rouletteSchedule } from '@/utils/rouletteRoll';
+import { FIRST_DIE, SECOND_DIE, rouletteFace, rouletteSchedule } from '@/utils/rouletteRoll';
 import { adjustDieResult, canProntidaoReroll, prontidaoAllowsMultiple, PRONTIDAO_COST } from '@/utils/profiles';
 
 interface DiceResult {
@@ -113,6 +113,8 @@ export default function DiceRoller({
   const [prontidaoUsed, setProntidaoUsed] = useState<Array<'attribute' | 'training'>>([]);
   const [prontidaoHint, setProntidaoHint] = useState<string | null>(null);
   const [isRolling, setIsRolling] = useState(false);
+  // um resultado de cada vez: o dado de atributo trava antes do de perícia
+  const [lockedAttribute, setLockedAttribute] = useState(false);
   const [history, setHistory] = useState<DiceResult[]>([]);
   const [criticalHistory, setCriticalHistory] = useState<Array<{ value: number; timestamp: string }>>([]);
   const [displayRolls, setDisplayRolls] = useState<number[]>([]);
@@ -503,36 +505,60 @@ export default function DiceRoller({
     setProntidaoHint(null);
     setIsRolling(true);
 
-    // Suspense de roleta (utils/rouletteRoll): os números trocam cada vez mais devagar, passam
-    // raspando pelos vizinhos do resultado e a última troca fica pendurada antes de cair no
-    // número certo. O resultado sai já no começo; a animação só decide quando mostrar.
-    // Com movimento reduzido fica curta como antes.
+    // Um resultado de cada vez, no ritmo de roleta (utils/rouletteRoll): os dois dados giram,
+    // o de atributo freia e trava primeiro (o total mostra "X + ?"), o de perícia segue
+    // freando, passa raspando pelos vizinhos do resultado, fica pendurado um instante e trava.
+    // No celular cada dado que trava dá um toque de vibração. O resultado sai já no começo; a
+    // animação só decide quando mostrar. Com movimento reduzido fica curta como antes.
     const baseAttributeRoll = rollAttributeValue(rollRequest.attributeValue);
     const baseTrainingRoll = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
     const finals = [baseAttributeRoll, baseTrainingRoll];
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const schedule = reduced ? [650] : rouletteSchedule();
+    const schedules = reduced ? [[650], [650]] : [rouletteSchedule(FIRST_DIE), rouletteSchedule(SECOND_DIE)];
+    const ends = schedules.map((sch) => sch[sch.length - 1]);
+    const ticks = [0, 0];
+    const shown = diceSides.map((sides) => Math.floor(Math.random() * sides) + 1);
+    let firstLocked = false;
+    const buzz = (pattern: number | number[]) => {
+      if (!reduced) navigator.vibrate?.(pattern);
+    };
+    setLockedAttribute(false);
     const startTime = performance.now();
-    let tick = 0;
 
     const animateRoll = () => {
       const elapsed = performance.now() - startTime;
-      const end = schedule[schedule.length - 1];
 
-      if (elapsed < end) {
-        if (reduced) {
-          setDisplayRolls(diceSides.map((sides) => Math.floor(Math.random() * sides) + 1));
-        } else if (tick < schedule.length - 1 && elapsed >= schedule[tick]) {
-          // pula trocas perdidas (aba lenta) sem embaralhar a ordem
-          while (tick < schedule.length - 2 && elapsed >= schedule[tick + 1]) tick++;
-          const i = tick;
-          setDisplayRolls(diceSides.map((sides, d) => rouletteFace(finals[d], sides, i, schedule.length)));
-          tick++;
+      if (elapsed < ends[1]) {
+        let changed = false;
+        diceSides.forEach((sides, d) => {
+          const sch = schedules[d];
+          if (reduced) {
+            shown[d] = Math.floor(Math.random() * sides) + 1;
+            changed = true;
+            return;
+          }
+          if (ticks[d] < sch.length && elapsed >= sch[ticks[d]]) {
+            // pula trocas perdidas (aba lenta) sem embaralhar a ordem
+            while (ticks[d] < sch.length - 1 && elapsed >= sch[ticks[d] + 1]) ticks[d]++;
+            shown[d] = rouletteFace(finals[d], sides, ticks[d], sch.length);
+            ticks[d]++;
+            changed = true;
+          }
+        });
+        if (!firstLocked && !reduced && elapsed >= ends[0]) {
+          firstLocked = true;
+          shown[0] = finals[0];
+          setLockedAttribute(true);
+          buzz(12);
+          changed = true;
         }
+        if (changed) setDisplayRolls([...shown]);
         requestAnimationFrame(animateRoll);
         return;
       }
 
+      setLockedAttribute(false);
+      buzz([18, 40, 26]);
       const modifier = rollRequest.modifier || 0;
 
       const criticalDice = rollRequest.forceInterference ?? (Math.floor(Math.random() * 20) + 1);
@@ -936,7 +962,7 @@ export default function DiceRoller({
     caption: string,
     detail: string,
   ) => {
-    const busy = isRolling || isReRolling === kind;
+    const busy = (isRolling && !(kind === 'attribute' && lockedAttribute)) || isReRolling === kind;
     const annulled = !busy && value !== undefined && isAnnulled(value, annulPavor);
     return (
       <div className="flex flex-col items-center gap-1 min-w-0">
@@ -1210,7 +1236,14 @@ export default function DiceRoller({
           <div className="relative flex flex-col items-center justify-center border-y border-primary/30 py-2 mb-3">
             <div className="text-[9px] font-mono uppercase tracking-[0.35em] text-white/40">Total</div>
             <div className="font-display text-5xl leading-none text-white drop-shadow-[0_0_14px_rgba(255,23,68,0.8)] min-h-[48px] flex items-center">
-              {isBusy ? (
+              {isRolling && lockedAttribute && displayRolls[0] !== undefined ? (
+                // metade do resultado já saiu: o que falta é o "?"
+                <span className="flex items-baseline gap-2">
+                  <span>{displayRolls[0]}</span>
+                  <span className="text-white/40">+</span>
+                  <span className="text-primary animate-pulse">?</span>
+                </span>
+              ) : isBusy ? (
                 <span className="text-primary/70 animate-pulse">…</span>
               ) : shownTotal === null ? (
                 <span className="text-white/20">—</span>

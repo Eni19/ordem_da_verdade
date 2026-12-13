@@ -18,6 +18,14 @@ export interface RouletteOptions {
 export const ROULETTE: RouletteOptions = { first: 35, growth: 1.2, slowest: 420, hang: 650 };
 
 /**
+ * Teste com um resultado de cada vez: o primeiro dado (atributo) freia rápido e trava em
+ * ~0,75s; o segundo (perícia) segue girando, freia mais devagar e fica pendurado um instante
+ * antes de travar em ~1,6s.
+ */
+export const FIRST_DIE: RouletteOptions = { first: 35, growth: 1.3, slowest: 200, hang: 150 };
+export const SECOND_DIE: RouletteOptions = { first: 30, growth: 1.25, slowest: 320, hang: 320 };
+
+/**
  * Momentos (desde o início) de cada troca de número. O último é quando o resultado aparece;
  * a distância até o penúltimo é a espera final (hang).
  */

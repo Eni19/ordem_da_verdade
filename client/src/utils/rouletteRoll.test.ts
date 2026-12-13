@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROULETTE, rouletteFace, rouletteSchedule } from './rouletteRoll';
+import { FIRST_DIE, ROULETTE, SECOND_DIE, rouletteFace, rouletteSchedule } from './rouletteRoll';
 
 describe('ritmo de roleta da rolagem', () => {
   it('cada troca demora mais que a anterior e a última fica pendurada', () => {
@@ -30,5 +30,17 @@ describe('ritmo de roleta da rolagem', () => {
       expect(rouletteFace(4, 4, i, 10, () => 0.99)).toBeLessThanOrEqual(4);
     }
     expect(rouletteFace(1, 2, 0, 10)).toBe(2);
+  });
+});
+
+describe('um resultado de cada vez', () => {
+  it('o atributo trava bem antes da perícia, e tudo acaba em menos de 2s', () => {
+    const a = rouletteSchedule(FIRST_DIE);
+    const b = rouletteSchedule(SECOND_DIE);
+    const endA = a[a.length - 1];
+    const endB = b[b.length - 1];
+    expect(endA).toBeLessThan(900);
+    expect(endB - endA).toBeGreaterThan(600);
+    expect(endB).toBeLessThan(2000);
   });
 });
