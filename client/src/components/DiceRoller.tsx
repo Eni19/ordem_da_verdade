@@ -118,18 +118,9 @@ export default function DiceRoller({
   const [lockedAttribute, setLockedAttribute] = useState(false);
   // o de perícia também travou: falta só o silêncio antes do resultado bater
   const [lockedTraining, setLockedTraining] = useState(false);
-  // muda quando o resultado bate (clarão e tranco do painel)
+  // muda quando o resultado bate (clarão no painel)
   const [impact, setImpact] = useState(0);
   const diceShakeRef = useRef<HTMLDivElement>(null);
-  // tranco do painel quando o resultado bate
-  useEffect(() => {
-    if (!impact) return;
-    const panel = containerRef.current?.querySelector('.display-panel') as HTMLElement | null;
-    if (!panel) return;
-    panel.classList.remove('roll-impact-jolt');
-    void panel.offsetWidth; // reinicia a animação
-    panel.classList.add('roll-impact-jolt');
-  }, [impact]);
   const [history, setHistory] = useState<DiceResult[]>([]);
   const [criticalHistory, setCriticalHistory] = useState<Array<{ value: number; timestamp: string }>>([]);
   const [displayRolls, setDisplayRolls] = useState<number[]>([]);
@@ -524,7 +515,7 @@ export default function DiceRoller({
     // dados: os números trocam como um rolo perdendo força (utils/reelRoll); o de atributo
     // freia e trava (o total mostra "X + ?"); o de perícia fica sozinho (o outro apaga, ele
     // cresce), os dados tremem cada vez mais e ele se arrasta número a número até parar; um
-    // instante de silêncio e o resultado bate (clarão e tranco). No celular cada dado que trava
+    // instante de silêncio e o resultado bate (clarão). No celular cada dado que trava
     // vibra. O resultado sai já no começo; a animação só decide quando mostrar.
     // Com movimento reduzido fica curta como antes.
     const baseAttributeRoll = rollAttributeValue(rollRequest.attributeValue);

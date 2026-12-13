@@ -12,7 +12,7 @@
 .dice-button-container[data-alone] [data-reel-role='dim'] { opacity: 0.25; }
 .dice-button-container[data-alone] [data-reel-role='focus'] { transform: translateY(5px) scale(1.12); }
 
-/* o resultado bate: clarão e tranco do painel */
+/* o resultado bate: clarão */
 .roll-impact-flash {
   background: radial-gradient(circle at 50% 42%, #fff 0%, var(--primary) 26%, transparent 66%);
   animation: roll-impact-flash 0.7s ease-out both;
@@ -21,16 +21,6 @@
   from { opacity: 0.6; }
   to { opacity: 0; }
 }
-.roll-impact-jolt { animation: roll-impact-jolt 0.45s ease-out; }
-@keyframes roll-impact-jolt {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(-10px, 6px); }
-  40% { transform: translate(8px, -4px); }
-  60% { transform: translate(-5px, 2px); }
-  80% { transform: translate(3px, 0); }
-  100% { transform: translate(0, 0); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .dice-button-container [data-reel-role] > button, .roll-impact-flash, .roll-impact-jolt { animation: none; }
+  .dice-button-container [data-reel-role] > button, .roll-impact-flash { animation: none; }
 }
