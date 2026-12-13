@@ -72,6 +72,8 @@ describe('dropLegacyItemArt', () => {
   it('tira só a arte antiga', () => {
     expect(dropLegacyItemArt({ name: 'a', icon: '/armas_png/comuns/celular.png' })).toEqual({ name: 'a' });
     expect(dropLegacyItemArt({ name: 'b', icon: '/itens/armas/sabre.webp' })).toEqual({ name: 'b', icon: '/itens/armas/sabre.webp' });
+    // itens que passaram de Diversos para Extras
+    expect(dropLegacyItemArt({ name: 'c', icon: '/itens/diversos/sanduiche.webp' })).toEqual({ name: 'c', icon: '/itens/extras/sanduiche.webp' });
   });
 });
 

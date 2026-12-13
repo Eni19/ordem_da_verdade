@@ -19,7 +19,7 @@ Nomes de arquivo: minúsculas, sem acento, palavras separadas por hífen (`pe-de
 
 ## Categorias
 
-`armas`, `protecao`, `vestimentas`, `ferramentas`, `medicina`, `ocultismo`, `comunicacao`, `arremessaveis`, `itens-chave`, `diversos`, `mochilas`.
+`armas`, `protecao`, `vestimentas`, `ferramentas`, `medicina`, `ocultismo`, `comunicacao`, `arremessaveis`, `itens-chave`, `diversos`, `extras`, `mochilas`.
 
 A ordem das abas e o nome mostrado estão em `ITEM_CATEGORIES` (`data/items.ts`). Para criar uma categoria nova: acrescente o id ao tipo `ItemCategory` e a `ITEM_CATEGORIES`, e crie a pasta `assets/itens/<categoria>/`.
 
@@ -49,7 +49,7 @@ Substitua o arquivo em `assets/itens/<categoria>/<id>.png` e rode `pnpm itens:ar
 
 ## O que fica salvo na ficha
 
-Um item do inventário guarda `icon` (o caminho de `client/public/itens/...`) e `catalogId` (o `id` do catálogo). As fichas não guardam a arte em si. Se um arquivo for renomeado, as fichas antigas perdem a arte; nesse caso acrescente uma conversão em `utils/items.ts` (como `dropLegacyItemArt`, que tira a arte antiga de `armas_png/` ao carregar).
+Um item do inventário guarda `icon` (o caminho de `client/public/itens/...`) e `catalogId` (o `id` do catálogo). As fichas não guardam a arte em si. Se um arquivo for renomeado ou mudar de categoria, acrescente o caminho antigo → novo em `MOVED_ART` (`utils/items.ts`), que `dropLegacyItemArt` aplica ao carregar (disco, maço de cigarros e sanduíche passaram de `diversos/` para `extras/` em 2026-12-13). Item removido do catálogo (ex.: revólver de cano longo) mantém o `.webp` em `client/public/itens/` para as fichas que já o têm.
 
 ## Mochila livre e contorno da arte
 

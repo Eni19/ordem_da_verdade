@@ -49,7 +49,15 @@ export function catalogToWeaponData(entry: CatalogItem): Partial<Weapon> | undef
 }
 
 /** Arte antiga (pasta armas_png, removida em 2026-12-12): some ao carregar a ficha. */
+/** Artes que mudaram de pasta (categoria): caminho antigo → novo. */
+const MOVED_ART: Record<string, string> = {
+  '/itens/diversos/disco.webp': '/itens/extras/disco.webp',
+  '/itens/diversos/maco-de-cigarros.webp': '/itens/extras/maco-de-cigarros.webp',
+  '/itens/diversos/sanduiche.webp': '/itens/extras/sanduiche.webp',
+};
+
 export function dropLegacyItemArt<T extends { icon?: string }>(item: T): T {
+  if (item.icon && MOVED_ART[item.icon]) return { ...item, icon: MOVED_ART[item.icon] };
   if (item.icon && item.icon.startsWith('/armas_png/')) {
     const { icon: _icon, ...rest } = item;
     return rest as T;

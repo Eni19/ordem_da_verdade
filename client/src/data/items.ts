@@ -17,6 +17,7 @@ export type ItemCategory =
   | 'comunicacao'
   | 'arremessaveis'
   | 'itens-chave'
+  | 'extras'
   | 'diversos'
   | 'mochilas';
 
@@ -32,6 +33,7 @@ export const ITEM_CATEGORIES: Array<{ id: ItemCategory; label: string }> = [
   { id: 'arremessaveis', label: 'Arremessáveis' },
   { id: 'itens-chave', label: 'Itens-chave' },
   { id: 'diversos', label: 'Diversos' },
+  { id: 'extras', label: 'Extras' },
   { id: 'mochilas', label: 'Mochilas' },
 ];
 
@@ -86,6 +88,15 @@ const firearm = (group: WeaponGroup, baseCost: number, damageBonus: number, reac
   damageBonus,
   traits: [...traits, 'requer_municao'],
 });
+/** À distância sem ser de fogo (arco, besta): requer munição, mas não aceita mira telescópica. */
+const ranged = (group: WeaponGroup, baseCost: number, damageBonus: number, reach: WeaponReach, traits: WeaponTraitId[]): CatalogWeaponStats => ({
+  group,
+  range: 'ranged',
+  reach,
+  baseCost,
+  damageBonus,
+  traits: [...traits, 'requer_municao'],
+});
 
 /** Por enquanto todo item ocupa 2×2 no grid (pedido do autor, 2026-12-12). */
 const SIZE = ['##', '##'];
@@ -96,8 +107,13 @@ export const ITEM_CATALOG: CatalogItem[] = [
   item('armas', 'sabre', 'Sabre', SIZE, 'Lâmina longa e curva, de outro século.', { weapon: melee('marcial', 2, 2) }),
   item('armas', 'pistola', 'Pistola', SIZE, 'Pistola compacta de serviço.', { weapon: firearm('simples', 1, 2, 'curto', []) }),
   item('armas', 'pistola-automatica', 'Pistola automática', SIZE, 'Pistola pesada com cano longo.', { weapon: firearm('simples', 1, 2, 'curto', []) }),
-  item('armas', 'revolver-de-cano-longo', 'Revólver de cano longo', SIZE, 'Revólver antigo de cano comprido.', { weapon: firearm('simples', 1, 2, 'curto', []) }),
   item('armas', 'rifle-antigo', 'Rifle antigo', SIZE, 'Rifle de ferrolho, pesado e confiável.', { weapon: firearm('simples', 2, 3, 'medio', ['grande']) }),
+  // valores da tabela do livro (06-equipamento): Faca, Sniper, Metralhadora, Espingarda, Arco longo
+  item('armas', 'faca-tatica', 'Faca tática', SIZE, 'Lâmina serrilhada de sobrevivência, cabo amarelo.', { weapon: melee('simples', 0, 0, ['discreto']) }),
+  item('armas', 'rifle-de-precisao', 'Rifle de precisão', SIZE, 'Rifle com luneta e coronha enfaixada.', { weapon: firearm('marcial', 3, 3, 'longo', ['mira_fatal']) }),
+  item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']) }),
+  item('armas', 'espingarda', 'Espingarda', SIZE, 'Espingarda de bomba, cano serrado.', { weapon: firearm('marcial', 2, 2, 'curto', ['explosivo']) }),
+  item('armas', 'arco', 'Arco', SIZE, 'Arco de madeira amarrado com corda e uma pena.', { weapon: ranged('marcial', 1, 1, 'curto', ['discreto']) }),
   item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.'),
   item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.'),
 
@@ -118,6 +134,7 @@ export const ITEM_CATALOG: CatalogItem[] = [
   item('ferramentas', 'kit-de-ferramentas', 'Kit de ferramentas', SIZE, 'Chaves, alicates e chaves de fenda num estojo.'),
   item('ferramentas', 'camera-fotografica', 'Câmera fotográfica', SIZE, 'Câmera de filme com alça.'),
   item('ferramentas', 'galao-de-combustivel', 'Galão de combustível', SIZE, 'Galão de metal, cheio.'),
+  item('ferramentas', 'gazua', 'Gazua', SIZE, 'Gancho fino para abrir fechaduras sem a chave.'),
   item('ferramentas', 'cracha', 'Crachá', SIZE, 'Identificação com foto.'),
 
   // medicina
@@ -144,20 +161,21 @@ export const ITEM_CATALOG: CatalogItem[] = [
 
   // arremessáveis
   item('arremessaveis', 'bomba-improvisada', 'Bomba improvisada', SIZE, 'Fios, um visor e muita fita.'),
-  item('arremessaveis', 'garrafa-de-bebida', 'Garrafa de bebida', SIZE, 'Garrafa de vidro com algo forte.'),
-  item('arremessaveis', 'frasco-ambar', 'Frasco âmbar', SIZE, 'Frasco de vidro marrom.'),
+  item('arremessaveis', 'garrafa-de-bebida', 'Granada de fumaça', SIZE, 'Garrafa que solta fumaça densa ao quebrar.'),
+  item('arremessaveis', 'frasco-ambar', 'Incendiária', SIZE, 'Frasco âmbar com líquido inflamável e pavio.'),
   item('arremessaveis', 'lata-de-aerossol', 'Lata de aerossol', SIZE, 'Lata pressurizada com bico.'),
 
   // itens-chave
   item('itens-chave', 'chave', 'Chave', SIZE, 'Uma chave sem identificação.'),
   item('itens-chave', 'mapa', 'Mapa', SIZE, 'Mapa dobrado da cidade.'),
   item('itens-chave', 'bilhete', 'Bilhete', SIZE, 'Um bilhete escrito à mão.'),
+  item('itens-chave', 'cartao-de-acesso', 'Cartão de acesso', SIZE, 'Cartão magnético com foto. Abre a porta certa.'),
 
   // diversos
   item('diversos', 'prancheta', 'Prancheta', SIZE, 'Papéis presos e uma caneta.'),
-  item('diversos', 'disco', 'Disco', SIZE, 'Um disco numa caixa de plástico.'),
-  item('diversos', 'maco-de-cigarros', 'Maço de cigarros', SIZE, 'Ainda tem alguns.'),
-  item('diversos', 'sanduiche', 'Sanduíche', SIZE, 'Presunto e queijo.'),
+  item('extras', 'disco', 'Disco', SIZE, 'Um disco numa caixa de plástico.'),
+  item('extras', 'maco-de-cigarros', 'Maço de cigarros', SIZE, 'Ainda tem alguns.'),
+  item('extras', 'sanduiche', 'Sanduíche', SIZE, 'Presunto e queijo.'),
 
   // mochilas
   item('mochilas', 'mochila-simples', 'Mochila simples', SIZE, 'Mochila de lona. Inventário com 4 linhas.', { container: 'mochila_simples' }),
