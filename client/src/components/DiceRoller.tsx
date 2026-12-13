@@ -502,7 +502,10 @@ export default function DiceRoller({
     setProntidaoHint(null);
     setIsRolling(true);
 
-    const animationDuration = 650;
+    // Suspense: a rolagem dura mais e os números vão trocando cada vez mais devagar até parar
+    // (de 40ms para ~220ms entre trocas). Com movimento reduzido fica curta como antes.
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animationDuration = reduced ? 650 : 1500;
     const startTime = Date.now();
     let lastUpdate = startTime;
 
@@ -511,7 +514,9 @@ export default function DiceRoller({
       const elapsed = now - startTime;
 
       if (elapsed < animationDuration) {
-        if (now - lastUpdate > 40) {
+        const k = elapsed / animationDuration;
+        const interval = reduced ? 40 : 40 + 180 * k * k;
+        if (now - lastUpdate > interval) {
           setDisplayRolls(diceSides.map((sides) => Math.floor(Math.random() * sides) + 1));
           lastUpdate = now;
         }
