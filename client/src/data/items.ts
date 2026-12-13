@@ -118,10 +118,10 @@ export const ITEM_CATALOG: CatalogItem[] = [
   item('armas', 'rifle-antigo', 'Rifle antigo', SIZE, 'Rifle de ferrolho, pesado e confiável.', { weapon: firearm('simples', 2, 3, 'medio', ['grande']) }),
   // valores da tabela do livro (06-equipamento): Faca, Sniper, Metralhadora, Espingarda, Arco longo
   item('armas', 'faca-tatica', 'Faca tática', SIZE, 'Lâmina serrilhada de sobrevivência, cabo amarelo.', { weapon: melee('simples', 0, 0, ['discreto']) }),
-  item('armas', 'rifle-de-precisao', 'Rifle de precisão', SIZE, 'Rifle com luneta e coronha enfaixada.', { weapon: firearm('marcial', 3, 3, 'longo', ['mira_fatal']), large: true, freeScale: 1.35 }),
-  item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']), large: true, freeScale: 1.3 }),
+  item('armas', 'rifle-de-precisao', 'Rifle de precisão', SIZE, 'Rifle com luneta e coronha enfaixada.', { weapon: firearm('marcial', 3, 3, 'longo', ['mira_fatal']), large: true, freeScale: 1.7 }),
+  item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']), large: true, freeScale: 1.6 }),
   item('armas', 'espingarda', 'Espingarda', SIZE, 'Espingarda de bomba, cano serrado.', { weapon: firearm('marcial', 2, 2, 'curto', ['explosivo']), large: true, hidden: true }),
-  item('armas', 'arco', 'Arco', SIZE, 'Arco de madeira amarrado com corda e uma pena.', { weapon: ranged('marcial', 1, 1, 'curto', ['discreto']), freeScale: 1.3 }),
+  item('armas', 'arco', 'Arco', SIZE, 'Arco de madeira amarrado com corda e uma pena.', { weapon: ranged('marcial', 1, 1, 'curto', ['discreto']), freeScale: 1.55 }),
   item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.', { small: true }),
   item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.', { small: true }),
 
