@@ -117,6 +117,8 @@ export default function DiceRoller({
   // suspense do teste: o dado de atributo trava antes; 'hold' = o segundo ainda gira devagar
   const [lockedAttribute, setLockedAttribute] = useState(false);
   const [suspense, setSuspense] = useState<'off' | 'spin' | 'hold' | 'tense'>('off');
+  // velocidade do giro 3D de cada dado: desacelera junto com os números (rolo perdendo força)
+  const [spinSpeed, setSpinSpeed] = useState({ attribute: 1, training: 1 });
   const [history, setHistory] = useState<DiceResult[]>([]);
   const [criticalHistory, setCriticalHistory] = useState<Array<{ value: number; timestamp: string }>>([]);
   const [displayRolls, setDisplayRolls] = useState<number[]>([]);
@@ -534,6 +536,9 @@ export default function DiceRoller({
           ? tickInterval(elapsed, lockFirst, lockSecond, 90, anticipation ? 360 : 280)
           : tickInterval(elapsed, 0, lockFirst, 40, 120);
         if (elapsed - lastUpdate >= interval) {
+          const kFirst = Math.min(1, elapsed / lockFirst);
+          const kSecond = attributeLocked ? Math.min(1, (elapsed - lockFirst) / (lockSecond - lockFirst)) : 0;
+          setSpinSpeed({ attribute: 1 - 0.7 * kFirst * kFirst, training: 1 - 0.25 * kFirst - 0.65 * kSecond });
           setDisplayRolls([
             attributeLocked ? baseAttributeRoll : Math.floor(Math.random() * diceSides[0]) + 1,
             teaseValue(baseTrainingRoll, diceSides[1], lockSecond - elapsed),
@@ -546,6 +551,7 @@ export default function DiceRoller({
 
       setSuspense('off');
       setLockedAttribute(false);
+      setSpinSpeed({ attribute: 1, training: 1 });
       const modifier = rollRequest.modifier || 0;
 
       const criticalDice = rollRequest.forceInterference ?? (Math.floor(Math.random() * 20) + 1);
@@ -980,6 +986,7 @@ export default function DiceRoller({
               sides={sides}
               label={value ?? '–'}
               rolling={busy}
+              rollSpeed={isRolling ? spinSpeed[kind] : 1}
               color={color}
               opacity={1.6}
               className="absolute inset-0"

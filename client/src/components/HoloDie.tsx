@@ -20,6 +20,8 @@ interface HoloDieProps {
   label?: string | number;
   // Enquanto true, o dado tomba de forma caótica; ao parar, volta suavemente à posição
   rolling?: boolean;
+  /** Velocidade do giro enquanto rola (1 = normal); o teste desacelera o dado antes de parar. */
+  rollSpeed?: number;
   // Fonte do número (CSS font-family); padrão Roboto Mono
   labelFontFamily?: string;
 }
@@ -311,6 +313,7 @@ export default function HoloDie({
   interactive = false,
   label,
   rolling = false,
+  rollSpeed = 1,
   labelFontFamily,
 }: HoloDieProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -321,6 +324,10 @@ export default function HoloDie({
   const labelTextRef = useRef(labelText);
   const labelTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const rollingRef = useRef(rolling);
+  const rollSpeedRef = useRef(rollSpeed);
+  useEffect(() => {
+    rollSpeedRef.current = rollSpeed;
+  }, [rollSpeed]);
 
   useEffect(() => {
     targetColorRef.current.set(color);
@@ -468,6 +475,7 @@ export default function HoloDie({
     const axisY = new THREE.Vector3(0, 1, 0);
     const rollEuler = new THREE.Euler();
     let wasRolling = false;
+    let rollSpeedNow = 1;
     let rollTime = 0;
     const dragStep = new THREE.Quaternion();
     const dragVelocity = { x: 0, y: 0 };
@@ -571,17 +579,20 @@ export default function HoloDie({
       if (rollingRef.current) {
         wasRolling = true;
         isResetting = false;
-        rollTime += dt;
-        const wobble = config.rollWobble ?? 0.45;
+        // a velocidade é suavizada para não dar tranco quando o teste muda o ritmo
+        rollSpeedNow += (rollSpeedRef.current - rollSpeedNow) * Math.min(1, dt * 8);
+        rollTime += dt * rollSpeedNow;
+        const wobble = (config.rollWobble ?? 0.45) * (0.4 + 0.6 * rollSpeedNow);
         rollEuler.set(
           rollTime * (config.rollFlip ?? 2.5) + Math.sin(rollTime * 11) * wobble,
           0,
           Math.cos(rollTime * 8) * wobble * 0.7,
         );
         userRotation.setFromEuler(rollEuler);
-        spinAngle += dt * 16;
+        spinAngle += dt * 16 * rollSpeedNow;
       } else if (wasRolling) {
         wasRolling = false;
+        rollSpeedNow = 1;
         isResetting = true;
       }
 
