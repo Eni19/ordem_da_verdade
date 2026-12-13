@@ -5,7 +5,9 @@ import anime from 'animejs';
 import HoloDie from '@/components/HoloDie';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { PROFILES, type AbilityRank } from '@/data/profiles';
-import { FIRST_DIE, SECOND_DIE, rouletteFace, rouletteSchedule } from '@/utils/rouletteRoll';
+import RollReel from '@/components/RollReel';
+import { TEST_REELS, planReel, reelEnd, type ReelPlan } from '@/utils/reelRoll';
+import './rollReel.css';
 import { adjustDieResult, canProntidaoReroll, prontidaoAllowsMultiple, PRONTIDAO_COST } from '@/utils/profiles';
 
 interface DiceResult {
@@ -115,6 +117,20 @@ export default function DiceRoller({
   const [isRolling, setIsRolling] = useState(false);
   // um resultado de cada vez: o dado de atributo trava antes do de perícia
   const [lockedAttribute, setLockedAttribute] = useState(false);
+  // rolos de número dos dois dados durante a rolagem (utils/reelRoll) e o instante do início
+  const [reels, setReels] = useState<{ plans: ReelPlan[]; start: number } | null>(null);
+  // muda quando o resultado bate (clarão e tranco do painel)
+  const [impact, setImpact] = useState(0);
+  const diceShakeRef = useRef<HTMLDivElement>(null);
+  // tranco do painel quando o resultado bate
+  useEffect(() => {
+    if (!impact) return;
+    const panel = containerRef.current?.querySelector('.display-panel') as HTMLElement | null;
+    if (!panel) return;
+    panel.classList.remove('roll-impact-jolt');
+    void panel.offsetWidth; // reinicia a animação
+    panel.classList.add('roll-impact-jolt');
+  }, [impact]);
   const [history, setHistory] = useState<DiceResult[]>([]);
   const [criticalHistory, setCriticalHistory] = useState<Array<{ value: number; timestamp: string }>>([]);
   const [displayRolls, setDisplayRolls] = useState<number[]>([]);
@@ -505,60 +521,67 @@ export default function DiceRoller({
     setProntidaoHint(null);
     setIsRolling(true);
 
-    // Um resultado de cada vez, no ritmo de roleta (utils/rouletteRoll): os dois dados giram,
-    // o de atributo freia e trava primeiro (o total mostra "X + ?"), o de perícia segue
-    // freando, passa raspando pelos vizinhos do resultado, fica pendurado um instante e trava.
-    // No celular cada dado que trava dá um toque de vibração. O resultado sai já no começo; a
-    // animação só decide quando mostrar. Com movimento reduzido fica curta como antes.
+    // Um resultado de cada vez, no mesmo jeito da rolagem de sanidade (utils/reelRoll,
+    // RollReel): os dois dados viram rolos de número girando; o de atributo freia e trava
+    // (o total mostra "X + ?"); o de perícia fica sozinho (o outro apaga, ele cresce, a vinheta
+    // fecha), os dados tremem cada vez mais e ele se arrasta número a número até parar; um
+    // instante de silêncio e o resultado bate (clarão e tranco). No celular cada dado que trava
+    // vibra. O resultado sai já no começo; a animação só decide quando mostrar.
+    // Com movimento reduzido fica curta como antes.
     const baseAttributeRoll = rollAttributeValue(rollRequest.attributeValue);
     const baseTrainingRoll = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
-    const finals = [baseAttributeRoll, baseTrainingRoll];
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const schedules = reduced ? [[650], [650]] : [rouletteSchedule(FIRST_DIE), rouletteSchedule(SECOND_DIE)];
-    const ends = schedules.map((sch) => sch[sch.length - 1]);
-    const ticks = [0, 0];
-    const shown = diceSides.map((sides) => Math.floor(Math.random() * sides) + 1);
+    const plans = [
+      planReel(diceSides[0], baseAttributeRoll, TEST_REELS.first),
+      planReel(diceSides[1], baseTrainingRoll, TEST_REELS.last),
+    ];
+    const firstEnd = reelEnd(TEST_REELS.first) * 1000;
+    const lastStart = TEST_REELS.last.stopAt * 1000;
+    const lastEnd = reelEnd(TEST_REELS.last) * 1000;
+    const finishAt = reduced ? 650 : lastEnd + TEST_REELS.silence * 1000;
     let firstLocked = false;
+    let lastLocked = false;
     const buzz = (pattern: number | number[]) => {
       if (!reduced) navigator.vibrate?.(pattern);
     };
-    setLockedAttribute(false);
     const startTime = performance.now();
+    setLockedAttribute(false);
+    setReels(reduced ? null : { plans, start: startTime });
 
     const animateRoll = () => {
       const elapsed = performance.now() - startTime;
+      const shake = diceShakeRef.current;
 
-      if (elapsed < ends[1]) {
-        let changed = false;
-        diceSides.forEach((sides, d) => {
-          const sch = schedules[d];
-          if (reduced) {
-            shown[d] = Math.floor(Math.random() * sides) + 1;
-            changed = true;
-            return;
+      if (elapsed < finishAt) {
+        if (reduced) {
+          setDisplayRolls(diceSides.map((sides) => Math.floor(Math.random() * sides) + 1));
+        } else {
+          if (!firstLocked && elapsed >= firstEnd) {
+            firstLocked = true;
+            setDisplayRolls([baseAttributeRoll]);
+            setLockedAttribute(true);
+            buzz(12);
           }
-          if (ticks[d] < sch.length && elapsed >= sch[ticks[d]]) {
-            // pula trocas perdidas (aba lenta) sem embaralhar a ordem
-            while (ticks[d] < sch.length - 1 && elapsed >= sch[ticks[d] + 1]) ticks[d]++;
-            shown[d] = rouletteFace(finals[d], sides, ticks[d], sch.length);
-            ticks[d]++;
-            changed = true;
+          // tremor crescendo enquanto o último dado se arrasta
+          if (shake) {
+            const u = Math.min(1, Math.max(0, (elapsed - lastStart) / (lastEnd - lastStart)));
+            const amp = firstLocked && !lastLocked && elapsed > lastStart ? 1 + u * 3.5 : 0;
+            shake.style.transform = amp ? `translate(${(Math.random() - 0.5) * amp}px, ${(Math.random() - 0.5) * amp}px)` : '';
           }
-        });
-        if (!firstLocked && !reduced && elapsed >= ends[0]) {
-          firstLocked = true;
-          shown[0] = finals[0];
-          setLockedAttribute(true);
-          buzz(12);
-          changed = true;
+          if (!lastLocked && elapsed >= lastEnd) {
+            lastLocked = true; // silêncio antes do resultado bater
+            buzz(18);
+          }
         }
-        if (changed) setDisplayRolls([...shown]);
         requestAnimationFrame(animateRoll);
         return;
       }
 
+      if (shake) shake.style.transform = '';
+      setReels(null);
+      if (!reduced) setImpact((n) => n + 1);
       setLockedAttribute(false);
-      buzz([18, 40, 26]);
+      buzz([30, 50, 40]);
       const modifier = rollRequest.modifier || 0;
 
       const criticalDice = rollRequest.forceInterference ?? (Math.floor(Math.random() * 20) + 1);
@@ -965,7 +988,7 @@ export default function DiceRoller({
     const busy = (isRolling && !(kind === 'attribute' && lockedAttribute)) || isReRolling === kind;
     const annulled = !busy && value !== undefined && isAnnulled(value, annulPavor);
     return (
-      <div className="flex flex-col items-center gap-1 min-w-0">
+      <div className="flex flex-col items-center gap-1 min-w-0" data-reel-role={kind === 'attribute' ? 'dim' : 'focus'}>
         <button
           onClick={() => handleDieClick(kind, value)}
           disabled={isBusy || !hasSkillResult}
@@ -989,13 +1012,16 @@ export default function DiceRoller({
           <div className={`annul-fx absolute inset-0 ${annulled ? 'is-annulled' : ''}`}>
             <HoloDie
               sides={sides}
-              label={value ?? '–'}
+              label={reels ? '' : value ?? '–'}
               rolling={busy}
               color={color}
               opacity={1.6}
               className="absolute inset-0"
             />
           </div>
+          {reels && (
+            <RollReel plan={reels.plans[kind === 'attribute' ? 0 : 1]} start={reels.start} color={color} />
+          )}
           {annulled && <AnnulSlash />}
           <span
             className="absolute top-1 left-1 text-[9px] font-mono font-bold px-1 leading-4 text-black pointer-events-none"
@@ -1037,6 +1063,8 @@ export default function DiceRoller({
         className="display-panel relative overflow-hidden border-2 bg-black p-4 h-[27rem] flex flex-col transition-colors duration-700"
         style={{ borderColor: panelBorder }}
       >
+        {/* rolagem: clarão quando o resultado bate */}
+        {impact > 0 && <div key={impact} className="roll-impact-flash absolute inset-0 pointer-events-none z-20" />}
         {/* Brilho de fundo do holograma */}
         <div
           className="absolute inset-0 pointer-events-none transition-opacity duration-700"
@@ -1091,7 +1119,11 @@ export default function DiceRoller({
           {displayMode === 'skill' ? (
             <>
               {/* Dados do teste */}
-              <div className="dice-button-container relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 mb-3">
+              <div
+                ref={diceShakeRef}
+                data-alone={isRolling && lockedAttribute ? '' : undefined}
+                className="dice-button-container relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 mb-3"
+              >
                 {dieCard(
                   'attribute',
                   rollRequest ? getAttributeRollConfig(rollRequest.attributeValue).animationDie : 6,
@@ -1100,7 +1132,7 @@ export default function DiceRoller({
                   'Atributo',
                   rollRequest?.attributeLabel || '—',
                 )}
-                <span className="font-display text-2xl text-white/30 -mt-8">+</span>
+                <span className="font-display text-2xl text-white/30 -mt-8" data-reel-role="dim">+</span>
                 {dieCard(
                   'training',
                   rollRequest?.trainingDie ?? 6,
