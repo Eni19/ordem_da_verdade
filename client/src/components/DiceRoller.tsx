@@ -5,6 +5,7 @@ import anime from 'animejs';
 import HoloDie from '@/components/HoloDie';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { PROFILES, type AbilityRank } from '@/data/profiles';
+import { rouletteFace, rouletteSchedule } from '@/utils/rouletteRoll';
 import { adjustDieResult, canProntidaoReroll, prontidaoAllowsMultiple, PRONTIDAO_COST } from '@/utils/profiles';
 
 interface DiceResult {
@@ -502,30 +503,36 @@ export default function DiceRoller({
     setProntidaoHint(null);
     setIsRolling(true);
 
-    // Suspense: a rolagem dura mais e os números vão trocando cada vez mais devagar até parar
-    // (de 40ms para ~220ms entre trocas). Com movimento reduzido fica curta como antes.
+    // Suspense de roleta (utils/rouletteRoll): os números trocam cada vez mais devagar, passam
+    // raspando pelos vizinhos do resultado e a última troca fica pendurada antes de cair no
+    // número certo. O resultado sai já no começo; a animação só decide quando mostrar.
+    // Com movimento reduzido fica curta como antes.
+    const baseAttributeRoll = rollAttributeValue(rollRequest.attributeValue);
+    const baseTrainingRoll = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
+    const finals = [baseAttributeRoll, baseTrainingRoll];
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const animationDuration = reduced ? 650 : 1500;
-    const startTime = Date.now();
-    let lastUpdate = startTime;
+    const schedule = reduced ? [650] : rouletteSchedule();
+    const startTime = performance.now();
+    let tick = 0;
 
     const animateRoll = () => {
-      const now = Date.now();
-      const elapsed = now - startTime;
+      const elapsed = performance.now() - startTime;
+      const end = schedule[schedule.length - 1];
 
-      if (elapsed < animationDuration) {
-        const k = elapsed / animationDuration;
-        const interval = reduced ? 40 : 40 + 180 * k * k;
-        if (now - lastUpdate > interval) {
+      if (elapsed < end) {
+        if (reduced) {
           setDisplayRolls(diceSides.map((sides) => Math.floor(Math.random() * sides) + 1));
-          lastUpdate = now;
+        } else if (tick < schedule.length - 1 && elapsed >= schedule[tick]) {
+          // pula trocas perdidas (aba lenta) sem embaralhar a ordem
+          while (tick < schedule.length - 2 && elapsed >= schedule[tick + 1]) tick++;
+          const i = tick;
+          setDisplayRolls(diceSides.map((sides, d) => rouletteFace(finals[d], sides, i, schedule.length)));
+          tick++;
         }
         requestAnimationFrame(animateRoll);
         return;
       }
 
-      const baseAttributeRoll = rollAttributeValue(rollRequest.attributeValue);
-      const baseTrainingRoll = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
       const modifier = rollRequest.modifier || 0;
 
       const criticalDice = rollRequest.forceInterference ?? (Math.floor(Math.random() * 20) + 1);
