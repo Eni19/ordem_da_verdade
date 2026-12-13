@@ -202,6 +202,7 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
                     onClick={(e) => openForge(it, e.currentTarget)}
                     aria-pressed={isSel}
                     aria-label={it.name}
+                    data-large={it.large ? '' : undefined}
                     className="eq-cut group relative flex flex-col"
                     style={{ '--rot': `${tilt(it.id)}deg`, animationDelay: forge ? `${(i % 6) * 25}ms` : `${i * 60}ms`, ...scatter(it.id, i) } as React.CSSProperties}
                   >

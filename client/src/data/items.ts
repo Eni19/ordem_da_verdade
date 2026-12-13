@@ -59,6 +59,8 @@ export interface CatalogItem {
   weapon?: CatalogWeaponStats;
   /** Proteção: vai para o slot de proteção (só uma por ficha). */
   protection?: { defenseBonus: number; protectionType: 'light' | 'heavy' };
+  /** Só visual: o recorte aparece maior no catálogo (armas compridas). */
+  large?: boolean;
   /** Mochila: troca a mochila principal em vez de entrar no grid. */
   container?: 'mochila_simples' | 'mochila_tatica' | 'mala';
 }
@@ -110,9 +112,9 @@ export const ITEM_CATALOG: CatalogItem[] = [
   item('armas', 'rifle-antigo', 'Rifle antigo', SIZE, 'Rifle de ferrolho, pesado e confiável.', { weapon: firearm('simples', 2, 3, 'medio', ['grande']) }),
   // valores da tabela do livro (06-equipamento): Faca, Sniper, Metralhadora, Espingarda, Arco longo
   item('armas', 'faca-tatica', 'Faca tática', SIZE, 'Lâmina serrilhada de sobrevivência, cabo amarelo.', { weapon: melee('simples', 0, 0, ['discreto']) }),
-  item('armas', 'rifle-de-precisao', 'Rifle de precisão', SIZE, 'Rifle com luneta e coronha enfaixada.', { weapon: firearm('marcial', 3, 3, 'longo', ['mira_fatal']) }),
-  item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']) }),
-  item('armas', 'espingarda', 'Espingarda', SIZE, 'Espingarda de bomba, cano serrado.', { weapon: firearm('marcial', 2, 2, 'curto', ['explosivo']) }),
+  item('armas', 'rifle-de-precisao', 'Rifle de precisão', SIZE, 'Rifle com luneta e coronha enfaixada.', { weapon: firearm('marcial', 3, 3, 'longo', ['mira_fatal']), large: true }),
+  item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']), large: true }),
+  item('armas', 'espingarda', 'Espingarda', SIZE, 'Espingarda de bomba, cano serrado.', { weapon: firearm('marcial', 2, 2, 'curto', ['explosivo']), large: true }),
   item('armas', 'arco', 'Arco', SIZE, 'Arco de madeira amarrado com corda e uma pena.', { weapon: ranged('marcial', 1, 1, 'curto', ['discreto']) }),
   item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.'),
   item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.'),

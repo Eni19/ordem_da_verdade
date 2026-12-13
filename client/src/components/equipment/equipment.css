@@ -119,6 +119,8 @@
 .eq-mag > :nth-child(5n + 3) { grid-column: 4 / span 2; grid-row: span 2; margin-top: 2rem; }
 .eq-mag > :nth-child(5n + 4) { grid-column: 2 / span 2; grid-row: span 2; }
 .eq-mag > :nth-child(5n + 5) { grid-column: 5 / span 2; grid-row: span 2; margin-top: -1rem; }
+/* armas compridas (sniper, fuzil, espingarda): recorte bem maior, a grade encaixa o resto em volta */
+.eq-mag > .eq-cut[data-large] { grid-column: auto / span 4; grid-row: span 3; margin-top: 0; }
 @media (max-width: 640px) {
   .eq-mag { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 74px; column-gap: 1.25rem; row-gap: 1.75rem; }
   .eq-mag > :nth-child(5n + 1) { grid-column: 1 / span 2; grid-row: span 3; }
@@ -126,6 +128,7 @@
   .eq-mag > :nth-child(5n + 4) { grid-column: 1 / span 1; grid-row: span 2; margin-top: 0; }
   .eq-mag > :nth-child(5n + 3),
   .eq-mag > :nth-child(5n + 5) { grid-column: 2 / span 1; grid-row: span 2; margin-top: 1.5rem; }
+  .eq-mag > .eq-cut[data-large] { grid-column: 1 / span 2; grid-row: span 3; margin-top: 0; }
 }
 
 .eq-cut { animation: eq-cut-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
