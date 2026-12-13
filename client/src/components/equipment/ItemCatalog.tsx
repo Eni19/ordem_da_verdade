@@ -46,7 +46,7 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
   const [forge, setForge] = useState<{ id: string; origin: ForgeOrigin | null } | null>(null);
   const [specials, setSpecials] = useState<WeaponSpecialTraitId[]>([]);
 
-  const items = useMemo(() => ITEM_CATALOG.filter((i) => i.category === category), [category]);
+  const items = useMemo(() => ITEM_CATALOG.filter((i) => i.category === category && !i.hidden), [category]);
   const selected = ITEM_CATALOG.find((i) => i.id === selectedId && i.category === category) ?? null;
 
   const notify = (text: string) => {
@@ -165,7 +165,7 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
         {/* as abas quebram linha em vez de rolar de lado: todas ficam sempre à vista */}
         <div className="eq-catalog-tabs flex shrink-0 flex-wrap border-b border-primary/40" role="tablist">
           {ITEM_CATEGORIES.map((c) => {
-            const count = ITEM_CATALOG.filter((i) => i.category === c.id).length;
+            const count = ITEM_CATALOG.filter((i) => i.category === c.id && !i.hidden).length;
             const active = c.id === category;
             return (
               <button

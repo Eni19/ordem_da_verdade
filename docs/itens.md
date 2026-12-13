@@ -49,7 +49,7 @@ Substitua o arquivo em `assets/itens/<categoria>/<id>.png` e rode `pnpm itens:ar
 
 ## O que fica salvo na ficha
 
-Um item do inventário guarda `icon` (o caminho de `client/public/itens/...`) e `catalogId` (o `id` do catálogo). As fichas não guardam a arte em si. Se um arquivo for renomeado ou mudar de categoria, acrescente o caminho antigo → novo em `MOVED_ART` (`utils/items.ts`), que `dropLegacyItemArt` aplica ao carregar (disco, maço de cigarros e sanduíche passaram de `diversos/` para `extras/` em 2026-12-13). Item removido do catálogo (ex.: revólver de cano longo) mantém o `.webp` em `client/public/itens/` para as fichas que já o têm.
+Um item do inventário guarda `icon` (o caminho de `client/public/itens/...`) e `catalogId` (o `id` do catálogo). As fichas não guardam a arte em si. Se um arquivo for renomeado ou mudar de categoria, acrescente o caminho antigo → novo em `MOVED_ART` (`utils/items.ts`), que `dropLegacyItemArt` aplica ao carregar (disco, maço de cigarros e sanduíche passaram de `diversos/` para `extras/` em 2026-12-13). Item removido do catálogo (ex.: revólver de cano longo) mantém o `.webp` em `client/public/itens/` para as fichas que já o têm. Para tirar um item só por um tempo, marque `hidden: true` na entrada do catálogo: ele some da janela, mas a arte e os dados ficam (a espingarda está assim desde 2026-12-13). `large` e `small` só mudam o tamanho do recorte na janela.
 
 ## Mochila livre e contorno da arte
 

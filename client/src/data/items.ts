@@ -61,6 +61,8 @@ export interface CatalogItem {
   protection?: { defenseBonus: number; protectionType: 'light' | 'heavy' };
   /** Só visual: o recorte aparece maior no catálogo (armas compridas). */
   large?: boolean;
+  /** Fora do catálogo por enquanto (a arte e os dados ficam; fichas que já têm o item continuam iguais). */
+  hidden?: boolean;
   /** Só visual: o recorte aparece menor no catálogo e encaixa ao lado das armas compridas (munição). */
   small?: boolean;
   /** Mochila: troca a mochila principal em vez de entrar no grid. */
@@ -116,7 +118,7 @@ export const ITEM_CATALOG: CatalogItem[] = [
   item('armas', 'faca-tatica', 'Faca tática', SIZE, 'Lâmina serrilhada de sobrevivência, cabo amarelo.', { weapon: melee('simples', 0, 0, ['discreto']) }),
   item('armas', 'rifle-de-precisao', 'Rifle de precisão', SIZE, 'Rifle com luneta e coronha enfaixada.', { weapon: firearm('marcial', 3, 3, 'longo', ['mira_fatal']), large: true }),
   item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']), large: true }),
-  item('armas', 'espingarda', 'Espingarda', SIZE, 'Espingarda de bomba, cano serrado.', { weapon: firearm('marcial', 2, 2, 'curto', ['explosivo']), large: true }),
+  item('armas', 'espingarda', 'Espingarda', SIZE, 'Espingarda de bomba, cano serrado.', { weapon: firearm('marcial', 2, 2, 'curto', ['explosivo']), large: true, hidden: true }),
   item('armas', 'arco', 'Arco', SIZE, 'Arco de madeira amarrado com corda e uma pena.', { weapon: ranged('marcial', 1, 1, 'curto', ['discreto']) }),
   item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.', { small: true }),
   item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.', { small: true }),
