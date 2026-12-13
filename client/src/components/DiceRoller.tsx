@@ -5,6 +5,8 @@ import anime from 'animejs';
 import HoloDie from '@/components/HoloDie';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { PROFILES, type AbilityRank } from '@/data/profiles';
+import { shouldAnticipate, suspenseTimeline, teaseValue, tickInterval } from '@/utils/rollSuspense';
+import './diceSuspense.css';
 import { adjustDieResult, canProntidaoReroll, prontidaoAllowsMultiple, PRONTIDAO_COST } from '@/utils/profiles';
 
 interface DiceResult {
@@ -112,6 +114,9 @@ export default function DiceRoller({
   const [prontidaoUsed, setProntidaoUsed] = useState<Array<'attribute' | 'training'>>([]);
   const [prontidaoHint, setProntidaoHint] = useState<string | null>(null);
   const [isRolling, setIsRolling] = useState(false);
+  // suspense do teste: o dado de atributo trava antes; 'hold' = o segundo ainda gira devagar
+  const [lockedAttribute, setLockedAttribute] = useState(false);
+  const [suspense, setSuspense] = useState<'off' | 'spin' | 'hold' | 'tense'>('off');
   const [history, setHistory] = useState<DiceResult[]>([]);
   const [criticalHistory, setCriticalHistory] = useState<Array<{ value: number; timestamp: string }>>([]);
   const [displayRolls, setDisplayRolls] = useState<number[]>([]);
@@ -502,25 +507,45 @@ export default function DiceRoller({
     setProntidaoHint(null);
     setIsRolling(true);
 
-    const animationDuration = 650;
-    const startTime = Date.now();
-    let lastUpdate = startTime;
+    // Os resultados saem já no começo; a animação só decide quando mostrar cada um.
+    const baseAttributeRoll = rollAttributeValue(rollRequest.attributeValue);
+    const baseTrainingRoll = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const anticipation = shouldAnticipate(baseAttributeRoll, diceSides[0]);
+    const { lockFirst, lockSecond } = suspenseTimeline({ anticipation, reduced });
+    const startTime = performance.now();
+    let lastUpdate = -Infinity;
+    let attributeLocked = false;
+    setLockedAttribute(false);
+    setSuspense('spin');
 
     const animateRoll = () => {
-      const now = Date.now();
-      const elapsed = now - startTime;
+      const elapsed = performance.now() - startTime;
 
-      if (elapsed < animationDuration) {
-        if (now - lastUpdate > 40) {
-          setDisplayRolls(diceSides.map((sides) => Math.floor(Math.random() * sides) + 1));
-          lastUpdate = now;
+      if (elapsed < lockSecond) {
+        if (!attributeLocked && elapsed >= lockFirst) {
+          // primeiro dado trava (com o "baque" no CSS); o segundo segue girando mais devagar
+          attributeLocked = true;
+          setLockedAttribute(true);
+          setSuspense(anticipation ? 'tense' : 'hold');
+          lastUpdate = -Infinity;
+        }
+        const interval = attributeLocked
+          ? tickInterval(elapsed, lockFirst, lockSecond, 90, anticipation ? 360 : 280)
+          : tickInterval(elapsed, 0, lockFirst, 40, 120);
+        if (elapsed - lastUpdate >= interval) {
+          setDisplayRolls([
+            attributeLocked ? baseAttributeRoll : Math.floor(Math.random() * diceSides[0]) + 1,
+            teaseValue(baseTrainingRoll, diceSides[1], lockSecond - elapsed),
+          ]);
+          lastUpdate = elapsed;
         }
         requestAnimationFrame(animateRoll);
         return;
       }
 
-      const baseAttributeRoll = rollAttributeValue(rollRequest.attributeValue);
-      const baseTrainingRoll = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
+      setSuspense('off');
+      setLockedAttribute(false);
       const modifier = rollRequest.modifier || 0;
 
       const criticalDice = rollRequest.forceInterference ?? (Math.floor(Math.random() * 20) + 1);
@@ -924,7 +949,8 @@ export default function DiceRoller({
     caption: string,
     detail: string,
   ) => {
-    const busy = isRolling || isReRolling === kind;
+    const locked = kind === 'attribute' && lockedAttribute;
+    const busy = (isRolling && !locked) || isReRolling === kind;
     const annulled = !busy && value !== undefined && isAnnulled(value, annulPavor);
     return (
       <div className="flex flex-col items-center gap-1 min-w-0">
@@ -939,6 +965,7 @@ export default function DiceRoller({
                 : 'Clique para re-rolar este dado'
           }
           className={`dice-${kind} group relative w-full aspect-square max-w-[120px] bg-black border-2 overflow-hidden transition-shadow disabled:cursor-default`}
+          data-suspense={locked ? 'locked' : kind === 'training' && suspense !== 'off' && suspense !== 'spin' ? suspense : undefined}
           style={{
             borderColor: color,
             boxShadow: prontidao !== 'off' && !prontidaoUsed.includes(kind) && hasSkillResult
@@ -997,6 +1024,7 @@ export default function DiceRoller({
       {/* ================= DISPLAY DE TESTES ================= */}
       <div
         className="display-panel relative overflow-hidden border-2 bg-black p-4 h-[27rem] flex flex-col transition-colors duration-700"
+        data-suspense={suspense !== 'off' ? suspense : undefined}
         style={{ borderColor: panelBorder }}
       >
         {/* Brilho de fundo do holograma */}
