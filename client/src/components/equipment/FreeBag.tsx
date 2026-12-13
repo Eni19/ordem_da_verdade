@@ -11,6 +11,7 @@ import {
   boundsShift,
   findFreePlacement,
   isFreeSpot,
+  placedEdge,
   placedPolygon,
   pointInPolygon,
   pushOut,
@@ -120,7 +121,8 @@ export default function FreeBag({
   };
   const shapeOf = (item: InventoryItem): FreeShape | null => {
     const shape = hitShapeOf(item);
-    return shape && { ...shape, hull: shrinkHull(shape.hull, COLLISION_SCALE) };
+    // a borda do quadro usa o contorno inteiro: a arte nunca passa da borda (e não aparece cortada)
+    return shape && { ...shape, hull: shrinkHull(shape.hull, COLLISION_SCALE), edgeHull: shape.hull };
   };
   const ready = items.every((i) => shapeOf(i));
 
@@ -133,7 +135,11 @@ export default function FreeBag({
       if (item.outsideBag || !isPlacement(p) || !shape) continue;
       const poly = placedPolygon(shape, p);
       const inside = poly.every((v) => v.x > -0.02 && v.y > -0.02 && v.x < width + 0.02 && v.y < height + 0.02);
-      if (inside) map.set(item.id, p);
+      if (!inside) continue;
+      // posição salva com a arte passando um pouco da borda (antes a borda usava o contorno
+      // menor, ou a arte cresceu): empurra para dentro em vez de cortar a arte
+      const shift = boundsShift(placedEdge(shape, p), width, height);
+      map.set(item.id, shift ? { ...p, x: p.x + shift.x, y: p.y + shift.y } : p);
     }
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -538,7 +544,7 @@ export default function FreeBag({
 
 /** Mantém o item dentro do quadro (sem olhar os outros itens). */
 function clampInside(shape: FreeShape, p: FreePlacement, width: number, height: number): FreePlacement {
-  const shift = boundsShift(placedPolygon(shape, p), width, height);
+  const shift = boundsShift(placedEdge(shape, p), width, height);
   return shift ? { ...p, x: p.x + shift.x, y: p.y + shift.y } : p;
 }
 

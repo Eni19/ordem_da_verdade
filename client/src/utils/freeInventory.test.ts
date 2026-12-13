@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   SQUARE_HULL,
+  pushOut,
+  placedEdge,
   convexHull,
   findFreePlacement,
   hullFromAlpha,
@@ -120,5 +122,20 @@ describe('shrinkHull', () => {
     const b = { width: 6, height: 4, others: [placedPolygon(shape, { x: 1, y: 1, angle: 0 })] };
     // os quadrados de 2 unidades se sobrepõem 0,15, mas os contornos de colisão não
     expect(isFreeSpot(shape, { x: 2.85, y: 1, angle: 0 }, b)).toBe(true);
+  });
+});
+
+describe('borda do quadro usa o contorno inteiro', () => {
+  it('com edgeHull, o item não encosta a arte para fora da borda, mas a colisão entre itens segue menor', () => {
+    const full = SQUARE_HULL;
+    const shape = { hull: shrinkHull(full, 0.9), w: 2, h: 2, edgeHull: full };
+    const board = { width: 4, height: 4, others: [] };
+    // colado na borda esquerda: o contorno menor caberia, o inteiro não
+    const p = { x: 0.85, y: 2, angle: 0 };
+    expect(isFreeSpot({ ...shape, edgeHull: undefined }, p, board)).toBe(true);
+    expect(isFreeSpot(shape, p, board)).toBe(false);
+    const pushed = pushOut(shape, p, board);
+    expect(pushed).not.toBeNull();
+    expect(placedEdge(shape, pushed!).every((v) => v.x >= -1e-3)).toBe(true);
   });
 });

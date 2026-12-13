@@ -19,6 +19,9 @@ export interface FreeShape {
   hull: Vec[];
   w: number;
   h: number;
+  /** Contorno usado contra a borda do quadro, quando o de colisão é menor que a arte
+   *  (a arte não pode passar da borda, senão aparece cortada). Sem ele, vale `hull`. */
+  edgeHull?: Vec[];
 }
 
 /** Contorno padrão (item sem arte): o quadrado com uma pequena margem. */
@@ -119,6 +122,11 @@ export function placedPolygon(shape: FreeShape, p: FreePlacement): Vec[] {
   });
 }
 
+/** Polígono do item contra a borda do quadro (contorno inteiro da arte). */
+export function placedEdge(shape: FreeShape, p: FreePlacement): Vec[] {
+  return placedPolygon(shape.edgeHull ? { ...shape, hull: shape.edgeHull } : shape, p);
+}
+
 /** Ponto dentro de polígono convexo. */
 export function pointInPolygon(pt: Vec, poly: Vec[]): boolean {
   let sign = 0;
@@ -213,9 +221,9 @@ export interface FreeBoard {
 
 /** O item cabe ali: dentro do quadro e sem atravessar ninguém. */
 export function isFreeSpot(shape: FreeShape, p: FreePlacement, board: FreeBoard): boolean {
-  const poly = placedPolygon(shape, p);
-  const shift = boundsShift(poly, board.width, board.height);
+  const shift = boundsShift(placedEdge(shape, p), board.width, board.height);
   if (!shift || Math.abs(shift.x) > 1e-3 || Math.abs(shift.y) > 1e-3) return false;
+  const poly = placedPolygon(shape, p);
   return board.others.every((o) => !separation(poly, o));
 }
 
@@ -223,8 +231,7 @@ export function isFreeSpot(shape: FreeShape, p: FreePlacement, board: FreeBoard)
 export function pushOut(shape: FreeShape, p: FreePlacement, board: FreeBoard, iterations = 12): FreePlacement | null {
   let cur = { ...p };
   for (let i = 0; i < iterations; i++) {
-    const poly = placedPolygon(shape, cur);
-    const shift = boundsShift(poly, board.width, board.height);
+    const shift = boundsShift(placedEdge(shape, cur), board.width, board.height);
     if (!shift) return null;
     cur = { ...cur, x: cur.x + shift.x, y: cur.y + shift.y };
     let moved = Math.abs(shift.x) > 1e-4 || Math.abs(shift.y) > 1e-4;
