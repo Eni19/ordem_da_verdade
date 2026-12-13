@@ -1,16 +1,23 @@
 /* Tensão da rolagem do teste (DiceRoller), no ritmo da rolagem de sanidade, sem mudar os dados. */
 
+/* Tudo acontece dentro do cartão do dado (o botão tem overflow hidden): o cartão não cresce
+   nem treme, para não ser cortado pela área de rolagem do painel. */
+
 /* tranco do dado que travou */
-.dice-button-container [data-reel-role][data-locked] > button { animation: roll-die-lock 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.dice-button-container [data-reel-role][data-locked] .roll-fx { animation: roll-die-lock 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 @keyframes roll-die-lock {
   0% { transform: scale(1.18); filter: brightness(2); }
   100% { transform: scale(1); filter: brightness(1); }
 }
 
-/* o último dado sozinho: o outro apaga e ele cresce */
-.dice-button-container [data-reel-role] { transition: opacity 0.45s ease-out, transform 0.6s ease-out; }
+/* o último dado sozinho: o outro apaga; ele cresce e treme (cada vez mais) dentro do cartão */
+.dice-button-container [data-reel-role] { transition: opacity 0.45s ease-out; }
+.dice-button-container [data-reel-role] .roll-fx { transition: transform 0.6s ease-out; }
 .dice-button-container[data-alone] [data-reel-role='dim'] { opacity: 0.25; }
-.dice-button-container[data-alone] [data-reel-role='focus'] { transform: translateY(5px) scale(1.12); }
+.dice-button-container[data-alone] [data-reel-role='focus']:not([data-locked]) .roll-fx {
+  transform: translate(var(--roll-shake-x, 0px), var(--roll-shake-y, 0px)) scale(1.15);
+  transition: none;
+}
 
 /* o resultado bate: clarão */
 .roll-impact-flash {
@@ -22,5 +29,5 @@
   to { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dice-button-container [data-reel-role] > button, .roll-impact-flash { animation: none; }
+  .dice-button-container [data-reel-role] .roll-fx, .roll-impact-flash { animation: none; }
 }

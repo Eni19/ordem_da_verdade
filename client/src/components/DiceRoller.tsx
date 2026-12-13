@@ -567,7 +567,9 @@ export default function DiceRoller({
           if (shake) {
             const u = Math.min(1, Math.max(0, (elapsed - lastStart) / (lastEnd - lastStart)));
             const amp = firstLocked && !lastLocked && elapsed > lastStart ? 1 + u * 3.5 : 0;
-            shake.style.transform = amp ? `translate(${(Math.random() - 0.5) * amp}px, ${(Math.random() - 0.5) * amp}px)` : '';
+            // vai para variáveis CSS: o dado treme dentro do próprio cartão (rollReel.css)
+            shake.style.setProperty('--roll-shake-x', `${amp ? (Math.random() - 0.5) * amp : 0}px`);
+            shake.style.setProperty('--roll-shake-y', `${amp ? (Math.random() - 0.5) * amp : 0}px`);
           }
           if (!lastLocked && elapsed >= lastEnd) {
             lastLocked = true; // silêncio antes do resultado bater
@@ -579,7 +581,10 @@ export default function DiceRoller({
         return;
       }
 
-      if (shake) shake.style.transform = '';
+      if (shake) {
+        shake.style.removeProperty('--roll-shake-x');
+        shake.style.removeProperty('--roll-shake-y');
+      }
       if (!reduced) setImpact((n) => n + 1);
       setLockedAttribute(false);
       setLockedTraining(false);
@@ -1012,15 +1017,18 @@ export default function DiceRoller({
                 : `inset 0 0 18px ${color}33`,
           }}
         >
-          <div className={`annul-fx absolute inset-0 ${annulled ? 'is-annulled' : ''}`}>
-            <HoloDie
-              sides={sides}
-              label={value ?? '–'}
-              rolling={busy}
-              color={color}
-              opacity={1.6}
-              className="absolute inset-0"
-            />
+          {/* roll-fx: crescer, tremer e tranco da rolagem, dentro do cartão (rollReel.css) */}
+          <div className="roll-fx absolute inset-0">
+            <div className={`annul-fx absolute inset-0 ${annulled ? 'is-annulled' : ''}`}>
+              <HoloDie
+                sides={sides}
+                label={value ?? '–'}
+                rolling={busy}
+                color={color}
+                opacity={1.6}
+                className="absolute inset-0"
+              />
+            </div>
           </div>
           {annulled && <AnnulSlash />}
           <span
