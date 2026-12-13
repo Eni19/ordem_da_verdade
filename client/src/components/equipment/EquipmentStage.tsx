@@ -340,9 +340,6 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
 
       {SCRIBBLE_EQUIPPED && <ScribbleArtFilter />}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-1.5 text-center font-mono text-[9px] uppercase tracking-[0.25em] text-white/40">
-        {onUnequip ? 'Toque num slot · arraste o item até o inventário para tirar' : 'Toque num slot'}
-      </div>
     </div>
   );
 }
