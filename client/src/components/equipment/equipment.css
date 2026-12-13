@@ -497,3 +497,7 @@
   50% { filter: brightness(1.25) drop-shadow(0 0 12px var(--primary)); }
 }
 @media (prefers-reduced-motion: reduce) { .eq-attack-btn { animation: none; } }
+
+/* comando de excluir: vermelho só no texto, cheio ao passar o mouse */
+.eq-cmd-danger { color: var(--primary); }
+.eq-cmd-danger:hover { background: var(--primary); color: #000; }

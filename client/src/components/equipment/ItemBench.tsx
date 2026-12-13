@@ -1,7 +1,7 @@
 // Edição de qualquer item do inventário na mesma bancada do catálogo. Arma: nome,
 // aprimoramentos (traços especiais), números, traços de fábrica e custo. Outros itens: nome,
-// descrição, tamanho e números (evasão da proteção). O resto (perícia, efeito extra, notas,
-// formato, excluir) fica em "Mais opções", no editor antigo do item.
+// descrição, tamanho e números (evasão da proteção). Excluir fica no rodapé; o resto (perícia,
+// efeito extra, notas, formato) fica em "Mais opções", no editor antigo do item.
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import type { Weapon } from '@/utils/weapons';
 import type { WeaponSpecialTraitId } from '@/data/weapons';
@@ -27,10 +27,12 @@ interface Props {
   onDescribe: (description: string) => void;
   onChangeTraits: (specialTraits: WeaponSpecialTraitId[]) => void;
   onMoreOptions: () => void;
+  /** Pede para excluir o item (a confirmação é do painel). */
+  onDelete: () => void;
   onClose: () => void;
 }
 
-export default function ItemBench({ item, weapon, art, kicker, onRename, onDescribe, onChangeTraits, onMoreOptions, onClose }: Props) {
+export default function ItemBench({ item, weapon, art, kicker, onRename, onDescribe, onChangeTraits, onMoreOptions, onDelete, onClose }: Props) {
   const stats: BenchStat[] | undefined =
     item?.type === 'protection'
       ? [
@@ -62,14 +64,18 @@ export default function ItemBench({ item, weapon, art, kicker, onRename, onDescr
             onChange={onChangeTraits}
             onBack={onClose}
             actions={
-              <div className="grid grid-cols-2">
+              <div className="grid grid-cols-[1fr_1fr_auto]">
                 <button type="button" className="eq-cmd eq-cmd-hot" onClick={onClose}>
                   Pronto
                   <small>salva sozinho</small>
                 </button>
                 <button type="button" className="eq-cmd border-l border-primary/30" onClick={onMoreOptions}>
                   Mais opções
-                  <small>{weapon ? 'perícia, notas, excluir' : 'formato, notas, excluir'}</small>
+                  <small>{weapon ? 'perícia, notas' : 'formato, notas'}</small>
+                </button>
+                <button type="button" className="eq-cmd eq-cmd-danger border-l border-primary/30 px-4" onClick={onDelete}>
+                  Excluir
+                  <small>item</small>
                 </button>
               </div>
             }

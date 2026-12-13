@@ -642,6 +642,10 @@ export default function InventoryPanel({
                   setIsEditorOpen(true);
                 }
               }}
+              onDelete={() => {
+                setBenchItemId(null);
+                if (item) handleTryDelete(item);
+              }}
               onClose={() => setBenchItemId(null)}
             />
           );
