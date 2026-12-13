@@ -1,10 +1,10 @@
-/* Rolagem do teste no jeito da rolagem de sanidade (RollReel + DiceRoller). */
+/* Tensão da rolagem do teste (DiceRoller), no ritmo da rolagem de sanidade, sem mudar os dados. */
 
-/* tranco do rolo que travou */
-.roll-reel-locked { animation: roll-reel-lock 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-@keyframes roll-reel-lock {
-  from { transform: scale(1.3); }
-  to { transform: scale(1); }
+/* tranco do dado que travou */
+.dice-button-container [data-reel-role][data-locked] > button { animation: roll-die-lock 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes roll-die-lock {
+  0% { transform: scale(1.18); filter: brightness(2); }
+  100% { transform: scale(1); filter: brightness(1); }
 }
 
 /* o último dado sozinho: o outro apaga e ele cresce */
@@ -32,5 +32,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .roll-reel-locked, .roll-impact-flash, .roll-impact-jolt { animation: none; }
+  .dice-button-container [data-reel-role] > button, .roll-impact-flash, .roll-impact-jolt { animation: none; }
 }
