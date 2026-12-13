@@ -61,6 +61,8 @@ export interface CatalogItem {
   protection?: { defenseBonus: number; protectionType: 'light' | 'heavy' };
   /** Só visual: o recorte aparece maior no catálogo (armas compridas). */
   large?: boolean;
+  /** Só visual: tamanho da arte na mochila livre em relação ao padrão 2×2 (armas compridas, galão…). */
+  freeScale?: number;
   /** Fora do catálogo por enquanto (a arte e os dados ficam; fichas que já têm o item continuam iguais). */
   hidden?: boolean;
   /** Só visual: o recorte aparece menor no catálogo e encaixa ao lado das armas compridas (munição). */
@@ -109,17 +111,17 @@ const SIZE = ['##', '##'];
 
 export const ITEM_CATALOG: CatalogItem[] = [
   // armas
-  item('armas', 'machado', 'Machado', SIZE, 'Cabo curto enrolado em fita. Corta lenha e o que mais precisar.', { weapon: melee('simples', 1, 1, ['arremessavel']) }),
+  item('armas', 'machado', 'Machado', SIZE, 'Cabo curto enrolado em fita. Corta lenha e o que mais precisar.', { weapon: melee('simples', 1, 1, ['arremessavel']), freeScale: 1.3 }),
   item('armas', 'sabre', 'Sabre', SIZE, 'Lâmina longa e curva, de outro século.', { weapon: melee('marcial', 2, 2) }),
   item('armas', 'pistola', 'Pistola', SIZE, 'Pistola compacta de serviço.', { weapon: firearm('simples', 1, 2, 'curto', []) }),
   item('armas', 'pistola-automatica', 'Pistola automática', SIZE, 'Pistola pesada com cano longo.', { weapon: firearm('simples', 1, 2, 'curto', []) }),
   item('armas', 'rifle-antigo', 'Rifle antigo', SIZE, 'Rifle de ferrolho, pesado e confiável.', { weapon: firearm('simples', 2, 3, 'medio', ['grande']) }),
   // valores da tabela do livro (06-equipamento): Faca, Sniper, Metralhadora, Espingarda, Arco longo
   item('armas', 'faca-tatica', 'Faca tática', SIZE, 'Lâmina serrilhada de sobrevivência, cabo amarelo.', { weapon: melee('simples', 0, 0, ['discreto']) }),
-  item('armas', 'rifle-de-precisao', 'Rifle de precisão', SIZE, 'Rifle com luneta e coronha enfaixada.', { weapon: firearm('marcial', 3, 3, 'longo', ['mira_fatal']), large: true }),
-  item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']), large: true }),
+  item('armas', 'rifle-de-precisao', 'Rifle de precisão', SIZE, 'Rifle com luneta e coronha enfaixada.', { weapon: firearm('marcial', 3, 3, 'longo', ['mira_fatal']), large: true, freeScale: 1.35 }),
+  item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']), large: true, freeScale: 1.3 }),
   item('armas', 'espingarda', 'Espingarda', SIZE, 'Espingarda de bomba, cano serrado.', { weapon: firearm('marcial', 2, 2, 'curto', ['explosivo']), large: true, hidden: true }),
-  item('armas', 'arco', 'Arco', SIZE, 'Arco de madeira amarrado com corda e uma pena.', { weapon: ranged('marcial', 1, 1, 'curto', ['discreto']) }),
+  item('armas', 'arco', 'Arco', SIZE, 'Arco de madeira amarrado com corda e uma pena.', { weapon: ranged('marcial', 1, 1, 'curto', ['discreto']), freeScale: 1.3 }),
   item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.', { small: true }),
   item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.', { small: true }),
 
@@ -135,11 +137,11 @@ export const ITEM_CATALOG: CatalogItem[] = [
 
   // ferramentas
   item('ferramentas', 'lanterna', 'Lanterna', SIZE, 'Lanterna de mão com alça.'),
-  item('ferramentas', 'pe-de-cabra', 'Pé de cabra', SIZE, 'Abre portas, caixas e cabeças.'),
+  item('ferramentas', 'pe-de-cabra', 'Pé de cabra', SIZE, 'Abre portas, caixas e cabeças.', { freeScale: 1.3 }),
   item('ferramentas', 'corta-correntes', 'Corta-correntes', SIZE, 'Alicate de corte para correntes e cadeados.'),
   item('ferramentas', 'kit-de-ferramentas', 'Kit de ferramentas', SIZE, 'Chaves, alicates e chaves de fenda num estojo.'),
   item('ferramentas', 'camera-fotografica', 'Câmera fotográfica', SIZE, 'Câmera de filme com alça.'),
-  item('ferramentas', 'galao-de-combustivel', 'Galão de combustível', SIZE, 'Galão de metal, cheio.'),
+  item('ferramentas', 'galao-de-combustivel', 'Galão de combustível', SIZE, 'Galão de metal, cheio.', { freeScale: 1.25 }),
   item('ferramentas', 'gazua', 'Gazua', SIZE, 'Gancho fino para abrir fechaduras sem a chave.'),
   item('ferramentas', 'cracha', 'Crachá', SIZE, 'Identificação com foto.'),
 

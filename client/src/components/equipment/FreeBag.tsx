@@ -24,6 +24,7 @@ import { useArtHulls } from './artShape';
 import { clearSlotMarks, equipSlotAt, markSlots, useEdgeAutoScroll } from './dragToSlot';
 
 import { OUTSIDE_BAG_BLOCK as OUTSIDE_BAG_MESSAGE } from '@/utils/equipment';
+import { freeArtScale } from '@/utils/items';
 
 interface Props {
   items: InventoryItem[];
@@ -64,10 +65,11 @@ const MAX_UNIT_PX = 64;
 const COLLISION_SCALE = 0.9;
 const ROTATE_STEP = 15;
 
-const itemSize = (item: InventoryItem) => ({
-  w: item.shape?.[0]?.length || 2,
-  h: item.shape?.length || 2,
-});
+// tamanho na mochila livre: o formato (w×h) vezes a escala da arte no catálogo (freeScale)
+const itemSize = (item: InventoryItem) => {
+  const k = freeArtScale(item.icon);
+  return { w: (item.shape?.[0]?.length || 2) * k, h: (item.shape?.length || 2) * k };
+};
 
 const isPlacement = (v: unknown): v is FreePlacement =>
   !!v && typeof v === 'object' && ['x', 'y', 'angle'].every((k) => typeof (v as Record<string, unknown>)[k] === 'number');

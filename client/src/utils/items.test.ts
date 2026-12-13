@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ITEM_CATALOG, ITEM_CATEGORIES, itemArt, parseItemShape } from '@/data/items';
-import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot } from './items';
+import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot, freeArtScale } from './items';
 
 const PUBLIC = path.resolve(__dirname, '../../public');
 const ASSETS = path.resolve(__dirname, '../../../assets/itens');
@@ -85,5 +85,15 @@ describe('findFreeSpot', () => {
   });
   it('null quando não cabe', () => {
     expect(findFreeSpot([], 2, 2, [[true, true, true]])).toBeNull();
+  });
+});
+
+describe('tamanho da arte na mochila livre', () => {
+  it('itens grandes do catálogo crescem um pouco; o resto fica no padrão', () => {
+    expect(freeArtScale('/itens/armas/machado.webp')).toBeGreaterThan(1);
+    expect(freeArtScale('/itens/armas/machado.webp')).toBeLessThanOrEqual(1.4);
+    expect(freeArtScale('/itens/armas/pistola.webp')).toBe(1);
+    expect(freeArtScale(undefined)).toBe(1);
+    expect(freeArtScale('/itens/nao-existe.webp')).toBe(1);
   });
 });

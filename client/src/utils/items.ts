@@ -1,6 +1,6 @@
 // Do catálogo para a ficha: monta os dados de um item novo do inventário (e da arma, se for
 // arma) a partir de uma entrada de data/items.ts. Funções puras, sem React.
-import { itemArt, parseItemShape, type CatalogItem } from '@/data/items';
+import { ITEM_CATALOG, itemArt, parseItemShape, type CatalogItem } from '@/data/items';
 import { defaultSkillForRange, type Weapon } from './weapons';
 
 export interface NewInventoryItemData {
@@ -89,4 +89,13 @@ export function findFreeSpot(
     }
   }
   return null;
+}
+
+/**
+ * Tamanho da arte na mochila livre: o item ocupa w×h do formato vezes a escala do catálogo
+ * (freeScale), achada pela arte (as fichas guardam o caminho da arte). Sem escala, 1.
+ */
+export function freeArtScale(icon?: string): number {
+  if (!icon) return 1;
+  return ITEM_CATALOG.find((entry) => itemArt(entry) === icon)?.freeScale ?? 1;
 }
