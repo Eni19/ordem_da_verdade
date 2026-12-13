@@ -1,40 +1,42 @@
-/* Suspense da rolagem do teste (DiceRoller). O giro 3D dos dados desacelera junto com os
-   números (HoloDie rollSpeed); aqui ficam só os sinais em volta: o painel respira enquanto
-   espera, o dado que falta vai carregando o brilho da borda, e o dado que trava dá um baque.
-   O cartão do dado não cresce nem treme: o visual dos dados não muda. */
+/* Suspense da rolagem do teste (DiceRoller): o painel pulsa como um batimento enquanto os
+   dados giram, acelera quando o segundo dado segura (antecipação), e cada dado que trava dá
+   um baque. Só brilho, escala e tremor: o visual dos dados (HoloDie) não muda. */
 
-/* painel: batimento suave só na espera do segundo dado; mais rápido na antecipação */
-.display-panel[data-suspense='hold'],
-.display-panel[data-suspense='tense'] { animation: dice-heartbeat 0.8s ease-in-out infinite; }
-.display-panel[data-suspense='tense'] { animation-duration: 0.55s; }
+.display-panel[data-suspense] { animation: dice-heartbeat 0.9s ease-in-out infinite; }
+.display-panel[data-suspense='hold'] { animation-duration: 0.7s; }
+.display-panel[data-suspense='tense'] { animation-duration: 0.48s; }
 @keyframes dice-heartbeat {
   0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
-  15% { box-shadow: inset 0 0 26px -8px color-mix(in srgb, var(--primary) 45%, transparent); }
-  30% { box-shadow: inset 0 0 8px -8px transparent; }
-  45% { box-shadow: inset 0 0 20px -8px color-mix(in srgb, var(--primary) 30%, transparent); }
+  14% { box-shadow: inset 0 0 34px -6px rgb(255 23 68 / 0.45); }
+  28% { box-shadow: inset 0 0 10px -6px rgb(255 23 68 / 0.15); }
+  42% { box-shadow: inset 0 0 28px -6px rgb(255 23 68 / 0.35); }
 }
 
-/* dado que travou: clarão rápido no número */
-.dice-attribute[data-suspense='locked'] { animation: dice-lock 0.35s ease-out both; }
-@keyframes dice-lock {
-  0% { filter: brightness(2.4); }
-  100% { filter: brightness(1); }
-}
-
-/* dado que ainda gira: a borda vai acendendo até parar */
-.dice-training[data-suspense='hold'] { animation: dice-charge 0.75s ease-in both; }
-.dice-training[data-suspense='tense'] { animation: dice-charge 1.25s ease-in both, dice-flicker 0.22s steps(2) 0.8s infinite; }
-@keyframes dice-charge {
-  from { box-shadow: 0 0 6px rgb(168 85 247 / 0.3); }
-  to { box-shadow: 0 0 28px 3px rgb(168 85 247 / 0.85); }
-}
-@keyframes dice-flicker {
-  50% { filter: brightness(1.35); }
-}
-
-/* legendas apagam um pouco enquanto se espera o segundo dado */
+/* o resto da tela some um pouco enquanto se espera o dado que falta */
 .display-panel[data-suspense='hold'] .dice-caption,
 .display-panel[data-suspense='tense'] .dice-caption { opacity: 0.55; transition: opacity 0.3s; }
+
+/* dado que travou: baque (pula e volta) com clarão */
+.dice-attribute[data-suspense='locked'] { animation: dice-lock 0.42s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes dice-lock {
+  0% { scale: 1.18; filter: brightness(2.2); }
+  60% { scale: 0.96; filter: brightness(1.2); }
+  100% { scale: 1; filter: brightness(1); }
+}
+
+/* dado que ainda gira: cresce e treme cada vez mais (mais forte na antecipação) */
+.dice-training[data-suspense='hold'] { animation: dice-shiver 0.16s linear infinite, dice-grow 0.75s ease-in both; }
+.dice-training[data-suspense='tense'] { animation: dice-shiver 0.1s linear infinite, dice-grow 1.25s ease-in both; }
+@keyframes dice-shiver {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -1.5px 0.5px; }
+  50% { translate: 1px -1px; }
+  75% { translate: 1.5px 1px; }
+}
+@keyframes dice-grow {
+  from { scale: 1; }
+  to { scale: 1.1; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .display-panel[data-suspense],
