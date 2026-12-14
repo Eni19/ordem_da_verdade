@@ -77,10 +77,10 @@ Barra "Determinação" (o campo no código ainda se chama `sanity`). Custo de ha
 - Grau ajustável à mão no painel (decisão narrativa do mestre).
 
 ### Relações (`relacoes`, `utils/relacoes.ts`, tabela em `data/relacoes.ts`)
-Regra do autor em `docs/regras/engenharia-reversa/14-relacoes.md`. Seção do painel de insanidade (`components/RelationsSection.tsx`), no lugar de Fobias e Manias, que ficam escondidas por enquanto (`MOSTRAR_FOBIAS_E_MANIAS` em `InsanityPanel.tsx`; os dados continuam na ficha).
-- **Graus** (− / + à mão): 1 Afinidade d6 · 2 Vínculo d8 · 3 Conexão d10 · 4 Devoção d12. Os benefícios acumulam: +dado no teste ligado à pessoa e Ajudar (+dado no teste dela) em todos; Motivar a partir do Vínculo (2d4, 1d4 + 1d6, 2d6 PD para a pessoa); ação extra com a pessoa em perigo só na Devoção. Laços negativos usam a mesma tabela (a ficha não distingue).
-- **Invocar** ("Usar relação"): um benefício do grau, **uma vez por missão** (`usada`). Só o **+dado no meu teste** é automático: o dado fica em `dadoPendente` e entra no próximo teste de perícia ou de arma (`takePendingBonusDice`, junto com os dados do ímpeto); "desistir" devolve o uso antes de rolar. Ajudar, Motivar (rola os dados e mostra o total) e Ação extra só mostram um carimbo animado sobre o cartão, para anunciar na mesa.
-- **Liberar** devolve o uso de uma relação; **Nova missão** libera todas (não está ligado ao "Fim da investigação": falta confirmar que missão = investigação).
+Regra do autor em `docs/regras/engenharia-reversa/14-relacoes.md`. "Aba" do quadro de perícias (`components/RelationsSection.tsx`, aberta em `Pericias.tsx`): o botão **Relações** fica no espaço vazio da 2ª coluna (no celular, no fim da lista) e mostra os dados guardados; as relações ocupam o mesmo espaço das perícias, sem rolar: um quadro de **12 vagas** numeradas (`RELACAO_LIMITE`, duas colunas de 6 a partir de lg) que divide a altura toda; voltam pela seta. Cores da ficha (`.rel-scope` faz `--rel-accent` = `--primary`).
+- **Graus** (slots, à mão): 1 Afinidade d6 · 2 Vínculo d8 · 3 Conexão d10 · 4 Devoção d12. Os benefícios acumulam: +dado no teste ligado à pessoa e Ajudar (+dado no teste dela) em todos; Motivar a partir do Vínculo (2d4, 1d4 + 1d6, 2d6 PD para a pessoa); ação extra com a pessoa em perigo só na Devoção. Laços negativos usam a mesma tabela (a ficha não distingue).
+- **Linha** por laço: nome (Bebas, editável) · **tipo do laço** em destaque (Cinzel na cor do tema, brilho crescente, glitch na Devoção) com 4 **slots** do grau embaixo (tocar num slot = `definirGrau`) e o dado pequeno · **usar** (formato do Rolar). Classes `.rel-*` em `index.css`.
+- **Invocar** ("usar" abre os efeitos do grau por cima da lista, no mesmo espaço). A ficha **não conta usos** (decisão do autor, 2026-12-14). Só **meu teste** é automático: o dado fica em `dadoPendente` (o botão pulsa mostrando o dado) e entra no próximo teste de perícia ou de arma (`takePendingBonusDice`, junto com os dados do ímpeto); "desistir" tira antes de rolar. Ajudar, Motivar (rola os dados e mostra o total) e Ação extra viram um carimbo, para anunciar na mesa.
 
 ### Esperança (removida)
 Retirada da ficha em 2026-12-10 (pedido do autor): sem contador, sem tabela de usos e sem ganho ao invocar insanidades. Fichas antigas ainda trazem `hope`; o carregamento ignora o campo (o banco continua guardando o que já existe).
@@ -175,8 +175,8 @@ CharacterData {
   inventory: InventoryItem[];  mainContainer?: 'bolsos'|'mochila_simples'|'mochila_tatica'|'mala';  // 'mochila_militar' antiga vira 'mala' ao carregar
   caderno: string;                                                    // caderno do investigador: anotações livres, até 4000 caracteres e 100 linhas (sem o campo: '')
   weapons: Weapon[];
-  insanities: { id, name, description, type, compulsoes? }[];          // seção escondida no painel por enquanto
-  relacoes: { id, nome, grau /* 1–4 */, usada, dadoPendente? /* faces */ }[];  // normalizeRelacoes ao carregar (sem o campo: [])
+  insanities: { id, name, description, type, compulsoes? }[];
+  relacoes: { id, nome, grau /* 1–4 */, dadoPendente? /* faces */ }[];  // normalizeRelacoes ao carregar (sem o campo: []; `usada` antigo sai)
   pavor: { active, source: 'fobia'|'insanidade'|'sanidade', die?, sceneUsed? };
   paranormalPowers: { id, name, description }[];
   rituals: { id, versions: RitualVersion[], activeVersion }[];

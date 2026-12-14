@@ -838,3 +838,232 @@ body,
 }
 /* forçar o limite fora da regra: continua tocável (explica o porquê), mas apagado */
 .chest-btn-blocked { opacity: 0.45; }
+
+/* Relações (RelationsSection, a aba que abre no espaço vazio das perícias): nas cores da ficha
+   (vermelho; roxo no Pavor), reto como o resto do quadro. Nome em Bebas, tipo do laço em Cinzel,
+   "usar" no formato do "Rolar" das perícias. */
+.rel-scope {
+  --rel-accent: var(--primary);
+  --insanity: var(--rel-accent); /* .heart-glitch (do menu do olho) lê --insanity */
+}
+.rel-scope .heart-glitch::before { color: #fff; }
+.rel-scope .heart-glitch::after { color: color-mix(in srgb, var(--rel-accent) 45%, #fff); }
+.rel-name {
+  background: transparent;
+  outline: none;
+  color: #fff;
+  font-family: 'Bebas Neue', sans-serif;
+  font-weight: 700;
+  font-size: 1.35rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  caret-color: var(--rel-accent);
+}
+.rel-name::placeholder { color: rgba(255, 255, 255, 0.22); }
+.rel-name:focus { color: var(--rel-accent); }
+/* Voltar às perícias / fechar os efeitos: quadrado vazado antes do título */
+.rel-voltar {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--rel-accent) 60%, transparent);
+  color: var(--rel-accent);
+  transition: background-color 0.15s, color 0.15s;
+}
+.rel-voltar:hover { background: var(--rel-accent); color: #000; }
+.rel-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--rel-accent) 60%, transparent);
+  color: var(--rel-accent);
+  font-family: 'Bebas Neue', sans-serif;
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  transition: background-color 0.15s, color 0.15s;
+}
+.rel-add:hover:not(:disabled) { background: var(--rel-accent); color: #000; }
+.rel-add:disabled { opacity: 0.35; cursor: not-allowed; }
+.rel-use {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 3.5rem; /* fixo: usar, +d12 e criar ocupam o mesmo espaço (a linha não pula) */
+  height: 1.75rem;
+  padding: 0;
+  border: 2px solid var(--rel-accent);
+  background: var(--rel-accent);
+  color: #000;
+  font-weight: 700;
+  font-size: 0.875rem;
+  line-height: 1;
+  text-transform: uppercase;
+  transition: background-color 0.15s, color 0.15s;
+}
+.rel-use:hover:not(:disabled) { background: #000; color: var(--rel-accent); }
+.rel-use:disabled { opacity: 0.3; cursor: not-allowed; }
+.rel-use-pending {
+  background: #000;
+  color: var(--rel-accent);
+  text-transform: none;
+  animation: rel-pending 1.6s ease-in-out infinite;
+}
+@keyframes rel-pending {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--rel-accent) 0%, transparent); }
+  50% { box-shadow: 0 0 12px 1px color-mix(in srgb, var(--rel-accent) 55%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .rel-use-pending { animation: none; } }
+/* Tipo do laço (Afinidade… Devoção): o destaque da linha, em Cinzel na cor da ficha */
+.rel-tipo {
+  font-family: 'Cinzel', serif;
+  font-weight: 700;
+  font-size: 0.8rem;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--rel-accent);
+  white-space: nowrap;
+}
+/* Slots do grau: paralelogramos que se preenchem até o grau (o botão é maior que o desenho, para o toque) */
+.rel-slot {
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.rel-slot span {
+  display: block;
+  width: 0.85rem;
+  height: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--rel-accent) 55%, transparent);
+  transform: skewX(-20deg) scaleY(0.75);
+  transition: background-color 0.2s, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s;
+}
+.rel-slot[data-filled='true'] span {
+  background: var(--rel-accent);
+  border-color: var(--rel-accent);
+  transform: skewX(-20deg) scaleY(1);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--rel-accent) 55%, transparent);
+}
+.rel-slot:hover span { border-color: #fff; }
+/* Efeito de um laço: caixa reta, vazada; acende na cor da ficha ao passar (como as linhas das perícias) */
+.rel-efeito {
+  display: block;
+  min-width: 0;
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--rel-accent) 40%, transparent);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.rel-efeito:hover { background: var(--rel-accent); border-color: var(--rel-accent); }
+/* Vagas do quadro de relações: 12 fixas, que dividem a altura da aba (nada empurra nada) */
+.rel-vaga {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0 0.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--rel-accent) 14%, transparent);
+  transition: background-color 0.15s;
+}
+.rel-vaga:hover { background: color-mix(in srgb, var(--rel-accent) 5%, transparent); }
+.rel-vaga-livre:hover { background: transparent; }
+.rel-vaga-livre .rel-indice { opacity: 0.35; }
+.rel-indice {
+  flex-shrink: 0;
+  width: 1.2rem;
+  font-family: 'Cinzel', serif;
+  font-weight: 700;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--rel-accent) 55%, transparent);
+}
+.rel-vaga-nova .rel-indice { color: var(--rel-accent); }
+/* Duas colunas estreitas (lg, antes do xl): sem a numeração e com o nome menor, para o nome caber */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .rel-indice { display: none; }
+  .rel-vaga .rel-name { font-size: 1.15rem; }
+}
+
+
+/* Arte das relações (RelationsArt): as mãos e o fio são máscaras (scripts/relacoes/arte.py) pintadas
+   aqui: mãos em branco translúcido, fio na cor do tema com brilho. */
+.rel-arte {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.rel-arte-maos { background: rgba(255, 255, 255, 0.6); }
+.rel-arte-fio { background: var(--rel-accent, var(--primary)); }
+/* o brilho fica num pai: a máscara cortaria um drop-shadow no próprio elemento */
+.rel-arte-brilho {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--rel-accent, var(--primary)) 70%, transparent));
+  transition: filter 0.4s;
+}
+.rel-arte-brilho-forte {
+  filter: drop-shadow(0 0 10px var(--rel-accent, var(--primary))) drop-shadow(0 0 3px #fff);
+}
+.rel-arte-clarao {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22%;
+  aspect-ratio: 1;
+  margin: -11% 0 0 -11%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fff 0%, var(--rel-accent, var(--primary)) 35%, transparent 70%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+/* Entrada das relações (na vaga vazia das perícias): a faixa das mãos se apontando, com o fio no
+   meio, e o nome em Bebas como os títulos da ficha. Ao passar, as mãos se aproximam e o fio acende. */
+.rel-entrada {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 1.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  background: #000;
+  transition: border-color 0.2s;
+}
+.rel-entrada:hover { border-color: var(--primary); }
+.rel-entrada-arte {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 22%;
+  right: 0;
+  opacity: 0.8;
+  transition: opacity 0.3s, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rel-entrada-arte .rel-arte { -webkit-mask-size: cover; mask-size: cover; -webkit-mask-position: center; mask-position: center; }
+/* o rótulo fica sobre um degradê preto, para não brigar com a mão da esquerda */
+.rel-entrada::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  background: linear-gradient(90deg, #000 45%, transparent);
+  pointer-events: none;
+}
+.rel-entrada > .rel-entrada-texto { position: relative; z-index: 1; }
+.rel-entrada:hover .rel-entrada-arte { opacity: 1; transform: scaleX(0.94); }
+.rel-entrada:hover .rel-arte-brilho { filter: drop-shadow(0 0 6px var(--primary)); }

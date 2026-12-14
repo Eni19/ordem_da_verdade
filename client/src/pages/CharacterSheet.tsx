@@ -1911,6 +1911,8 @@ export default function CharacterSheet() {
               onSetTraining={handleSetPericiaTraining}
               onSetField={handleSetPericiaField}
               onRollPericia={handleRollPericia}
+              relacoes={character.relacoes}
+              onRelacoesChange={updateRelacoes}
             />
           </div>
 
@@ -2032,8 +2034,6 @@ export default function CharacterSheet() {
         onInsanityRemove={handleRemoveInsanity}
         onInsanityUpdate={handleUpdateInsanity}
         onInsanityInvoke={handleInvokeInsanity}
-        relacoes={character.relacoes}
-        onRelacoesChange={updateRelacoes}
         sanity={character.sanityReserve}
         onGradeChange={handleSanityGradeChange}
         onOpenSanityTest={() => setSanityTestOpen(true)}

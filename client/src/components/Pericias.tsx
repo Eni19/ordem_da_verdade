@@ -1,7 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import anime from 'animejs';
+import { AnimatePresence, motion } from 'framer-motion';
 import { PERICIA_DICE } from '@/utils/dice';
 import { findPericiaDefinition, findPericiaField, type PericiaAttribute } from '@/data/pericias';
+import RelationsSection from './RelationsSection';
+import { ARTE_RELACOES, mascara } from './RelationsArt';
+import type { Relacao } from '@/utils/relacoes';
 
 type AttributeKey = PericiaAttribute;
 
@@ -17,6 +21,8 @@ interface PericiasProps {
   onSetTraining: (id: string, training: number) => void;
   onSetField: (id: string, field: string | undefined) => void;
   onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
+  relacoes: Relacao[];
+  onRelacoesChange: (update: (relacoes: Relacao[]) => Relacao[]) => void;
 }
 
 const ATTRIBUTE_OPTIONS: Array<{ value: AttributeKey; label: string; short: string }> = [
@@ -217,8 +223,19 @@ function PericiaRow({
   );
 }
 
-export default function Pericias({ pericias, onSetTraining, onSetField, onRollPericia }: PericiasProps) {
+export default function Pericias({ pericias, onSetTraining, onSetField, onRollPericia, relacoes, onRelacoesChange }: PericiasProps) {
   const [pendingRoll, setPendingRoll] = useState<PendingPericiaRoll | null>(null);
+  // As relações abrem no mesmo quadro, como outra aba (só pelo botão no fim da lista e pelo voltar)
+  const [vista, setVista] = useState<'pericias' | 'relacoes'>('pericias');
+  const dadosGuardados = relacoes.filter((r) => r.dadoPendente).map((r) => `+d${r.dadoPendente}`);
+
+  const abrirRelacoes = () => {
+    setPendingRoll(null);
+    setVista('relacoes');
+    // no celular o botão fica no fim da lista: sobe até o topo do quadro, onde as relações aparecem
+    const card = containerRef.current;
+    if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
   const half = Math.ceil(pericias.length / 2);
   const columns = [pericias.slice(0, half), pericias.slice(half)];
   const containerRef = useRef<HTMLDivElement>(null);
@@ -293,32 +310,78 @@ export default function Pericias({ pericias, onSetTraining, onSetField, onRollPe
     return () => clearInterval(interval);
   }, []);
 
-  return (
-    <div className="card-occult flex flex-col gap-2" ref={containerRef}>
-      <div className="flex items-center justify-between flex-shrink-0">
-        <h3 className="font-display text-2xl leading-[0.75] text-primary uppercase">Pericias</h3>
-      </div>
+  const verRelacoes = vista === 'relacoes';
 
-      <div>
-        {/* Duas colunas a partir de lg (ordem alfabética desce a 1ª coluna e continua na 2ª); uma no celular */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-0.5 items-start">
-          {columns.map((column, index) => (
-            <div key={index} className="space-y-0.5 min-w-0">
-              {column.map((pericia) => (
-                <PericiaRow
-                  key={pericia.id}
-                  pericia={pericia}
-                  pendingRoll={pendingRoll}
-                  setPendingRoll={setPendingRoll}
-                  isAffected={false}
-                  onSetTraining={onSetTraining}
-                  onSetField={onSetField}
-                  onRollPericia={onRollPericia}
-                />
-              ))}
-            </div>
-          ))}
+  return (
+    <div className="card-occult" ref={containerRef}>
+      <div className="relative">
+        {/* Perícias: ficam no lugar (só invisíveis) enquanto as relações estão abertas, para o quadro não mudar de altura */}
+        <div className={`flex flex-col gap-2 transition-[opacity,visibility] duration-200 ${verRelacoes ? 'opacity-0 invisible' : ''}`}>
+          <div className="flex items-center justify-between flex-shrink-0">
+            <h3 className="font-display text-2xl leading-[0.75] text-primary uppercase">Pericias</h3>
+          </div>
+
+          {/* Duas colunas a partir de lg (ordem alfabética desce a 1ª coluna e continua na 2ª); uma no celular */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-0.5 items-start">
+            {columns.map((column, index) => (
+              <div key={index} className="space-y-0.5 min-w-0">
+                {column.map((pericia) => (
+                  <PericiaRow
+                    key={pericia.id}
+                    pericia={pericia}
+                    pendingRoll={pendingRoll}
+                    setPendingRoll={setPendingRoll}
+                    isAffected={false}
+                    onSetTraining={onSetTraining}
+                    onSetField={onSetField}
+                    onRollPericia={onRollPericia}
+                  />
+                ))}
+                {/* A 2ª coluna tem uma perícia a menos: o espaço que sobra leva às relações */}
+                {index === columns.length - 1 && (
+                  <div className="px-1 py-0.5">
+                    {/* Entrada das relações: a faixa das mãos se apontando (a mesma arte do menu do laço) */}
+                    <button
+                      type="button"
+                      onClick={abrirRelacoes}
+                      className="rel-entrada group"
+                      title={dadosGuardados.length ? `Relações · ${dadosGuardados.join(' ')} no próximo teste` : 'Relações'}
+                    >
+                      <span className="rel-entrada-arte" aria-hidden>
+                        <span className="rel-arte rel-arte-maos" style={mascara(ARTE_RELACOES.horizontal.maos)} />
+                        <span className="rel-arte-brilho">
+                          <span className="rel-arte rel-arte-fio" style={mascara(ARTE_RELACOES.horizontal.fio)} />
+                        </span>
+                      </span>
+                      <span className="rel-entrada-texto font-display text-base uppercase tracking-wide leading-none">Relações</span>
+                      {dadosGuardados.length > 0 && (
+                        <span className="rel-entrada-texto ml-auto px-1 bg-primary text-black font-mono text-[10px] font-bold">
+                          {dadosGuardados.join(' ')}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
+
+        {/* Relações: ocupam o mesmo espaço das perícias (com o limite de 12 laços cabem sem rolar; a rolagem só cobre telas estranhas) */}
+        <AnimatePresence>
+          {verRelacoes && (
+            <motion.div
+              key="relacoes"
+              className="absolute inset-0 overflow-hidden"
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 16 }}
+              transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+            >
+              <RelationsSection relacoes={relacoes} onChange={onRelacoesChange} onVoltar={() => setVista('pericias')} />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

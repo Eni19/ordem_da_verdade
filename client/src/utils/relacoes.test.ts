@@ -1,22 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  RELACAO_LIMITE,
   RELACAO_NOME_MAX,
+  adicionarRelacao,
   criarRelacao,
   efeitosDoGrau,
   grauInfo,
+  definirGrau,
+  desistirDoDado,
   invocarRelacao,
-  liberarRelacao,
-  mudarGrau,
   normalizeRelacoes,
-  novaMissao,
   removerRelacao,
   renomearRelacao,
+  resumoDoGrau,
   rolarMotivar,
   tomarDadosPendentes,
   type Relacao,
 } from './relacoes';
 
-const ana = (extra: Partial<Relacao> = {}): Relacao => ({ id: 'a', nome: 'Ana', grau: 1, usada: false, ...extra });
+const ana = (extra: Partial<Relacao> = {}): Relacao => ({ id: 'a', nome: 'Ana', grau: 1, ...extra });
 
 describe('graus de relação', () => {
   it('cada grau tem o seu dado, um passo acima do anterior', () => {
@@ -42,19 +44,35 @@ describe('graus de relação', () => {
   });
 });
 
+describe('resumo do grau', () => {
+  it('diz em uma linha o que cada grau dá', () => {
+    expect(resumoDoGrau(1)).toBe('+d6');
+    expect(resumoDoGrau(2)).toBe('+d8 · motivar d4+d4');
+    expect(resumoDoGrau(3)).toBe('+d10 · motivar d4+d6');
+    expect(resumoDoGrau(4)).toBe('+d12 · motivar d6+d6 · ação extra');
+  });
+});
+
 describe('lista de relações', () => {
-  it('cria no primeiro grau, livre, com o nome limpo; nome vazio não cria', () => {
+  it('cria no primeiro grau, com o nome limpo; nome vazio não cria', () => {
     expect(criarRelacao('  Ana  ', 'a')).toEqual(ana());
     expect(criarRelacao('   ', 'a')).toBeNull();
     expect(criarRelacao('x'.repeat(RELACAO_NOME_MAX + 10), 'a')?.nome).toHaveLength(RELACAO_NOME_MAX);
   });
 
-  it('o grau sobe e desce só entre Afinidade e Devoção', () => {
-    let lista = [ana()];
-    lista = mudarGrau(lista, 'a', -1);
-    expect(lista[0].grau).toBe(1);
-    lista = mudarGrau(mudarGrau(mudarGrau(mudarGrau(lista, 'a', 1), 'a', 1), 'a', 1), 'a', 1);
-    expect(lista[0].grau).toBe(4);
+  it(`acrescenta no fim, até ${RELACAO_LIMITE} laços`, () => {
+    expect(adicionarRelacao([ana()], ' Bia ', 'b')).toEqual([ana(), { id: 'b', nome: 'Bia', grau: 1 }]);
+    expect(adicionarRelacao([ana()], '  ', 'b')).toBeNull();
+    const cheia = Array.from({ length: RELACAO_LIMITE }, (_, i) => ana({ id: `r${i}` }));
+    expect(adicionarRelacao(cheia, 'Bia', 'b')).toBeNull();
+    expect(adicionarRelacao(cheia.slice(1), 'Bia', 'b')).toHaveLength(RELACAO_LIMITE);
+  });
+
+  it('o slot tocado vira o grau, só entre Afinidade e Devoção', () => {
+    expect(definirGrau([ana()], 'a', 3)[0].grau).toBe(3);
+    expect(definirGrau([ana({ grau: 4 })], 'a', 2)[0].grau).toBe(2);
+    expect(definirGrau([ana()], 'a', 0)[0].grau).toBe(1);
+    expect(definirGrau([ana()], 'a', 7)[0].grau).toBe(4);
   });
 
   it('renomeia e remove só a relação certa', () => {
@@ -65,35 +83,34 @@ describe('lista de relações', () => {
 });
 
 describe('invocar', () => {
-  it('teste: gasta o uso e deixa o dado do grau para o próximo teste', () => {
+  it('teste: deixa o dado do grau para o próximo teste; invocar de novo troca o dado', () => {
     const lista = invocarRelacao([ana({ grau: 3 })], 'a', 'teste');
-    expect(lista).toEqual([ana({ grau: 3, usada: true, dadoPendente: 10 })]);
+    expect(lista).toEqual([ana({ grau: 3, dadoPendente: 10 })]);
+    expect(invocarRelacao(definirGrau(lista!, 'a', 4), 'a', 'teste')).toEqual([ana({ grau: 4, dadoPendente: 12 })]);
   });
 
-  it('ajudar e motivar só gastam o uso (são anunciados na mesa)', () => {
-    expect(invocarRelacao([ana()], 'a', 'ajudar')).toEqual([ana({ usada: true })]);
-    expect(invocarRelacao([ana({ grau: 2 })], 'a', 'motivar')).toEqual([ana({ grau: 2, usada: true })]);
+  it('sem limite na ficha: ajudar e motivar não mudam nada (são anunciados na mesa)', () => {
+    const lista = [ana({ grau: 2 })];
+    expect(invocarRelacao(lista, 'a', 'ajudar')).toBe(lista);
+    expect(invocarRelacao(invocarRelacao(lista, 'a', 'motivar')!, 'a', 'motivar')).toBe(lista);
   });
 
-  it('uma vez por missão, e só benefícios do grau', () => {
-    expect(invocarRelacao([ana({ usada: true })], 'a', 'teste')).toBeNull();
+  it('só benefícios do grau', () => {
     expect(invocarRelacao([ana()], 'a', 'motivar')).toBeNull();
     expect(invocarRelacao([ana({ grau: 3 })], 'a', 'acao-extra')).toBeNull();
     expect(invocarRelacao([ana()], 'x', 'teste')).toBeNull();
   });
 
-  it('o dado pendente entra no teste uma vez só; a relação continua usada', () => {
-    const lista = [ana({ usada: true, dadoPendente: 8 }), { ...ana(), id: 'b', nome: 'Bruno' }];
+  it('o dado pendente entra no teste uma vez só', () => {
+    const lista = [ana({ dadoPendente: 8 }), { ...ana(), id: 'b', nome: 'Bruno' }];
     const { dados, relacoes } = tomarDadosPendentes(lista);
     expect(dados).toEqual([8]);
-    expect(relacoes[0]).toEqual(ana({ usada: true }));
+    expect(relacoes[0]).toEqual(ana());
     expect(tomarDadosPendentes(relacoes).dados).toEqual([]);
   });
 
-  it('liberar devolve o uso (e desiste do dado pendente); nova missão libera todas', () => {
-    expect(liberarRelacao([ana({ usada: true, dadoPendente: 6 })], 'a')).toEqual([ana()]);
-    const lista = [ana({ usada: true, dadoPendente: 6 }), { ...ana(), id: 'b', usada: true }];
-    expect(novaMissao(lista).every((r) => !r.usada && r.dadoPendente === undefined)).toBe(true);
+  it('desistir tira o dado pendente', () => {
+    expect(desistirDoDado([ana({ dadoPendente: 6 })], 'a')).toEqual([ana()]);
   });
 });
 
@@ -105,14 +122,14 @@ describe('carregar', () => {
       normalizeRelacoes([
         { id: 'a', nome: 'Ana', grau: 9, usada: true, dadoPendente: 12 },
         { nome: 'Sem id', grau: 0 },
-        { id: 'c', nome: 'Caio', grau: 2, usada: false, dadoPendente: 8 },
+        { id: 'c', nome: 'Caio', grau: 2, dadoPendente: 'x' },
         { id: 'd', grau: 2 },
         null,
       ]),
     ).toEqual([
-      { id: 'a', nome: 'Ana', grau: 4, usada: true, dadoPendente: 12 },
-      { id: 'relacao-1', nome: 'Sem id', grau: 1, usada: false },
-      { id: 'c', nome: 'Caio', grau: 2, usada: false },
+      { id: 'a', nome: 'Ana', grau: 4, dadoPendente: 12 },
+      { id: 'relacao-1', nome: 'Sem id', grau: 1 },
+      { id: 'c', nome: 'Caio', grau: 2 },
     ]);
   });
 });

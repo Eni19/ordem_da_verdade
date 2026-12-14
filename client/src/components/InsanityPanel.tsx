@@ -9,12 +9,6 @@ import { INSANITY_BACKGROUND, type ThoraxEffect } from './thoraxScene';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { FORCE_LIMIT_MAX_DICE, LAST_GRADE, formatDice, gradeInfo, rollBet, totalDice, type SanityDice, type SanityState } from '@/utils/sanity';
 import SanityReels from './SanityReels';
-import RelationsSection from './RelationsSection';
-import type { Relacao } from '@/utils/relacoes';
-
-// Fobias e manias ficam escondidas por enquanto (pedido do autor, 2026-12-14): as relações
-// ocupam o lugar delas. Os dados continuam na ficha; `true` mostra a seção de volta.
-const MOSTRAR_FOBIAS_E_MANIAS = false;
 
 interface Insanity {
   id: string;
@@ -33,8 +27,6 @@ interface InsanityPanelProps {
   onInsanityRemove: (id: string) => void;
   onInsanityUpdate: (id: string, insanity: Insanity) => void;
   onInsanityInvoke?: (insanity: Insanity, action?: 'fobia-mestre' | 'fobia-jogador' | 'mania-complicacao' | 'mania-influencia') => void;
-  relacoes: Relacao[];
-  onRelacoesChange: (update: (relacoes: Relacao[]) => Relacao[]) => void;
   sanity: SanityState; // Reserva de Sanidade e Grau de Insanidade
   onGradeChange: (steps: number) => void; // ajuste à mão (decisão do mestre)
   onOpenSanityTest: () => void; // janela do teste (sem WebGL)
@@ -59,8 +51,6 @@ export default function InsanityPanel({
   onInsanityRemove,
   onInsanityUpdate,
   onInsanityInvoke,
-  relacoes,
-  onRelacoesChange,
   sanity,
   onGradeChange,
   onOpenSanityTest,
@@ -428,10 +418,7 @@ export default function InsanityPanel({
             )}
           </div>
 
-          <RelationsSection relacoes={relacoes} onChange={onRelacoesChange} />
-
           {/* Insanities Section */}
-          {MOSTRAR_FOBIAS_E_MANIAS && (
           <div>
             <div className="flex items-center justify-between mb-3 border-b-2 border-(--insanity) pb-2">
               <h3 className="font-display text-lg text-(--insanity) uppercase">Fobias e Manias</h3>
@@ -598,7 +585,6 @@ export default function InsanityPanel({
               </div>
             )}
           </div>
-          )}
         </div>
       </div>
     </div>

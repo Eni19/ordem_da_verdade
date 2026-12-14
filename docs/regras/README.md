@@ -32,7 +32,7 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 | [11-alteracoes-e-afinidades](engenharia-reversa/11-alteracoes-e-afinidades.md) | engenharia reversa | Alterações por NEX e perfis de afinidade | Não |
 | [12-rituais](engenharia-reversa/12-rituais.md) | engenharia reversa | Conjuração por pontuação alvo e lista de rituais | Outro sistema (poker) |
 | [13-insanidade](engenharia-reversa/13-insanidade.md) | **autor** | Reserva de Sanidade, Graus de Insanidade, testes de Sanidade e Trauma, Pavor, Forçar o Limite, Ruptura, recuperação | Quase tudo (falta teste de Trauma e Tabela de Traumas) |
-| [14-relacoes](engenharia-reversa/14-relacoes.md) | **autor** | Relações com outras pessoas: 4 graus (Afinidade d6, Vínculo d8, Conexão d10, Devoção d12), invocar uma vez por missão | **Sim** (só o dado no próprio teste é automático; o resto é aviso para a mesa) |
+| [14-relacoes](engenharia-reversa/14-relacoes.md) | **autor** | Relações com outras pessoas: 4 graus (Afinidade d6, Vínculo d8, Conexão d10, Devoção d12), invocar uma vez por missão (a ficha não conta) | **Sim** (só o dado no próprio teste é automático; o resto é aviso para a mesa) |
 
 ## Glossário de termos do livro
 
