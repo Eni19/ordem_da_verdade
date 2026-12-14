@@ -173,7 +173,7 @@
 /* ---------- caderno do investigador (NotebookPanel) ----------
    Página escura pautada em vermelho fraco, com a linha de margem; as pautas rolam junto com o
    texto (background-attachment: local) e batem com a altura da linha (--nb-line). */
-.eq-notebook { --nb-line: 28px; --nb-margin: 2.6rem; }
+.eq-notebook { --nb-line: 30px; --nb-margin: 2.8rem; }
 .eq-notebook-head {
   position: relative;
   display: flex;
@@ -185,8 +185,8 @@
   padding: 0.6rem 0.75rem 0.55rem;
 }
 .eq-notebook-art {
-  width: 4.25rem;
-  margin: -1.6rem 0 -0.4rem -0.2rem;
+  width: 5.5rem;
+  margin: -2rem 0 -0.5rem -0.2rem;
   transform: rotate(-8deg);
   filter: drop-shadow(0 6px 8px rgb(0 0 0 / 0.85));
   pointer-events: none;
@@ -211,14 +211,14 @@
 .eq-notebook-text {
   display: block;
   width: 100%;
-  height: calc(var(--nb-line) * 11 + 0.75rem);
+  height: calc(var(--nb-line) * 16 + 0.75rem);
   resize: vertical;
   min-height: calc(var(--nb-line) * 5);
   border: 0;
   outline: none;
   padding: 0.75rem 0.85rem 0 var(--nb-margin);
   font-family: 'Roboto Mono', ui-monospace, monospace;
-  font-size: 0.875rem;
+  font-size: 0.95rem;
   line-height: var(--nb-line);
   color: #f4ecec;
   caret-color: var(--primary);
@@ -243,8 +243,8 @@
 .eq-notebook-meter > span[data-full] { background: var(--primary); box-shadow: 0 0 8px var(--primary); }
 @media (max-width: 640px) {
   .eq-notebook { --nb-margin: 2rem; }
-  .eq-notebook-art { width: 3.4rem; margin-top: -1.2rem; }
-  .eq-notebook-text { height: calc(var(--nb-line) * 9 + 0.75rem); font-size: 16px; } /* 16px: o iPhone não dá zoom ao focar */
+  .eq-notebook-art { width: 4.25rem; margin-top: -1.5rem; }
+  .eq-notebook-text { height: calc(var(--nb-line) * 13 + 0.75rem); font-size: 16px; } /* 16px: o iPhone não dá zoom ao focar */
 }
 
 /* ---------- mochila livre (FreeBag) ---------- */

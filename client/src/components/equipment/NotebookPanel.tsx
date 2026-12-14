@@ -4,10 +4,10 @@
 // (campo `caderno`) NOTEBOOK_COMMIT_MS depois da última tecla, ao sair da caixa ou ao fechar a
 // aba. Assim cada tecla redesenha só o caderno, não a ficha inteira (que é pesada no celular).
 // O auto-save da ficha continua como sempre (2 s depois da última mudança da ficha).
-// O limite (NOTEBOOK_MAX) é aplicado aqui e de novo ao carregar a ficha.
+// Os limites (NOTEBOOK_MAX caracteres, NOTEBOOK_MAX_LINES linhas) valem aqui e de novo ao carregar a ficha.
 
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { NOTEBOOK_MAX } from '@/utils/notebook';
+import { NOTEBOOK_MAX, NOTEBOOK_MAX_LINES, clampNotebook, notebookLines } from '@/utils/notebook';
 
 /** Espera depois da última tecla antes de passar o texto para a ficha. */
 export const NOTEBOOK_COMMIT_MS = 400;
@@ -42,15 +42,16 @@ const NotebookPanel = forwardRef<HTMLTextAreaElement, NotebookPanelProps>(functi
   useEffect(() => flush, []);
 
   const write = (text: string) => {
-    const next = text.slice(0, NOTEBOOK_MAX);
+    const next = clampNotebook(text);
     setDraft(next);
     pending.current = next;
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(flush, NOTEBOOK_COMMIT_MS);
   };
 
-  const used = draft.length / NOTEBOOK_MAX;
-  const lines = draft ? draft.split('\n').length : 0;
+  const lines = notebookLines(draft);
+  // o medidor mostra o que estiver mais perto do fim: caracteres ou linhas
+  const used = Math.max(draft.length / NOTEBOOK_MAX, lines / NOTEBOOK_MAX_LINES);
   const saving = pending.current !== null;
 
   return (
@@ -60,7 +61,7 @@ const NotebookPanel = forwardRef<HTMLTextAreaElement, NotebookPanelProps>(functi
         <img src="/itens/equipamento/caderno-do-investigador.webp" alt="" draggable={false} className="eq-notebook-art" />
         <div className="min-w-0 flex-1">
           <div className="font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-primary">Anotações</div>
-          <div className="font-display text-2xl uppercase leading-[0.9] text-white sm:text-3xl">Caderno do investigador</div>
+          <div className="font-display text-3xl uppercase leading-[0.9] text-white sm:text-4xl">Caderno do investigador</div>
         </div>
       </header>
 
@@ -80,11 +81,14 @@ const NotebookPanel = forwardRef<HTMLTextAreaElement, NotebookPanelProps>(functi
       </div>
 
       <footer className="eq-notebook-foot">
-        <span className={saving ? 'text-primary' : 'text-white/35'}>{saving ? 'Escrevendo…' : lines ? `${lines} ${lines === 1 ? 'linha' : 'linhas'}` : 'Página em branco'}</span>
+        <span className={saving ? 'text-primary' : 'text-white/35'}>{saving ? 'Escrevendo…' : lines ? 'Anotado' : 'Página em branco'}</span>
         <span className="eq-notebook-meter" aria-hidden>
           <span style={{ width: `${Math.min(100, used * 100)}%` }} data-full={used > 0.95 ? '' : undefined} />
         </span>
-        <span className={used > 0.95 ? 'text-primary' : 'text-white/35'}>
+        <span className={lines / NOTEBOOK_MAX_LINES > 0.95 ? 'text-primary' : 'text-white/35'} title="Linhas usadas">
+          {lines} / {NOTEBOOK_MAX_LINES} linhas
+        </span>
+        <span className={draft.length / NOTEBOOK_MAX > 0.95 ? 'text-primary' : 'text-white/35'} title="Caracteres usados">
           {draft.length} / {NOTEBOOK_MAX}
         </span>
       </footer>
