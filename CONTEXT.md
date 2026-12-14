@@ -41,7 +41,7 @@ Navegador (React SPA)
 
 ## 3. Glossário do domínio (regras implementadas)
 
-> Fonte de verdade das regras implementadas = o código em `client/src/utils/`. Fonte das regras desejadas = livros em `docs/`: todas separadas por tema em `docs/regras/engenharia-reversa/` — textos do próprio autor (vigentes: `02-pericias`, `13-insanidade`) e o livro "engenharia reversa do Ordem 2" (índice, precedência, glossário e divergências em `docs/regras/README.md`).
+> Fonte de verdade das regras implementadas = o código em `client/src/utils/`. Fonte das regras desejadas = livros em `docs/`: todas separadas por tema em `docs/regras/engenharia-reversa/` — textos do próprio autor (vigentes: `02-pericias`, `13-insanidade`, `14-relacoes`) e o livro "engenharia reversa do Ordem 2" (índice, precedência, glossário e divergências em `docs/regras/README.md`).
 >
 > **Visão geral do sistema-alvo** (engenharia reversa): personagem tem 3 atributos e 20 perícias em dados (d4–d12, "passos"); um teste rola atributo + perícia e usa o maior (RA) e o menor (RB) resultado; nível 1–10 em 4 patamares libera Treinamentos (habilidades Base → Aprimorado → Máximo); perfil psicológico + vocação dão as habilidades iniciais; PV/PD crescem por nível e por NEX; o NEX (0–99%) libera poderes de elemento, alterações e, aos 50%, uma afinidade (Sangue, Morte, Conhecimento, Energia); rituais acumulam pontuação alvo com testes de Ocultismo. Do sistema do autor: as 21 perícias têm atributo-base fixo, e Aptidão/Ofício têm um campo escolhido por personagem, e a insanidade usa uma **Reserva de Sanidade** de dados apostados contra um Dado de Horror, com 6 graus (8d4 → 3d20), Pavor ao falhar e teste de Trauma ao zerar a Determinação. A ficha atual mistura isso com regras do Codex Veritatis (pavor, ferimentos, defesa ativa, conjuração por poker).
 
@@ -75,6 +75,12 @@ Barra "Determinação" (o campo no código ainda se chama `sanity`). Custo de ha
 - **Forçar o Limite**: ≤ 2 dados, 1× por cena (`forcedLimitThisScene`, zera na nova cena), +1 grau e soma a reserva nova; impossível no último grau.
 - **Descanso longo**: +⌈cheia ÷ 3⌉ dados do grau, sem passar do total de dados da capacidade. **Fim da investigação**: reserva cheia do grau atual (os dados de outros tamanhos saem).
 - Grau ajustável à mão no painel (decisão narrativa do mestre).
+
+### Relações (`relacoes`, `utils/relacoes.ts`, tabela em `data/relacoes.ts`)
+Regra do autor em `docs/regras/engenharia-reversa/14-relacoes.md`. Seção do painel de insanidade (`components/RelationsSection.tsx`), no lugar de Fobias e Manias, que ficam escondidas por enquanto (`MOSTRAR_FOBIAS_E_MANIAS` em `InsanityPanel.tsx`; os dados continuam na ficha).
+- **Graus** (− / + à mão): 1 Afinidade d6 · 2 Vínculo d8 · 3 Conexão d10 · 4 Devoção d12. Os benefícios acumulam: +dado no teste ligado à pessoa e Ajudar (+dado no teste dela) em todos; Motivar a partir do Vínculo (2d4, 1d4 + 1d6, 2d6 PD para a pessoa); ação extra com a pessoa em perigo só na Devoção. Laços negativos usam a mesma tabela (a ficha não distingue).
+- **Invocar** ("Usar relação"): um benefício do grau, **uma vez por missão** (`usada`). Só o **+dado no meu teste** é automático: o dado fica em `dadoPendente` e entra no próximo teste de perícia ou de arma (`takePendingBonusDice`, junto com os dados do ímpeto); "desistir" devolve o uso antes de rolar. Ajudar, Motivar (rola os dados e mostra o total) e Ação extra só mostram um carimbo animado sobre o cartão, para anunciar na mesa.
+- **Liberar** devolve o uso de uma relação; **Nova missão** libera todas (não está ligado ao "Fim da investigação": falta confirmar que missão = investigação).
 
 ### Esperança (removida)
 Retirada da ficha em 2026-12-10 (pedido do autor): sem contador, sem tabela de usos e sem ganho ao invocar insanidades. Fichas antigas ainda trazem `hope`; o carregamento ignora o campo (o banco continua guardando o que já existe).
@@ -169,7 +175,8 @@ CharacterData {
   inventory: InventoryItem[];  mainContainer?: 'bolsos'|'mochila_simples'|'mochila_tatica'|'mala';  // 'mochila_militar' antiga vira 'mala' ao carregar
   caderno: string;                                                    // caderno do investigador: anotações livres, até 4000 caracteres e 100 linhas (sem o campo: '')
   weapons: Weapon[];
-  insanities: { id, name, description, type, compulsoes? }[];
+  insanities: { id, name, description, type, compulsoes? }[];          // seção escondida no painel por enquanto
+  relacoes: { id, nome, grau /* 1–4 */, usada, dadoPendente? /* faces */ }[];  // normalizeRelacoes ao carregar (sem o campo: [])
   pavor: { active, source: 'fobia'|'insanidade'|'sanidade', die?, sceneUsed? };
   paranormalPowers: { id, name, description }[];
   rituals: { id, versions: RitualVersion[], activeVersion }[];

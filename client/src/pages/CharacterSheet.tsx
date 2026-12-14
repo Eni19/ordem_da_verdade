@@ -82,6 +82,7 @@ import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
 import { normalizeNotebook } from '@/utils/notebook';
+import { normalizeRelacoes, tomarDadosPendentes, type Relacao } from '@/utils/relacoes';
 import { OUTSIDE_BAG_BLOCK, equipWeaponInHand } from '@/utils/equipment';
 import {
   INSANITY_DIE_FONT,
@@ -278,6 +279,8 @@ interface CharacterData {
   caderno: string;
   weapons: Weapon[];
   insanities: Insanity[];
+  /** Relações com outras pessoas (utils/relacoes): grau, uso na missão e dado pendente. */
+  relacoes: Relacao[];
   paranormalPowers: ParanormalPower[];
   rituals: Ritual[];
   pavor: Pavor;
@@ -348,6 +351,7 @@ const createDefaultCharacter = (): CharacterData => ({
   caderno: '',
   weapons: [],
   insanities: [],
+  relacoes: [],
   paranormalPowers: [],
   rituals: [],
   pavor: { active: false, source: 'insanidade' },
@@ -693,12 +697,17 @@ export default function CharacterSheet() {
   const retaliationRank = (c: CharacterData) =>
     c.profile.id === 'executor' ? getAbilityRank(c.skills, 'executor.retaliacao') : null;
 
-  // Dados comprados com ímpeto entram no próximo teste
+  // Dados comprados com ímpeto e dados de relações invocadas entram no próximo teste
   const takePendingBonusDice = (): number[] => {
     const pending = character.profile.pendingBonusDice;
     if (pending.length) updateProfile((p) => ({ ...p, pendingBonusDice: [] }));
-    return pending;
+    const relacaoDados = tomarDadosPendentes(character.relacoes).dados;
+    if (relacaoDados.length) setCharacter((prev) => ({ ...prev, relacoes: tomarDadosPendentes(prev.relacoes).relacoes }));
+    return [...pending, ...relacaoDados];
   };
+
+  const updateRelacoes = (update: (relacoes: Relacao[]) => Relacao[]) =>
+    setCharacter((prev) => ({ ...prev, relacoes: update(prev.relacoes) }));
 
   const diceProfileTools: DiceProfileTools | undefined =
     character.profile.id === 'executor'
@@ -1631,6 +1640,7 @@ export default function CharacterSheet() {
             normalizeWeapon(weapon, (a) => normalizeAttributeKey(typeof a === 'string' ? a : undefined) ?? 'físico'))
         : base.weapons,
       insanities: Array.isArray(data.insanities) ? data.insanities : base.insanities,
+      relacoes: normalizeRelacoes(data.relacoes),
       paranormalPowers: Array.isArray(data.paranormalPowers) ? data.paranormalPowers : base.paranormalPowers,
       attributes: {
         físico: resolveAttributeDie('físico') ?? base.attributes.físico,
@@ -2022,6 +2032,8 @@ export default function CharacterSheet() {
         onInsanityRemove={handleRemoveInsanity}
         onInsanityUpdate={handleUpdateInsanity}
         onInsanityInvoke={handleInvokeInsanity}
+        relacoes={character.relacoes}
+        onRelacoesChange={updateRelacoes}
         sanity={character.sanityReserve}
         onGradeChange={handleSanityGradeChange}
         onOpenSanityTest={() => setSanityTestOpen(true)}

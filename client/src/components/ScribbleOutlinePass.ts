@@ -196,6 +196,11 @@ export class ScribbleOutlinePass extends Pass {
     this.quad.render(renderer)
   }
 
+  /** Materiais do passe, para compilar os shaders antes do primeiro quadro (compileAsync) */
+  warmUpMaterials() {
+    return [this.material, this.maskMaterial]
+  }
+
   dispose() {
     this.mask.dispose()
     this.maskMaterial.dispose()

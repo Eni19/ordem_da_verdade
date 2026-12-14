@@ -1,14 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, Trash2, Plus } from 'lucide-react';
 import anime from 'animejs';
 import TextMorph from './TextMorph';
 import ReserveChest from './ReserveChest';
 import HeartMenu, { type RecoverKind } from './HeartMenu';
 import { AnimatePresence, motion } from 'framer-motion';
-import type { ThoraxEffect } from './thoraxScene';
+import { INSANITY_BACKGROUND, type ThoraxEffect } from './thoraxScene';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { FORCE_LIMIT_MAX_DICE, LAST_GRADE, formatDice, gradeInfo, rollBet, totalDice, type SanityDice, type SanityState } from '@/utils/sanity';
 import SanityReels from './SanityReels';
+import RelationsSection from './RelationsSection';
+import type { Relacao } from '@/utils/relacoes';
+
+// Fobias e manias ficam escondidas por enquanto (pedido do autor, 2026-12-14): as relações
+// ocupam o lugar delas. Os dados continuam na ficha; `true` mostra a seção de volta.
+const MOSTRAR_FOBIAS_E_MANIAS = false;
 
 interface Insanity {
   id: string;
@@ -27,6 +33,8 @@ interface InsanityPanelProps {
   onInsanityRemove: (id: string) => void;
   onInsanityUpdate: (id: string, insanity: Insanity) => void;
   onInsanityInvoke?: (insanity: Insanity, action?: 'fobia-mestre' | 'fobia-jogador' | 'mania-complicacao' | 'mania-influencia') => void;
+  relacoes: Relacao[];
+  onRelacoesChange: (update: (relacoes: Relacao[]) => Relacao[]) => void;
   sanity: SanityState; // Reserva de Sanidade e Grau de Insanidade
   onGradeChange: (steps: number) => void; // ajuste à mão (decisão do mestre)
   onOpenSanityTest: () => void; // janela do teste (sem WebGL)
@@ -51,6 +59,8 @@ export default function InsanityPanel({
   onInsanityRemove,
   onInsanityUpdate,
   onInsanityInvoke,
+  relacoes,
+  onRelacoesChange,
   sanity,
   onGradeChange,
   onOpenSanityTest,
@@ -66,6 +76,10 @@ export default function InsanityPanel({
   pavorSource,
 }: InsanityPanelProps) {
   const grade = gradeInfo(sanity.grade);
+  // a cor tema da aba (--insanity) segue o fundo do quadro (em teste: vermelho da íris com o olho)
+  useLayoutEffect(() => {
+    document.documentElement.dataset.fundoInsanidade = INSANITY_BACKGROUND;
+  }, []);
   // Teste de sanidade: primeiro escolhe os dados tocando neles no tórax, depois rola
   const [selecting, setSelecting] = useState(false);
   const [bet, setBet] = useState<SanityDice>({});
@@ -149,6 +163,21 @@ export default function InsanityPanel({
     if (sanityTestRequest) startTest();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sanityTestRequest]);
+  // O tórax (WebGL, shaders, textura) só monta depois que o painel termina de deslizar;
+  // montado junto, ele travava a animação de abrir e o painel aparecia já aberto.
+  // Enquanto isso (e enquanto os shaders compilam), a prévia (.chest-loading: o fluido escuro de onde a
+  // formação começa) ocupa o quadro; ela sai depois que o canvas apareceu por cima.
+  const [chestMounted, setChestMounted] = useState(false);
+  const [chestPreview, setChestPreview] = useState(true);
+  useEffect(() => {
+    if (!isOpen) {
+      setChestMounted(false);
+      setChestPreview(true);
+      return;
+    }
+    const mount = window.setTimeout(() => setChestMounted(true), 320);
+    return () => window.clearTimeout(mount);
+  }, [isOpen]);
   useEffect(() => {
     if (!isOpen) {
       setSelecting(false);
@@ -206,10 +235,11 @@ export default function InsanityPanel({
 
       {/* Panel */}
       <div
-        className={`h-full bg-black overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-black [&::-webkit-scrollbar-thumb]:bg-(--insanity) [&::-webkit-scrollbar-thumb]:rounded-full [scrollbar-width:thin] [scrollbar-color:var(--insanity)_black] transition-all duration-300 pointer-events-auto ${
-          isOpen ? 'w-[85vw] sm:w-[34rem] border-l-2 border-(--insanity)' : 'w-0 border-l-0'
+        className={`h-full bg-black overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-black [&::-webkit-scrollbar-thumb]:bg-(--insanity) [&::-webkit-scrollbar-thumb]:rounded-full [scrollbar-width:thin] [scrollbar-color:var(--insanity)_black] w-[85vw] sm:w-[34rem] border-l-2 border-(--insanity) transition-[translate,visibility] duration-300 pointer-events-auto ${
+          isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
         }`}
       >
+        {/* desliza com translate (só composição, sem refazer o layout a cada quadro) */}
         <div className="p-4 space-y-6">
           {/* Insanidade: um bloco só — grau, tórax com a reserva em 3D e os comandos colados nele */}
           <div
@@ -244,9 +274,10 @@ export default function InsanityPanel({
               </div>
             </div>
 
-            {/* Tórax (só monta com o painel aberto) */}
-            <div className="relative w-full aspect-square overflow-hidden">
-              {isOpen && (
+            {/* Tórax (só monta com o painel aberto e parado) */}
+            <div className="relative w-full aspect-square overflow-hidden bg-[#060506]">
+              {(chestPreview || !webgl) && isOpen && <div className="chest-loading absolute inset-0" aria-hidden />}
+              {chestMounted && (
                 <ReserveChest
                   sanity={sanity}
                   pavorActive={!!pavorDie}
@@ -254,6 +285,7 @@ export default function InsanityPanel({
                   selecting={selecting}
                   onSelectionChange={setBet}
                   onWebglChange={setWebgl}
+                  onReady={() => window.setTimeout(() => setChestPreview(false), 700)}
                   menuOpen={heartMenu || !!reading}
                   onHeartClick={() => !busy && setHeartMenu(true)}
                   effect={effect}
@@ -396,7 +428,10 @@ export default function InsanityPanel({
             )}
           </div>
 
+          <RelationsSection relacoes={relacoes} onChange={onRelacoesChange} />
+
           {/* Insanities Section */}
+          {MOSTRAR_FOBIAS_E_MANIAS && (
           <div>
             <div className="flex items-center justify-between mb-3 border-b-2 border-(--insanity) pb-2">
               <h3 className="font-display text-lg text-(--insanity) uppercase">Fobias e Manias</h3>
@@ -563,6 +598,7 @@ export default function InsanityPanel({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
     </div>

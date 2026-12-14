@@ -18,6 +18,8 @@ interface ReserveChestProps {
   effect?: { id: number; kind: ThoraxEffect } | null;
   onEffectPeak?: (kind: ThoraxEffect) => void;
   onEffectEnd?: (kind: ThoraxEffect) => void;
+  /** O tórax desenhou o primeiro quadro (a prévia do painel pode sair) */
+  onReady?: () => void;
 }
 
 export default function ReserveChest({
@@ -32,7 +34,10 @@ export default function ReserveChest({
   effect = null,
   onEffectPeak,
   onEffectEnd,
+  onReady,
 }: ReserveChestProps) {
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
   const fxRef = useRef({ onEffectPeak, onEffectEnd });
   fxRef.current = { onEffectPeak, onEffectEnd };
   const heartRef = useRef(onHeartClick);
@@ -45,7 +50,7 @@ export default function ReserveChest({
 
   useEffect(() => {
     if (!hostRef.current) return;
-    const scene = createThoraxScene(hostRef.current);
+    const scene = createThoraxScene(hostRef.current, { onShown: () => readyRef.current?.() });
     if (!scene) {
       setWebgl(false);
       onWebglChange?.(false);

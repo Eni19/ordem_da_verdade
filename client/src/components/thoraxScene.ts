@@ -1,6 +1,7 @@
 // Reserva de Sanidade em three.js: a imagem do tórax do autor (public/insanity/torax.jpg,
 // coração dentro da caixa torácica) é o fundo do quadro de insanidade, desenhada por um shader
-// próprio, e os dados da reserva giram em 3D em volta do coração.
+// próprio, e os dados da reserva giram em 3D em volta do coração. Em teste: o olho no lugar do
+// tórax (ver BACKGROUNDS logo abaixo; a pupila faz o papel do coração).
 //
 // Fundo (efeitos sobre a imagem, como no cérebro do perfil):
 // - o coração bate (mais rápido a cada grau) e os vasos amarelos acendem no ritmo;
@@ -28,10 +29,43 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { DEFAULT_DIE_CONFIG, DIE_CONFIG, prepareDieGeometry } from '@/components/HoloDie';
 import { ScribbleOutlinePass } from '@/components/ScribbleOutlinePass';
 
-export const THORAX_IMAGE = '/insanity/torax.jpg';
+// Fundo do quadro. EM TESTE: o olho (public/insanity/olho.jpg) no lugar do tórax, com a cor tema
+// da aba no verde-azulado do olho (index.css, :root[data-fundo-insanidade='olho']).
+// Para voltar ao tórax (e ao rosa), troque ACTIVE_BACKGROUND para 'torax'. Para comparar sem mexer
+// no código, abra a ficha com ?fundo=torax ou ?fundo=olho na URL.
+// "heart" é o ponto que bate, recebe o toque, o destaque do menu do coração e os dados apostados
+// (uv, y para baixo): no tórax, o coração (medido nos pixels vermelhos); no olho, a pupila (nos pretos).
+// "orbit" é o caminho dos dados: centro (uv), meia-largura e meia-altura (fração do quadro, antes de
+// encolher para caber), inclinação em graus (positivo = anti-horário) e cantos (0 = elipse; 1 = em ponta,
+// como o contorno das pálpebras).
+interface OrbitShape {
+  center: { x: number; y: number };
+  width: number;
+  height: number;
+  tilt: number;
+  corner: number;
+}
+const BACKGROUNDS: Record<'torax' | 'olho', { image: string; heart: { x: number; y: number }; orbit: OrbitShape }> = {
+  torax: {
+    image: '/insanity/torax.jpg',
+    heart: { x: 0.5, y: 0.515 },
+    orbit: { center: { x: 0.5, y: 0.515 }, width: 0.36, height: 0.3, tilt: 0, corner: 0 },
+  },
+  olho: {
+    image: '/insanity/olho.jpg',
+    heart: { x: 0.535, y: 0.36 },
+    // amêndoa como a abertura do olho na imagem: canto esquerdo (fora do quadro) mais alto que o direito,
+    // a pupila na parte de cima, como a íris dentro das pálpebras. Cantos acima de ~1.3 viram bico e os
+    // dados dos dois lados do canto se encostam
+    orbit: { center: { x: 0.5, y: 0.45 }, width: 0.46, height: 0.32, tilt: -12, corner: 1.2 },
+  },
+};
+type BackgroundName = keyof typeof BACKGROUNDS;
+const ACTIVE_BACKGROUND: BackgroundName = 'olho';
+const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fundo') : null;
+/** Fundo em uso nesta página; o painel o põe em <html data-fundo-insanidade> para a cor tema seguir */
+export const INSANITY_BACKGROUND: BackgroundName = asked && asked in BACKGROUNDS ? (asked as BackgroundName) : ACTIVE_BACKGROUND;
 const LABEL_FONT = "'Cinzel', serif"; // mesma fonte do dado de insanidade (INSANITY_DIE_FONT)
-// centro do coração na imagem (uv, y para baixo), medido nos pixels vermelhos
-const HEART_CENTER = { x: 0.5, y: 0.515 };
 
 export type ThoraxEffect = 'test' | 'force' | 'denied';
 
@@ -63,16 +97,18 @@ const FALLBACK_ACCENT = '#ff06ab';
 const insanityAccent = () =>
   (typeof document !== 'undefined' && getComputedStyle(document.documentElement).getPropertyValue('--insanity').trim()) || FALLBACK_ACCENT;
 
-// Em teste: todos os dados no amarelo neon #eaff00 (tórax, contorno em rabisco, rolos e janela do teste).
+// Em teste: todos os dados numa cor só, que segue o fundo (tórax, contorno em rabisco, rolos e janela do teste):
+// com o tórax, amarelo neon #eaff00; com o olho, o vermelho da íris #e81838 (medido na imagem), par do
+// verde-azulado da cor tema.
 // Cores por tamanho de antes: d4 #c8ff3a, d6 #ff06ab, d8 #ff1744, d10 #3dfcff, d12 #ffb13d, d20 #f4f0ff
-const DICE_YELLOW = '#eaff00';
+const DICE_COLOR = INSANITY_BACKGROUND === 'olho' ? '#e81838' : '#eaff00';
 export const DIE_NEON: Record<number, string> = {
-  4: DICE_YELLOW,
-  6: DICE_YELLOW,
-  8: DICE_YELLOW,
-  10: DICE_YELLOW,
-  12: DICE_YELLOW,
-  20: DICE_YELLOW,
+  4: DICE_COLOR,
+  6: DICE_COLOR,
+  8: DICE_COLOR,
+  10: DICE_COLOR,
+  12: DICE_COLOR,
+  20: DICE_COLOR,
 };
 
 const vertexShader = /* glsl */ `
@@ -141,19 +177,26 @@ const fragmentShader = /* glsl */ `
     float t = uTime;
 
     // ---------- formação (holo-formation): fluido marmorizado que se desfaz por profundidade ----------
-    vec2 p = uv * 1.6;
-    vec2 q = vec2(fbm(p * 1.8 + vec2(0.0, t * 0.05)), fbm(p * 1.8 + vec2(5.2, 1.3) - t * 0.04));
-    vec2 r = vec2(fbm(p * 2.2 + 3.5 * q + vec2(1.7, 9.2) + t * 0.06), fbm(p * 2.2 + 3.5 * q + vec2(8.3, 2.8) - t * 0.05));
-    float n = fbm(p * 2.6 + 3.0 * r);
-    vec3 still = img(uv);
-    float near = max(heartOf(still), boneOf(still) * 0.6);
-    float far = clamp(length(uv - uHeart) * 1.5, 0.0, 1.0);
-    float depth = mix(0.3 + 0.65 * far, 0.05 + 0.25 * far, near);
-    float front = uForm * 1.4 - 0.2 - (n - 0.5) * 0.45;
-    float band = mix(0.1, 0.2, near);
-    float formed = smoothstep(depth - band, depth + band, front);
-    float fedge = 1.0 - abs(formed * 2.0 - 1.0);
-    uv += (r - 0.5) * 0.38 * (1.0 - formed) * (1.0 - formed);
+    // o fluido (cinco fbm por pixel) só é calculado enquanto a formação acontece
+    float formed = 1.0;
+    float fedge = 0.0;
+    float n = 0.5;
+    vec2 r = vec2(0.5);
+    if (uForm < 1.0) {
+      vec2 p = uv * 1.6;
+      vec2 q = vec2(fbm(p * 1.8 + vec2(0.0, t * 0.05)), fbm(p * 1.8 + vec2(5.2, 1.3) - t * 0.04));
+      r = vec2(fbm(p * 2.2 + 3.5 * q + vec2(1.7, 9.2) + t * 0.06), fbm(p * 2.2 + 3.5 * q + vec2(8.3, 2.8) - t * 0.05));
+      n = fbm(p * 2.6 + 3.0 * r);
+      vec3 still = img(uv);
+      float near = max(heartOf(still), boneOf(still) * 0.6);
+      float far = clamp(length(uv - uHeart) * 1.5, 0.0, 1.0);
+      float depth = mix(0.3 + 0.65 * far, 0.05 + 0.25 * far, near);
+      float front = uForm * 1.4 - 0.2 - (n - 0.5) * 0.45;
+      float band = mix(0.1, 0.2, near);
+      formed = smoothstep(depth - band, depth + band, front);
+      fedge = 1.0 - abs(formed * 2.0 - 1.0);
+      uv += (r - 0.5) * 0.38 * (1.0 - formed) * (1.0 - formed);
+    }
 
     // ---------- rasgos por faixa (glitch dos olhos) ----------
     float row = floor(uv.y * 110.0);
@@ -229,6 +272,10 @@ const fragmentShader = /* glsl */ `
     col *= 0.45 + 0.55 * smoothstep(0.85, 0.35, length(vUv - 0.5));
 
     // ---------- composição da formação ----------
+    if (formed >= 1.0) {
+      gl_FragColor = vec4(pow(max(col, 0.0), vec3(2.2)), 1.0);
+      return;
+    }
     float veins = smoothstep(0.6, 1.0, sin(n * 24.0 + r.x * 6.0) * 0.5 + 0.5);
     vec3 holo = mix(film(n * 1.4 + r.y * 0.8 + t * 0.04), vec3(1.0, 0.09, 0.27), 0.12);
     vec3 ink = vec3(0.03, 0.025, 0.04);
@@ -266,7 +313,7 @@ interface DieObject {
 
 const GRADE_BPM = [58, 68, 80, 94, 110, 132];
 
-export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
+export function createThoraxScene(host: HTMLElement, opts: { onShown?: () => void } = {}): ThoraxScene | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -276,16 +323,57 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
   renderer.setClearColor(0x060506, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   host.appendChild(renderer.domElement);
-  Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block' });
+  // nasce transparente e aparece sobre a prévia do painel (.chest-loading) no primeiro quadro
+  Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block', opacity: '0', transition: 'opacity 0.5s ease-out' });
+  let shown = false;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   const camZ = 6;
+  const RING_Z = 1.2; // o anel de dados fica um pouco à frente do fundo
   camera.position.set(0, 0, camZ);
 
   // ---------- fundo ----------
+  const { image: backgroundImage, heart: HEART_CENTER, orbit: ORBIT } = BACKGROUNDS[INSANITY_BACKGROUND];
+  // caminho dos dados, amostrado uma vez em unidades de "view" (ver o laço): os dados andam por
+  // distância percorrida, não por ângulo, para ficarem espaçados por igual mesmo perto dos cantos em ponta
+  const orbitPath = (() => {
+    const N = 192;
+    const cos = Math.cos(THREE.MathUtils.degToRad(ORBIT.tilt));
+    const sin = Math.sin(THREE.MathUtils.degToRad(ORBIT.tilt));
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const along: number[] = [0];
+    for (let i = 0; i < N; i++) {
+      const t = (i / N) * Math.PI * 2;
+      const s = Math.sin(t);
+      const x0 = ORBIT.width * Math.cos(t);
+      const y0 = ORBIT.height * s * Math.pow(Math.abs(s), ORBIT.corner);
+      xs.push(x0 * cos - y0 * sin);
+      ys.push(x0 * sin + y0 * cos);
+      if (i > 0) along.push(along[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]));
+    }
+    const length = along[N - 1] + Math.hypot(xs[0] - xs[N - 1], ys[0] - ys[N - 1]);
+    along.push(length);
+    return { N, xs, ys, along, length, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  })();
+  // ponto do caminho no parâmetro "angle" (uma volta = 2π), na escala dada
+  const orbitAt = (angle: number, scale: number, out: THREE.Vector3) => {
+    const { N, xs, ys, along, length } = orbitPath;
+    const u = (((angle / (Math.PI * 2)) % 1) + 1) % 1 * length;
+    let lo = 0;
+    let hi = N;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (along[mid] <= u) lo = mid;
+      else hi = mid;
+    }
+    const f = (u - along[lo]) / Math.max(1e-9, along[lo + 1] - along[lo]);
+    const next = (lo + 1) % N;
+    return out.set((xs[lo] + (xs[next] - xs[lo]) * f) * scale, (ys[lo] + (ys[next] - ys[lo]) * f) * scale, 0);
+  };
   // valores crus em sRGB: o shader classifica as cores da imagem como elas aparecem
-  const colorTex = new THREE.TextureLoader().load(THORAX_IMAGE);
+  const colorTex = new THREE.TextureLoader().load(backgroundImage);
   colorTex.colorSpace = THREE.NoColorSpace;
   colorTex.minFilter = THREE.LinearFilter;
   colorTex.generateMipmaps = false;
@@ -309,11 +397,12 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
   scene.add(bg);
 
   // contorno em rabisco na cor dos dados (em teste: amarelo neon); antes seguia a cor tema, insanityAccent()
-  const OUTLINE_ACCENT = new THREE.Color(DICE_YELLOW).convertLinearToSRGB();
+  const OUTLINE_ACCENT = new THREE.Color(DICE_COLOR).convertLinearToSRGB();
   // ---------- pós: contorno em rabisco nos dados (skill scribble-outline) ----------
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new OutputPass());
+  const outputPass = new OutputPass();
+  composer.addPass(outputPass);
   const outline = new ScribbleOutlinePass(scene, camera, {
     // o passe roda depois do OutputPass: a cor vai em valores de tela (sRGB)
     color: OUTLINE_ACCENT,
@@ -335,13 +424,17 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
   scene.add(heartLight);
 
   // ---------- dados ----------
-  const geometries = new Map<number, { body: THREE.BufferGeometry; edges: THREE.EdgesGeometry }>();
+  const geometries = new Map<number, { body: THREE.BufferGeometry; edges: THREE.EdgesGeometry; radius: number }>();
   const geometryFor = (sides: number) => {
     let g = geometries.get(sides);
     if (!g) {
       const { geometry } = prepareDieGeometry(sides, DIE_CONFIG[sides] ?? DEFAULT_DIE_CONFIG);
       geometry.computeVertexNormals();
-      g = { body: geometry, edges: new THREE.EdgesGeometry(geometry, 12) };
+      // até onde o sólido chega a partir do centro, girando de qualquer jeito (o anel usa para caber no quadro)
+      const pos = geometry.getAttribute('position');
+      let radius = 0;
+      for (let i = 0; i < pos.count; i++) radius = Math.max(radius, Math.hypot(pos.getX(i), pos.getY(i), pos.getZ(i)));
+      g = { body: geometry, edges: new THREE.EdgesGeometry(geometry, 12), radius };
       geometries.set(sides, g);
     }
     return g;
@@ -711,7 +804,10 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
 
     tilt.x += (tilt.tx - tilt.x) * ease(5);
     tilt.y += (tilt.ty - tilt.y) * ease(5);
-    ring.position.set(heartX, heartY, 1.2);
+    // o anel fica mais perto da câmera: o centro dele é puxado na proporção da distância para
+    // cair em cima do coração na tela (senão, com o coração fora do meio, como a pupila do olho, ele escorregava)
+    const ringDepth = (camZ - RING_Z) / camZ;
+    ring.position.set(heartX * ringDepth, heartY * ringDepth, RING_Z);
     ring.rotation.set(tilt.x * 0.4, tilt.y * 0.4, 0);
 
     // anel de frente para a câmera: cabe sempre no quadro e o espaço entre os lugares
@@ -719,10 +815,33 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
     const alive = dice.filter((d) => d.state !== 'out').sort((a, b) => a.sides - b.sides || a.id - b.id);
     const n = Math.max(1, alive.length);
     const view = Math.min(viewW, viewH) * 0.82; // o anel fica um pouco mais perto da câmera
-    const perimeter = Math.PI * (view * 0.36 + view * 0.3);
-    const size = Math.min(view * 0.075, (perimeter / n) * 0.3);
-    const rx = view * 0.36 - size * 0.2;
-    const ry = view * 0.3 - size * 0.2;
+    // o caminho tem centro próprio (no olho, a abertura das pálpebras), medido a partir do coração
+    const orbitX = (ORBIT.center.x - HEART_CENTER.x) * side * ringDepth;
+    const orbitY = (HEART_CENTER.y - ORBIT.center.y) * side * ringDepth;
+    let size = Math.min(view * 0.075, ((orbitPath.length * view) / n) * 0.3);
+    // o caminho encolhe por igual (mantendo o formato) até cada dado (raio do sólido, balanço e uma folga
+    // para o contorno em rabisco) ficar dentro do quadro; o escolhido vem à frente. Com o tórax a conta dá
+    // o anel de sempre.
+    const dieRadius = alive.reduce((m, d) => Math.max(m, geometryFor(d.sides).radius), 1);
+    const reach = size * (dieRadius + 0.25) + view * 0.01;
+    const fit = (camZ - RING_Z - size * 0.8) / camZ;
+    const roomX = (viewW / 2) * fit - reach;
+    const roomY = (viewH / 2) * fit - reach;
+    const ox = ring.position.x + orbitX;
+    const oy = ring.position.y + orbitY;
+    const orbitScale =
+      view *
+      THREE.MathUtils.clamp(
+        Math.min(
+          (roomX - ox) / (orbitPath.maxX * view),
+          (roomX + ox) / (-orbitPath.minX * view),
+          (roomY - oy) / (orbitPath.maxY * view),
+          (roomY + oy) / (-orbitPath.minY * view),
+        ),
+        0.25,
+        1,
+      );
+    size = Math.min(size, ((orbitPath.length * orbitScale) / n) * 0.3);
     if (!selecting && clearSelectionAt && time > clearSelectionAt) {
       clearSelectionAt = 0;
       dice.forEach((d) => (d.selected = false));
@@ -743,7 +862,9 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
       const d = dice[k];
       d.t += dt;
       const bob = reduceMotion ? 0 : Math.sin(time * 1.4 + d.phase) * size * 0.25;
-      tmp.set(Math.cos(d.angle) * rx, Math.sin(d.angle) * ry + bob, 0);
+      orbitAt(d.angle, orbitScale, tmp);
+      tmp.x += orbitX;
+      tmp.y += orbitY + bob;
       // menu do coração: os dados voam para fora, em direção à tela (cada um com seu atraso)
       const fly = THREE.MathUtils.clamp(menuT * 1.4 - (d.phase / (Math.PI * 2)) * 0.4, 0, 1);
       const flyE = fly * fly;
@@ -823,8 +944,40 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
     outline.setColor(selecting ? '#ffffff' : OUTLINE_ACCENT);
     outline.boilRate = reduceMotion ? 0 : 8;
     composer.render(dt);
+    if (!shown) {
+      shown = true;
+      renderer.domElement.style.opacity = '1';
+      opts.onShown?.();
+    }
   };
-  raf = requestAnimationFrame(frame);
+
+  // Compila os shaders em segundo plano (KHR_parallel_shader_compile) antes do primeiro quadro.
+  // Compilados no primeiro render, eles travavam a página por centenas de ms (mais no celular)
+  // quando o navegador ainda não os tinha em cache. Enquanto isso, a prévia do painel aparece.
+  let destroyed = false;
+  const start = () => {
+    if (destroyed || raf) return;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  };
+  const warmUp = async () => {
+    await Promise.resolve(); // deixa o React pôr os dados (setDice) na cena antes
+    const quads = new THREE.Scene();
+    const plane = new THREE.PlaneGeometry(1, 1);
+    for (const m of [...outline.warmUpMaterials(), outputPass.material]) quads.add(new THREE.Mesh(plane, m));
+    const before = renderer.getRenderTarget();
+    // a cena desenha no alvo do composer (linear): compila a mesma variante que vai usar
+    renderer.setRenderTarget(composer.readBuffer);
+    const sceneReady = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    const quadsReady = renderer.compileAsync(quads, camera);
+    renderer.setRenderTarget(before);
+    await Promise.all([sceneReady, quadsReady]);
+    plane.dispose();
+  };
+  Promise.race([warmUp(), new Promise((resolve) => setTimeout(resolve, 2500))])
+    .catch(() => {})
+    .finally(start);
 
   return {
     setDice,
@@ -872,6 +1025,7 @@ export function createThoraxScene(host: HTMLElement): ThoraxScene | null {
       host.style.cursor = '';
     },
     destroy() {
+      destroyed = true;
       cancelAnimationFrame(raf);
       resizeObserver.disconnect();
       intersection.disconnect();
