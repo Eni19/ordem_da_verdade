@@ -20,7 +20,7 @@ export interface SlotDef {
 }
 
 // Sem slot de proteção desde 2026-12-14 (pedido do autor): o colete balístico vai em Vestimenta.
-// A mochila desceu uma linha para as mãos continuarem lado a lado.
+// `row` é só a ordem de cima para baixo em cada lado; a altura sai de slotRowFraction (EquipmentStage).
 export const SLOT_DEFS: SlotDef[] = [
   { id: 'acessorio', label: 'Acessório', side: 'left', row: 0, anchor: 'cabeca' },
   { id: 'vestimenta', label: 'Vestimenta', side: 'left', row: 1, anchor: 'tronco' },

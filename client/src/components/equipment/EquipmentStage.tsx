@@ -34,7 +34,16 @@ interface Props {
   onUnequip?: (id: SlotId) => void;
 }
 
-const ROWS = [0.13, 0.38, 0.63, 0.88];
+/**
+ * Altura (fração do quadro) de cada slot: cada lado reparte a altura igualmente entre os slots
+ * que tem ((i + 0.5) / n), em ordem de `row`. Com 4 slots dá 0,125…0,875; com 3 (lado direito,
+ * desde que o slot de proteção saiu) dá 1/6, 1/2 e 5/6.
+ */
+const slotRowFraction = (def: SlotDef) => {
+  const side = SLOT_DEFS.filter((d) => d.side === def.side).sort((a, b) => a.row - b.row);
+  const i = side.findIndex((d) => d.id === def.id);
+  return (i + 0.5) / side.length;
+};
 /** Tamanho da arte equipada em relação à caixa do slot. */
 const ART_SCALE = 2.05;
 
@@ -184,7 +193,7 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
   const margin = 10;
   const fig = figureRect(w, h);
   const pos = (def: SlotDef) => {
-    const cy = h * ROWS[def.row];
+    const cy = h * slotRowFraction(def);
     const x = def.side === 'left' ? margin : w - margin - slotSize;
     return { x, y: cy - slotSize / 2, cy };
   };
