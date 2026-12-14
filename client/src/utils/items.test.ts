@@ -73,7 +73,8 @@ describe('catalogToInventoryItem', () => {
   });
 
   it('proteção traz bônus e tipo', () => {
-    expect(catalogToInventoryItem(find('colete-balistico'))).toMatchObject({ type: 'protection', defenseBonus: 1, protectionType: 'light' });
+    // colete balístico virou vestimenta (2026-12-14): item comum, vai no slot de vestimenta
+    expect(catalogToInventoryItem(find('colete-balistico'))).toMatchObject({ type: 'common', icon: '/itens/vestimentas/colete-balistico.webp' });
   });
 });
 

@@ -54,6 +54,7 @@ const MOVED_ART: Record<string, string> = {
   '/itens/diversos/disco.webp': '/itens/extras/disco.webp',
   '/itens/diversos/maco-de-cigarros.webp': '/itens/extras/maco-de-cigarros.webp',
   '/itens/diversos/sanduiche.webp': '/itens/extras/sanduiche.webp',
+  '/itens/protecao/colete-balistico.webp': '/itens/vestimentas/colete-balistico.webp',
 };
 
 export function dropLegacyItemArt<T extends { icon?: string }>(item: T): T {

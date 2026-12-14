@@ -125,10 +125,10 @@ export const ITEM_CATALOG: CatalogItem[] = [
   item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.', { small: true }),
   item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.', { small: true }),
 
-  // proteção
-  item('protecao', 'colete-balistico', 'Colete balístico', SIZE, 'Colete de placas por baixo da roupa.', { protection: { defenseBonus: 1, protectionType: 'light' } }),
+  // proteção: vazia desde 2026-12-14 (o colete balístico virou vestimenta, pedido do autor); a aba some
 
   // vestimentas
+  item('vestimentas', 'colete-balistico', 'Colete balístico', SIZE, 'Colete de placas por baixo da roupa.'),
   item('vestimentas', 'jaqueta-de-couro', 'Jaqueta de couro', SIZE, 'Couro gasto, zíper pesado.'),
   item('vestimentas', 'casaco-de-couro', 'Casaco de couro', SIZE, 'Casaco comprido para o frio.'),
   item('vestimentas', 'jaqueta-surrada', 'Jaqueta surrada', SIZE, 'Já viu dias melhores.'),

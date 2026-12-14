@@ -31,6 +31,10 @@ describe('slotDropBlocker', () => {
     expect(wornSlotOf(jaqueta)).toBe('vestimenta');
     expect(slotDropBlocker(jaqueta, 'vestimenta')).toBeNull();
     expect(slotDropBlocker(jaqueta, 'acessorio')).toMatch(/vestimenta/);
+    // colete balístico é vestimenta desde 2026-12-14
+    const colete = { id: 'c', type: 'common', catalogId: 'colete-balistico' };
+    expect(slotDropBlocker(colete, 'vestimenta')).toBeNull();
+    expect(slotDropBlocker(colete, 'protecao')).toMatch(/proteção/);
     expect(wornSlotOf({ id: 'l', type: 'common', catalogId: 'lanterna' })).toBe('ferramenta');
     expect(wornSlotOf({ id: 'm', type: 'common', catalogId: 'medalha-solar' })).toBe('acessorio');
     expect(wornSlotOf({ id: 'x', type: 'common' })).toBe('acessorio');

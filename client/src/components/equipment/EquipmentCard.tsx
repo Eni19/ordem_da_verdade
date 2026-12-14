@@ -2,7 +2,6 @@
 // nome grande em Bebas + valor à direita), o quadro com a silhueta e os slots, e embaixo a faixa
 // de comandos do slot selecionado, com uma linha de detalhe.
 import { useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import AttackPrompt from './AttackPrompt';
 import { WEAPON_SPECIAL_TRAITS, WEAPON_TRAITS } from '@/data/weapons';
@@ -34,7 +33,6 @@ interface Props {
   fisicoStep: number;
   /** Texto do caderno do investigador (o slot mostra se há anotações). */
   notebook: string;
-  onChangeContainer?: (c: MainContainer) => void;
   onAttack: (w: Weapon) => void;
   onToggleWeapon: (id: string) => void;
   onUpdateWeapon: (id: string, field: keyof Weapon, value: unknown) => void;
@@ -52,7 +50,6 @@ interface Cmd {
   sub?: string;
   hot?: boolean;
   onClick?: () => void;
-  icon?: 'prev' | 'next';
 }
 
 export default function EquipmentCard(props: Props) {
@@ -121,16 +118,11 @@ export default function EquipmentCard(props: Props) {
       name = 'Sem proteção';
     }
   } else if (def.id === 'mochila') {
-    const i = Math.max(0, MAIN_CONTAINER_OPTIONS.findIndex((o) => o.id === props.mainContainer));
-    const opt = MAIN_CONTAINER_OPTIONS[i];
+    // a mochila só se troca pelo catálogo (aba Mochilas); aqui só mostra o espaço
+    const opt = MAIN_CONTAINER_OPTIONS.find((o) => o.id === props.mainContainer) ?? MAIN_CONTAINER_OPTIONS[0];
     name = opt.label;
-    const go = (d: number) => props.onChangeContainer?.(MAIN_CONTAINER_OPTIONS[(i + d + MAIN_CONTAINER_OPTIONS.length) % MAIN_CONTAINER_OPTIONS.length].id);
-    cmds = [
-      { label: '', icon: 'prev', onClick: props.onChangeContainer ? () => go(-1) : undefined },
-      { label: `${getContainerCols(props.fisicoStep)} × ${opt.rows}`, sub: 'espaço', hot: true },
-      { label: '', icon: 'next', onClick: props.onChangeContainer ? () => go(1) : undefined },
-    ];
-    detail = <span>Linhas pela mochila, colunas pelo Físico.</span>;
+    cmds = [{ label: `${getContainerCols(props.fisicoStep)} × ${opt.rows}`, sub: 'espaço', hot: true }];
+    detail = <span>Linhas pela mochila, colunas pelo Físico. Troque de mochila pelo catálogo.</span>;
   } else if (def.id === 'caderno') {
     name = 'Caderno do investigador';
     cmds = [{ label: 'Abrir', sub: 'anotações', hot: true, onClick: props.onShowNotebook }];
@@ -189,9 +181,8 @@ export default function EquipmentCard(props: Props) {
               disabled={!c.onClick}
               onClick={c.onClick}
               className={`eq-cmd ${c.hot ? 'eq-cmd-hot' : ''} ${i > 0 ? 'border-l border-primary/30' : ''} ${!c.onClick && !c.hot ? 'eq-cmd-static' : ''}`}
-              aria-label={c.icon === 'prev' ? 'Mochila anterior' : c.icon === 'next' ? 'Próxima mochila' : undefined}
             >
-              {c.icon === 'prev' ? <ChevronLeft size={20} /> : c.icon === 'next' ? <ChevronRight size={20} /> : c.label}
+              {c.label}
               {c.sub && <small>{c.sub}</small>}
             </button>
           ))}

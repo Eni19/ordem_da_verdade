@@ -59,7 +59,7 @@ export function slotDropBlocker(item: EquippableItem, slot: BodySlot): string | 
     case 'caderno':
       return NOTEBOOK_BLOCK;
     case 'mochila':
-      return 'A mochila se troca pelo catálogo ou pelas setas.';
+      return 'A mochila se troca pelo catálogo.';
     default: {
       if (item.type === 'weapon' || item.type === 'protection' || item.type === 'backpack' || item.type === 'quick_draw') {
         return 'Este item não vai neste slot.';

@@ -162,6 +162,7 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
         <div className="eq-catalog-tabs flex shrink-0 flex-wrap border-b border-primary/40" role="tablist">
           {ITEM_CATEGORIES.map((c) => {
             const count = ITEM_CATALOG.filter((i) => i.category === c.id && !i.hidden).length;
+            if (!count) return null; // categoria sem itens (ex.: Proteção) não mostra aba
             const active = c.id === category;
             return (
               <button

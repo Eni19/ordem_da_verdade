@@ -439,7 +439,6 @@ export default function InventoryPanel({
                 mainContainer={mainContainer}
                 fisicoStep={fisico}
                 notebook={notebook}
-                onChangeContainer={onUpdateMainContainer}
                 onAttack={(w) => onRollWeaponTest(w)}
                 onToggleWeapon={onToggleWeaponActive}
                 onUpdateWeapon={(id, field, value) => onUpdateWeapon(id, field, value)}
