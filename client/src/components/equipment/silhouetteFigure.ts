@@ -25,7 +25,7 @@ export const BODY_ANCHORS: Record<BodyAnchor, { x: number; y: number }> = {
   tronco: { x: 392, y: 712 },
   mao1: { x: 82, y: 974 },
   mao2: { x: 660, y: 964 },
-  quadril: { x: 300, y: 872 },
+  quadril: { x: 478, y: 872 }, // quadril direito: a Ferramenta fica do lado direito desde 2026-12-14
   coxa: { x: 452, y: 1212 },
 };
 
