@@ -9,7 +9,6 @@ export type BodySlot =
   | 'acessorio'
   | 'mochila'
   | 'vestimenta'
-  | 'protecao'
   | 'mao1'
   | 'mao2'
   | 'ferramenta'
@@ -54,8 +53,6 @@ export function slotDropBlocker(item: EquippableItem, slot: BodySlot): string | 
     case 'mao1':
     case 'mao2':
       return item.type === 'weapon' ? null : 'Só armas vão nas mãos.';
-    case 'protecao':
-      return item.type === 'protection' ? null : 'Só proteção vai neste slot.';
     case 'caderno':
       return NOTEBOOK_BLOCK;
     case 'mochila':

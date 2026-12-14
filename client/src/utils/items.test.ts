@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ITEM_CATALOG, ITEM_CATEGORIES, itemArt, parseItemShape } from '@/data/items';
-import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot, freeArtScale, pocketItemToBag } from './items';
+import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot, freeArtScale, legacyVestToClothing, pocketItemToBag } from './items';
 
 const PUBLIC = path.resolve(__dirname, '../../public');
 const ASSETS = path.resolve(__dirname, '../../../assets/itens');
@@ -114,5 +114,17 @@ describe('bolsos viram caderno', () => {
     expect(pocketItemToBag({ id: 'b', containerId: 'pocket', type: 'pocket' })).toEqual({ id: 'b', containerId: 'main', type: 'common' });
     const main = { id: 'c', containerId: 'main', type: 'weapon' };
     expect(pocketItemToBag(main)).toBe(main);
+  });
+});
+
+describe('legacyVestToClothing', () => {
+  it('colete salvo como proteção vira vestimenta; outras proteções ficam', () => {
+    expect(legacyVestToClothing({ id: 'c', catalogId: 'colete-balistico', type: 'protection', defenseBonus: 1, protectionType: 'light' })).toEqual({
+      id: 'c',
+      catalogId: 'colete-balistico',
+      type: 'common',
+    });
+    const custom = { id: 'x', type: 'protection', defenseBonus: 2 };
+    expect(legacyVestToClothing(custom)).toBe(custom);
   });
 });

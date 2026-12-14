@@ -6,7 +6,6 @@ export type SlotId =
   | 'acessorio'
   | 'mochila'
   | 'vestimenta'
-  | 'protecao'
   | 'mao1'
   | 'mao2'
   | 'ferramenta'
@@ -20,11 +19,12 @@ export interface SlotDef {
   anchor: BodyAnchor;
 }
 
+// Sem slot de proteção desde 2026-12-14 (pedido do autor): o colete balístico vai em Vestimenta.
+// A mochila desceu uma linha para as mãos continuarem lado a lado.
 export const SLOT_DEFS: SlotDef[] = [
   { id: 'acessorio', label: 'Acessório', side: 'left', row: 0, anchor: 'cabeca' },
-  { id: 'mochila', label: 'Mochila', side: 'right', row: 0, anchor: 'ombro' },
   { id: 'vestimenta', label: 'Vestimenta', side: 'left', row: 1, anchor: 'tronco' },
-  { id: 'protecao', label: 'Proteção', side: 'right', row: 1, anchor: 'peito' },
+  { id: 'mochila', label: 'Mochila', side: 'right', row: 1, anchor: 'ombro' },
   { id: 'mao1', label: 'Mão 1', side: 'left', row: 2, anchor: 'mao1' },
   { id: 'mao2', label: 'Mão 2', side: 'right', row: 2, anchor: 'mao2' },
   { id: 'ferramenta', label: 'Ferramenta', side: 'left', row: 3, anchor: 'quadril' },

@@ -195,7 +195,6 @@ export default function InventoryPanel({
 
   const { mao1: handOne, mao2: handTwo } = weaponsInHands(weapons);
   const wornIn = (slot: WornSlot) => inventory.find((i) => i.equippedSlot === slot);
-  const protectionItem = inventory.find((i) => i.type === 'protection');
   const artOf = (id?: string) => inventory.find((i) => i.id === id)?.icon;
   const weaponIcon = (w: Weapon | null) => (w?.range === 'ranged' ? Crosshair : Sword);
 
@@ -208,8 +207,6 @@ export default function InventoryPanel({
         const w = handTwo ?? (linked ? handOne : null);
         return { def, filled: !!w, linked, title: linked ? `${handOne?.name} (2 mãos)` : w?.name, icon: weaponIcon(w), art: artOf(w?.id), removable: true };
       }
-      case 'protecao':
-        return { def, filled: !!protectionItem, title: protectionItem?.name, icon: Shield, art: protectionItem?.icon };
       case 'mochila': {
         const opt = MAIN_CONTAINER_OPTIONS.find((o) => o.id === mainContainer);
         return { def, filled: true, title: opt?.label, icon: Backpack, art: opt?.art };
@@ -224,7 +221,7 @@ export default function InventoryPanel({
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [handOne, handTwo, protectionItem, mainContainer, inventory]);
+  }), [handOne, handTwo, mainContainer, inventory]);
 
   const selectedWeapon = selectedSlot === 'mao1' ? handOne ?? undefined : selectedSlot === 'mao2' ? (handTwo ?? (handOne && isTwoHanded(handOne) ? handOne : null)) ?? undefined : undefined;
   const cellSize = 40; // Aumentado para 40px para melhorar visualização
@@ -435,7 +432,6 @@ export default function InventoryPanel({
                 evasion={evasion}
                 weapon={selectedWeapon}
                 linked={selectedSlot === 'mao2' && handTwo === null && !!handOne && isTwoHanded(handOne)}
-                protection={protectionItem}
                 mainContainer={mainContainer}
                 fisicoStep={fisico}
                 notebook={notebook}

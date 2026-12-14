@@ -114,3 +114,14 @@ export function pocketItemToBag<T extends { containerId?: string; type?: string 
     type: item.type === 'pocket' ? 'common' : item.type,
   };
 }
+
+/**
+ * O colete balístico do catálogo virou vestimenta (2026-12-14, sem slot de proteção): o colete
+ * salvo como proteção numa ficha antiga vira item comum ao carregar e passa a ir no slot
+ * Vestimenta. Outras proteções (feitas à mão no editor) ficam como estão.
+ */
+export function legacyVestToClothing<T extends { catalogId?: string; type?: string; defenseBonus?: number; protectionType?: string }>(item: T): T {
+  if (item.catalogId !== 'colete-balistico' || item.type !== 'protection') return item;
+  const { defenseBonus: _bonus, protectionType: _kind, ...rest } = item;
+  return { ...rest, type: 'common' } as T;
+}

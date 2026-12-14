@@ -28,7 +28,6 @@ interface Props {
   /** Arma do slot de mão selecionado (ou a de duas mãos que ocupa os dois). */
   weapon?: Weapon;
   linked?: boolean;
-  protection?: ItemLike;
   mainContainer: MainContainer;
   fisicoStep: number;
   /** Texto do caderno do investigador (o slot mostra se há anotações). */
@@ -104,18 +103,6 @@ export default function EquipmentCard(props: Props) {
     } else {
       name = 'Mão vazia';
       detail = <span>Arraste uma arma do inventário para cá.</span>;
-    }
-  } else if (def.id === 'protecao') {
-    const p = props.protection;
-    if (p) {
-      name = p.name;
-      cmds = [
-        { label: `Evasão +${p.defenseBonus || 0}`, sub: p.protectionType === 'heavy' ? 'pesada' : 'leve' },
-        { label: 'Editar', sub: 'proteção', onClick: () => props.onEditItem(p.id) },
-      ];
-      detail = <span>{p.protectionType === 'heavy' ? 'Bloqueio e aparar; sem esquiva.' : 'Esquiva, bloqueio e aparar.'}</span>;
-    } else {
-      name = 'Sem proteção';
     }
   } else if (def.id === 'mochila') {
     // a mochila só se troca pelo catálogo (aba Mochilas); aqui só mostra o espaço

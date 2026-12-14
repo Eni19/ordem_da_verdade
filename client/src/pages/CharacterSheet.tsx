@@ -80,7 +80,7 @@ import {
 } from '@/utils/vitality';
 import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
-import { dropLegacyItemArt, pocketItemToBag } from '@/utils/items';
+import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
 import { normalizeNotebook } from '@/utils/notebook';
 import { OUTSIDE_BAG_BLOCK, equipWeaponInHand } from '@/utils/equipment';
 import {
@@ -1622,7 +1622,7 @@ export default function CharacterSheet() {
         max: Number(data.sanity.max ?? base.sanity.max),
       } : base.sanity,
       // os bolsos viraram o caderno: o que estava neles volta para a mochila
-      inventory: Array.isArray(data.inventory) ? data.inventory.map((item: InventoryItem) => pocketItemToBag(dropLegacyItemArt(item))) : base.inventory,
+      inventory: Array.isArray(data.inventory) ? data.inventory.map((item: InventoryItem) => legacyVestToClothing(pocketItemToBag(dropLegacyItemArt(item)))) : base.inventory,
       caderno: normalizeNotebook(data.caderno),
       mainContainer: normalizeMainContainer(data.mainContainer),
       inventoryMode: data.inventoryMode === 'grid' ? 'grid' : 'livre',
