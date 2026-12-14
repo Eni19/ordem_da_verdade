@@ -426,7 +426,11 @@ export default function InventoryPanel({
               <EquipmentCard
                 slots={slotViews}
                 selected={selectedSlot}
-                onSelect={setSelectedSlot}
+                onSelect={(id) => {
+                  setSelectedSlot(id);
+                  // qualquer slot que não seja o caderno (inclusive a mochila) volta para a mochila
+                  if (id !== 'caderno') setActiveTab('mochila');
+                }}
                 openKey={openKey}
                 evasion={evasion}
                 weapon={selectedWeapon}
