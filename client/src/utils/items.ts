@@ -99,3 +99,17 @@ export function freeArtScale(icon?: string): number {
   if (!icon) return 1;
   return ITEM_CATALOG.find((entry) => itemArt(entry) === icon)?.freeScale ?? 1;
 }
+
+/**
+ * Os bolsos deram lugar ao caderno do investigador (2026-12-14): item que estava nos bolsos
+ * volta para a mochila ao carregar a ficha. Sem posição, a mochila livre acha um lugar para
+ * ele ou o deixa "fora da mochila"; nada se perde.
+ */
+export function pocketItemToBag<T extends { containerId?: string; type?: string }>(item: T): T {
+  if (item.containerId !== 'pocket' && item.type !== 'pocket') return item;
+  return {
+    ...item,
+    containerId: item.containerId === 'pocket' ? 'main' : item.containerId,
+    type: item.type === 'pocket' ? 'common' : item.type,
+  };
+}

@@ -80,7 +80,8 @@ import {
 } from '@/utils/vitality';
 import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
-import { dropLegacyItemArt } from '@/utils/items';
+import { dropLegacyItemArt, pocketItemToBag } from '@/utils/items';
+import { normalizeNotebook } from '@/utils/notebook';
 import { OUTSIDE_BAG_BLOCK, equipWeaponInHand } from '@/utils/equipment';
 import {
   INSANITY_DIE_FONT,
@@ -273,6 +274,8 @@ interface CharacterData {
   mainContainer?: MainContainer;
   /** Inventário como mochila livre (padrão) ou no grid antigo. */
   inventoryMode?: 'livre' | 'grid';
+  /** Caderno do investigador: anotações livres (até NOTEBOOK_MAX caracteres). */
+  caderno: string;
   weapons: Weapon[];
   insanities: Insanity[];
   paranormalPowers: ParanormalPower[];
@@ -342,6 +345,7 @@ const createDefaultCharacter = (): CharacterData => ({
   sanityReserve: normalizeSanity(undefined),
   evasion: { protection: 'none', defensiveCharges: 3, maxDefensiveCharges: 2 },
   inventory: [],
+  caderno: '',
   weapons: [],
   insanities: [],
   paranormalPowers: [],
@@ -1617,7 +1621,9 @@ export default function CharacterSheet() {
         current: Number(data.sanity.current ?? base.sanity.current),
         max: Number(data.sanity.max ?? base.sanity.max),
       } : base.sanity,
-      inventory: Array.isArray(data.inventory) ? data.inventory.map((item: InventoryItem) => dropLegacyItemArt(item)) : base.inventory,
+      // os bolsos viraram o caderno: o que estava neles volta para a mochila
+      inventory: Array.isArray(data.inventory) ? data.inventory.map((item: InventoryItem) => pocketItemToBag(dropLegacyItemArt(item))) : base.inventory,
+      caderno: normalizeNotebook(data.caderno),
       mainContainer: normalizeMainContainer(data.mainContainer),
       inventoryMode: data.inventoryMode === 'grid' ? 'grid' : 'livre',
       weapons: Array.isArray(data.weapons)
@@ -1984,6 +1990,8 @@ export default function CharacterSheet() {
         onUpdateItem={handleUpdateInventoryItem}
         onUpdateMainContainer={(container) => setCharacter(prev => ({ ...prev, mainContainer: container }))}
         inventoryMode={character.inventoryMode ?? 'livre'}
+        notebook={character.caderno}
+        onChangeNotebook={(text) => setCharacter((prev) => ({ ...prev, caderno: text }))}
         onChangeInventoryMode={(mode) => setCharacter(prev => ({ ...prev, inventoryMode: mode }))}
         onDeleteItem={handleDeleteInventoryItem}
         weapons={character.weapons}

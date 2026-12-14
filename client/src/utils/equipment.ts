@@ -13,7 +13,7 @@ export type BodySlot =
   | 'mao1'
   | 'mao2'
   | 'ferramenta'
-  | 'bolsos';
+  | 'caderno';
 
 /** Slots que guardam um item marcado com equippedSlot. */
 export type WornSlot = 'vestimenta' | 'ferramenta' | 'acessorio';
@@ -30,6 +30,8 @@ export interface EquippableItem {
 }
 
 export const OUTSIDE_BAG_BLOCK = 'Item fora da mochila: guarde na mochila antes de equipar.';
+/** O caderno do investigador (antes os bolsos) não guarda itens: é só para anotações. */
+export const NOTEBOOK_BLOCK = 'O caderno é só para anotações: os itens ficam na mochila.';
 
 const WORN_BY_CATEGORY: Partial<Record<ItemCategory, WornSlot>> = {
   vestimentas: 'vestimenta',
@@ -46,16 +48,16 @@ export function wornSlotOf(item: EquippableItem): WornSlot {
 
 /** Se o item pode ser solto no slot (null = pode; texto = motivo). */
 export function slotDropBlocker(item: EquippableItem, slot: BodySlot): string | null {
-  // fora da mochila só dá para levar aos bolsos; equipar (mãos, proteção, uso) não
-  if (item.outsideBag && slot !== 'bolsos' && slot !== 'mochila') return OUTSIDE_BAG_BLOCK;
+  // fora da mochila não equipa (mãos, proteção, uso): primeiro volta para a mochila
+  if (item.outsideBag && slot !== 'caderno' && slot !== 'mochila') return OUTSIDE_BAG_BLOCK;
   switch (slot) {
     case 'mao1':
     case 'mao2':
       return item.type === 'weapon' ? null : 'Só armas vão nas mãos.';
     case 'protecao':
       return item.type === 'protection' ? null : 'Só proteção vai neste slot.';
-    case 'bolsos':
-      return item.type === 'backpack' || item.type === 'quick_draw' ? 'Expansões não cabem nos bolsos.' : null;
+    case 'caderno':
+      return NOTEBOOK_BLOCK;
     case 'mochila':
       return 'A mochila se troca pelo catálogo ou pelas setas.';
     default: {

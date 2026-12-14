@@ -16,13 +16,13 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   /** Guarda o item; devolve false se não coube (mensagem já mostrada). Armas levam os aprimoramentos da bancada. */
-  onAdd: (entry: CatalogItem, destino: 'main' | 'pocket', specialTraits?: WeaponSpecialTraitId[]) => boolean;
+  onAdd: (entry: CatalogItem, destino: 'main', specialTraits?: WeaponSpecialTraitId[]) => boolean;
   onUseContainer: (container: MainContainer) => void;
   onBlankItem: () => void;
   hasProtection: boolean;
   currentContainer: MainContainer;
   /** Antes da animação de guardar: o painel mostra o destino (aba certa, rolado até lá). */
-  onStowStart?: (destino: 'main' | 'pocket') => void;
+  onStowStart?: (destino: 'main') => void;
 }
 
 /** Inclinação pequena e estável por item: o recorte não fica reto, mas a página fica calma. */
@@ -62,8 +62,8 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
     onClose();
   };
 
-  /** Guarda e toca a animação: o catálogo encolhe até a mochila (ou bolsos) e fecha. */
-  const add = async (destino: 'main' | 'pocket') => {
+  /** Guarda e toca a animação: o catálogo encolhe até a mochila e fecha. */
+  const add = async (destino: 'main') => {
     if (!selected || stowing) return;
     const traits = forge && selected.weapon ? specials : undefined;
     if (!onAdd(selected, destino, traits)) return;
@@ -76,7 +76,7 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
     const target = document.querySelector<HTMLElement>(`[data-stow-target="${destino}"]`);
     if (!target) {
       setStowing(false);
-      notify(destino === 'main' ? 'Guardado na mochila' : 'Guardado nos bolsos');
+      notify('Guardado na mochila');
       return;
     }
     await playStow({
@@ -129,14 +129,10 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
         Já há uma proteção na ficha. Remova a atual para trocar.
       </p>
     ) : (
-      <div className="grid grid-cols-2">
+      <div className="grid grid-cols-1">
         <button type="button" className="eq-cmd eq-cmd-hot" disabled={stowing} onClick={() => add('main')}>
           Guardar
           <small>na mochila</small>
-        </button>
-        <button type="button" className="eq-cmd border-l border-primary/30" disabled={stowing} onClick={() => add('pocket')}>
-          Guardar
-          <small>nos bolsos</small>
         </button>
       </div>
     );
@@ -151,7 +147,7 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
           <div>
             <div className="font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-primary">Inventário</div>
             <DialogTitle className="font-display text-4xl uppercase leading-[0.85] text-white">Catálogo</DialogTitle>
-            <DialogDescription className="sr-only">Escolha um item por categoria e guarde na mochila ou nos bolsos.</DialogDescription>
+            <DialogDescription className="sr-only">Escolha um item por categoria e guarde na mochila.</DialogDescription>
           </div>
           <button
             type="button"

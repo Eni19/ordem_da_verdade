@@ -282,9 +282,9 @@ export default function FreeBag({
     setDrag({ ...d, current: next, angle: next?.angle ?? angle, moved, outside, blocked });
   };
 
-  /** Item que não está no quadro (fora da mochila) só vai para os bolsos, não equipa. */
+  /** Item que não está no quadro (fora da mochila) não equipa: primeiro volta para a mochila. */
   const slotAllows = (item: InventoryItem, slot: string, inBag: boolean) =>
-    (inBag || slot === 'bolsos') && (canDropOnSlot ? canDropOnSlot(item, slot) : true);
+    inBag && (canDropOnSlot ? canDropOnSlot(item, slot) : true);
 
   const endDrag = (clientX: number, clientY: number) => {
     const d = dragRef.current;
@@ -297,7 +297,7 @@ export default function FreeBag({
     if (d.mode === 'move' && d.outside && d.moved) {
       const slot = onSlotDrop ? equipSlotAt(clientX, clientY)?.dataset.equipSlot : undefined;
       if (slot) {
-        if (!d.start && slot !== 'bolsos') onDropBlocked?.(OUTSIDE_BAG_MESSAGE);
+        if (!d.start) onDropBlocked?.(OUTSIDE_BAG_MESSAGE);
         else if (!canDropOnSlot || canDropOnSlot(item, slot)) onSlotDrop!(item.id, slot);
         return; // o item continua onde estava na mochila
       }

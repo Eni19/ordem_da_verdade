@@ -32,13 +32,15 @@ interface Props {
   protection?: ItemLike;
   mainContainer: MainContainer;
   fisicoStep: number;
-  pocketCount: number;
+  /** Texto do caderno do investigador (o slot mostra se há anotações). */
+  notebook: string;
   onChangeContainer?: (c: MainContainer) => void;
   onAttack: (w: Weapon) => void;
   onToggleWeapon: (id: string) => void;
   onUpdateWeapon: (id: string, field: keyof Weapon, value: unknown) => void;
   onEditItem: (id: string) => void;
-  onShowPockets: () => void;
+  /** Abre a aba do caderno, embaixo, com a caixa de texto. */
+  onShowNotebook: () => void;
   onUnequipSlot?: (id: SlotId) => void;
   /** Item em uso no slot selecionado (vestimenta, ferramenta, acessório). */
   worn?: ItemLike;
@@ -62,6 +64,8 @@ export default function EquipmentCard(props: Props) {
   const [attack, setAttack] = useState<{ slot: SlotId; origin: { x: number; y: number } | null } | null>(null);
   const selectSlot = (id: SlotId) => {
     props.onSelect(id);
+    // tocar no caderno já abre as anotações embaixo
+    if (id === 'caderno') props.onShowNotebook();
     const v = props.slots.find((s) => s.def.id === id);
     if ((id === 'mao1' || id === 'mao2') && v?.filled) {
       const img = stageRef.current?.querySelector(`[data-art-slot="${id}"]`);
@@ -127,9 +131,11 @@ export default function EquipmentCard(props: Props) {
       { label: '', icon: 'next', onClick: props.onChangeContainer ? () => go(1) : undefined },
     ];
     detail = <span>Linhas pela mochila, colunas pelo Físico.</span>;
-  } else if (def.id === 'bolsos') {
-    name = props.pocketCount ? `${props.pocketCount} ${props.pocketCount === 1 ? 'item' : 'itens'}` : 'Bolsos vazios';
-    cmds = [{ label: 'Abrir', sub: 'bolsos', hot: true, onClick: props.onShowPockets }];
+  } else if (def.id === 'caderno') {
+    name = 'Caderno do investigador';
+    cmds = [{ label: 'Abrir', sub: 'anotações', hot: true, onClick: props.onShowNotebook }];
+    const firstLine = props.notebook.trim().split('\n')[0];
+    detail = <span className="truncate">{firstLine || 'Nenhuma anotação ainda.'}</span>;
   } else if (props.worn) {
     const worn = props.worn;
     name = worn.name;

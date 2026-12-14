@@ -64,7 +64,7 @@ interface Props {
   kicker: string;
   onChange?: (specialTraits: WeaponSpecialTraitId[]) => void;
   onBack: () => void;
-  /** Ações do rodapé (guardar na mochila, nos bolsos, salvar...). */
+  /** Ações do rodapé (guardar na mochila, salvar...). */
   actions: React.ReactNode;
   /** Aviso curto (guardado, não coube...). */
   flash?: string | null;

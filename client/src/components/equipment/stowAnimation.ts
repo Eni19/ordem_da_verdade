@@ -1,5 +1,5 @@
-// Animação de guardar: o catálogo some e o recorte desliza até onde foi guardado (mochila ou
-// bolsos). Simples de propósito. Usa Web Animations (tempo real).
+// Animação de guardar: o catálogo some e o recorte desliza até onde foi guardado (a mochila).
+// Simples de propósito. Usa Web Animations (tempo real).
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -9,7 +9,7 @@ export interface StowParams {
   overlay: HTMLElement | null;
   /** Imagem do item de onde o voo sai. */
   art: HTMLImageElement | null;
-  /** Para onde vai (a mochila livre, o grid ou a aba dos bolsos). */
+  /** Para onde vai (a mochila livre ou o grid). */
   target: HTMLElement;
 }
 

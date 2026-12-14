@@ -10,7 +10,7 @@ export type SlotId =
   | 'mao1'
   | 'mao2'
   | 'ferramenta'
-  | 'bolsos';
+  | 'caderno';
 
 export interface SlotDef {
   id: SlotId;
@@ -28,5 +28,5 @@ export const SLOT_DEFS: SlotDef[] = [
   { id: 'mao1', label: 'Mão 1', side: 'left', row: 2, anchor: 'mao1' },
   { id: 'mao2', label: 'Mão 2', side: 'right', row: 2, anchor: 'mao2' },
   { id: 'ferramenta', label: 'Ferramenta', side: 'left', row: 3, anchor: 'quadril' },
-  { id: 'bolsos', label: 'Bolsos', side: 'right', row: 3, anchor: 'coxa' },
+  { id: 'caderno', label: 'Caderno', side: 'right', row: 3, anchor: 'coxa' },
 ];

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Box, Skull, Zap, Shield, Sword, Crosshair, Backpack, Package, Shirt, Wrench, Gem } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Box, Skull, Zap, Shield, Sword, Crosshair, Backpack, Shirt, Wrench, Gem } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import anime from 'animejs';
 import InventoryGrid, { InventoryItem, getRotatedShape } from './InventoryGrid';
@@ -13,6 +13,7 @@ import ItemCatalog from './equipment/ItemCatalog';
 import { toast } from 'sonner';
 import { catalogToInventoryItem, catalogToWeaponData, findFreeSpot } from '@/utils/items';
 import FreeBag from './equipment/FreeBag';
+import NotebookPanel from './equipment/NotebookPanel';
 import type { WeaponSpecialTraitId } from '@/data/weapons';
 import { OUTSIDE_BAG_BLOCK, WORN_SLOTS, slotDropBlocker, weaponsInHands, type BodySlot, type WornSlot } from '@/utils/equipment';
 import { ITEM_CATEGORIES, findCatalogItem, itemArt, type CatalogItem } from '@/data/items';
@@ -43,6 +44,9 @@ interface InventoryPanelProps {
   onUpdateMainContainer?: (container: MainContainer) => void;
   inventoryMode?: 'livre' | 'grid';
   onChangeInventoryMode?: (mode: 'livre' | 'grid') => void;
+  /** Caderno do investigador (substitui os bolsos): texto livre da ficha. */
+  notebook: string;
+  onChangeNotebook: (text: string) => void;
   onDeleteItem: (id: string) => void;
   weapons: Weapon[];
   onUpdateWeapon: (weaponId: string, field: keyof Weapon, value: any) => void;
@@ -129,6 +133,8 @@ export default function InventoryPanel({
   onUpdateMainContainer,
   inventoryMode = 'livre',
   onChangeInventoryMode,
+  notebook,
+  onChangeNotebook,
   onDeleteItem,
   weapons,
   onUpdateWeapon,
@@ -171,7 +177,8 @@ export default function InventoryPanel({
   const [benchItemId, setBenchItemId] = useState<string | null>(null);
   const openItem = (item: InventoryItem) => setBenchItemId(item.id);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
-  const [activeTab, setActiveTab] = useState<'mochila' | 'bolsos'>('mochila');
+  const [activeTab, setActiveTab] = useState<'mochila' | 'caderno'>('mochila');
+  const notebookRef = React.useRef<HTMLTextAreaElement>(null);
 
   const baseGrid = {
     cols: getContainerCols(fisico),
@@ -189,7 +196,6 @@ export default function InventoryPanel({
   const { mao1: handOne, mao2: handTwo } = weaponsInHands(weapons);
   const wornIn = (slot: WornSlot) => inventory.find((i) => i.equippedSlot === slot);
   const protectionItem = inventory.find((i) => i.type === 'protection');
-  const pocketCount = inventory.filter((i) => i.containerId === 'pocket').length;
   const artOf = (id?: string) => inventory.find((i) => i.id === id)?.icon;
   const weaponIcon = (w: Weapon | null) => (w?.range === 'ranged' ? Crosshair : Sword);
 
@@ -208,8 +214,9 @@ export default function InventoryPanel({
         const opt = MAIN_CONTAINER_OPTIONS.find((o) => o.id === mainContainer);
         return { def, filled: true, title: opt?.label, icon: Backpack, art: opt?.art };
       }
-      case 'bolsos':
-        return { def, filled: pocketCount > 0, title: pocketCount ? `${pocketCount} ${pocketCount === 1 ? 'item' : 'itens'}` : undefined, icon: Package };
+      case 'caderno':
+        // o caderno está sempre com o investigador
+        return { def, filled: true, title: 'Caderno do investigador', icon: Backpack, art: '/itens/equipamento/caderno-do-investigador.webp' };
       default: {
         const worn = wornIn(def.id as WornSlot);
         const icon = def.id === 'vestimenta' ? Shirt : def.id === 'ferramenta' ? Wrench : Gem;
@@ -217,7 +224,7 @@ export default function InventoryPanel({
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [handOne, handTwo, protectionItem, mainContainer, pocketCount, inventory]);
+  }), [handOne, handTwo, protectionItem, mainContainer, inventory]);
 
   const selectedWeapon = selectedSlot === 'mao1' ? handOne ?? undefined : selectedSlot === 'mao2' ? (handTwo ?? (handOne && isTwoHanded(handOne) ? handOne : null)) ?? undefined : undefined;
   const cellSize = 40; // Aumentado para 40px para melhorar visualização
@@ -240,9 +247,6 @@ export default function InventoryPanel({
     if (slot === 'mao1' || slot === 'mao2') {
       if (onEquipWeaponInHand) onEquipWeaponInHand(itemId, slot);
       else if (!weapons.find((w) => w.id === itemId)?.isActive) onToggleWeaponActive(itemId);
-    } else if (slot === 'bolsos') {
-      onUpdateItem(itemId, 'containerId', 'pocket');
-      if (item.outsideBag) onUpdateItem(itemId, 'outsideBag', undefined);
     } else if ((WORN_SLOTS as string[]).includes(slot)) {
       const previous = wornIn(slot as WornSlot);
       if (previous && previous.id !== itemId) onUpdateItem(previous.id, 'equippedSlot', undefined);
@@ -258,10 +262,10 @@ export default function InventoryPanel({
       id: '',
       name: 'Novo Item',
       description: '',
-      type: activeTab === 'bolsos' ? 'pocket' : 'common',
+      type: 'common',
       shape: [[true]],
       rotation: 0,
-      containerId: activeTab === 'bolsos' ? 'pocket' : 'main',
+      containerId: 'main',
       position: { x: 0, y: 0 }
     } as any);
     setIsEditorOpen(true);
@@ -269,7 +273,7 @@ export default function InventoryPanel({
 
   // ---------- catálogo ----------
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
-  const handleAddFromCatalog = (entry: CatalogItem, destino: 'main' | 'pocket', specialTraits?: WeaponSpecialTraitId[]): boolean => {
+  const handleAddFromCatalog = (entry: CatalogItem, destino: 'main', specialTraits?: WeaponSpecialTraitId[]): boolean => {
     const data = catalogToInventoryItem(entry, destino);
     if (data.type === 'protection' && inventory.some((i) => i.type === 'protection')) {
       toast.error('Já há uma proteção na ficha.');
@@ -430,7 +434,7 @@ export default function InventoryPanel({
                 protection={protectionItem}
                 mainContainer={mainContainer}
                 fisicoStep={fisico}
-                pocketCount={pocketCount}
+                notebook={notebook}
                 onChangeContainer={onUpdateMainContainer}
                 onAttack={(w) => onRollWeaponTest(w)}
                 onToggleWeapon={onToggleWeaponActive}
@@ -450,13 +454,15 @@ export default function InventoryPanel({
                     if (worn) onUpdateItem(worn.id, 'equippedSlot', undefined);
                   }
                 }}
-                onShowPockets={() => {
-                  setActiveTab('bolsos');
+                onShowNotebook={() => {
+                  setActiveTab('caderno');
                   bagRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  // foca depois da rolagem, sem pular a tela no celular
+                  window.setTimeout(() => notebookRef.current?.focus({ preventScroll: true }), 450);
                 }}
               />
 
-              {/* Inventário: mochila em grid (lógica antiga mantida) e bolsos */}
+              {/* Inventário: mochila (livre ou grid) e o caderno do investigador */}
               <section ref={bagRef} className="eq-bag" data-unequip-drop="">
                 <div className="flex items-center justify-between mb-3 border-b-2 border-primary pb-2">
                   <h3 className="font-display text-lg text-primary uppercase">Inventário</h3>
@@ -484,15 +490,14 @@ export default function InventoryPanel({
                 </div>
 
                 <div className="grid grid-cols-2 border border-primary/40">
-                  {(['mochila', 'bolsos'] as const).map((tab, i) => (
+                  {(['mochila', 'caderno'] as const).map((tab, i) => (
                     <button
                       key={tab}
                       type="button"
-                      data-stow-target={tab === 'bolsos' ? 'pocket' : undefined}
                       onClick={() => setActiveTab(tab)}
                       className={`eq-cmd min-h-0 py-2 ${activeTab === tab ? 'eq-cmd-hot' : ''} ${i ? 'border-l border-primary/30' : ''}`}
                     >
-                      {tab === 'mochila' ? (MAIN_CONTAINER_OPTIONS.find((o) => o.id === mainContainer)?.label ?? 'Mochila') : 'Bolsos'}
+                      {tab === 'mochila' ? (MAIN_CONTAINER_OPTIONS.find((o) => o.id === mainContainer)?.label ?? 'Mochila') : 'Caderno'}
                     </button>
                   ))}
                 </div>
@@ -565,33 +570,7 @@ export default function InventoryPanel({
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-4 space-y-2">
-                    {inventory.filter(i => i.containerId === 'pocket').map(item => (
-                      <div
-                        key={item.id}
-                        className="group flex cursor-pointer items-center justify-between border-2 border-primary bg-black p-2 transition-colors hover:bg-primary/10"
-                        onClick={() => openItem(item)}
-                        onContextMenu={(e) => handleContextMenu(e, item)}
-                      >
-                        <div className="flex items-center gap-3 overflow-hidden">
-                          <Box size={16} className="flex-shrink-0 text-primary" />
-                          <span className="truncate text-sm font-bold text-primary" title={item.name}>{item.name}</span>
-                        </div>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleTryDelete(item); }}
-                          className="flex-shrink-0 p-1 text-primary/60 transition-colors hover:text-primary"
-                          aria-label="Excluir item"
-                        >
-                          <Skull size={16} />
-                        </button>
-                      </div>
-                    ))}
-                    {inventory.filter(i => i.containerId === 'pocket').length === 0 && (
-                      <p className="border border-primary/40 py-4 text-center font-mono text-[10px] uppercase tracking-[0.2em] text-white/40">
-                        Nenhum item nos bolsos
-                      </p>
-                    )}
-                  </div>
+                  <NotebookPanel ref={notebookRef} value={notebook} onChange={onChangeNotebook} />
                 )}
               </section>
             </div>
@@ -609,10 +588,10 @@ export default function InventoryPanel({
           }}
           hasProtection={inventory.some((i) => i.type === 'protection')}
           currentContainer={mainContainer}
-          onStowStart={(destino) => {
+          onStowStart={() => {
             // mostra onde o item vai parar antes de o catálogo encolher até lá
-            if (destino === 'main') setActiveTab('mochila');
-            const target = destino === 'main' ? bagRef.current?.querySelector('[data-stow-target="main"]') : bagRef.current;
+            setActiveTab('mochila');
+            const target = bagRef.current?.querySelector('[data-stow-target="main"]');
             (target ?? bagRef.current)?.scrollIntoView({ block: 'center' });
           }}
         />

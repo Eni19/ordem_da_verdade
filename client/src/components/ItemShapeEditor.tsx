@@ -192,16 +192,7 @@ export default function ItemShapeEditor({ isOpen, onClose, onSave, onDelete, ini
             <div className="space-y-2 mb-2">
               <label className="text-xs text-green-500 uppercase tracking-widest w-full text-center block">Classificação do Equipamento</label>
               <div className="flex flex-row justify-center gap-4">
-                <button
-                  onClick={() => setType('pocket')}
-                  className={`p-3 border flex flex-col items-center justify-center gap-2 transition-colors flex-1 max-w-[120px] ${
-                    type === 'pocket' ? 'bg-green-500/20 border-green-400 text-green-300' : 'border-green-500/30 text-green-700 hover:border-green-500/60'
-                  }`}
-                >
-                  <Box size={20} />
-                  <span className="text-xs uppercase font-bold">Bolsos</span>
-                </button>
-
+                {/* os bolsos viraram o caderno do investigador: não há mais item de bolso */}
                 <button
                   onClick={() => setType('common')}
                   className={`p-3 border flex flex-col items-center justify-center gap-2 transition-colors flex-1 max-w-[120px] ${

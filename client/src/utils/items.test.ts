@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ITEM_CATALOG, ITEM_CATEGORIES, itemArt, parseItemShape } from '@/data/items';
-import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot, freeArtScale } from './items';
+import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot, freeArtScale, pocketItemToBag } from './items';
 
 const PUBLIC = path.resolve(__dirname, '../../public');
 const ASSETS = path.resolve(__dirname, '../../../assets/itens');
@@ -24,9 +24,18 @@ describe('catálogo de itens', () => {
   it('toda arte original em assets/itens está no catálogo', () => {
     const ids = new Set(ITEM_CATALOG.map((i) => `${i.category}/${i.id}`));
     for (const cat of readdirSync(ASSETS)) {
+      // equipamento/: artes de slot que não são itens (caderno do investigador); conferidas abaixo
+      if (cat === 'equipamento') continue;
       for (const file of readdirSync(path.join(ASSETS, cat))) {
         expect(ids.has(`${cat}/${file.replace(/\.[^.]+$/, '')}`), `${cat}/${file} sem entrada em data/items.ts`).toBe(true);
       }
+    }
+  });
+
+  it('artes de slot (equipamento/) têm o recorte gerado', () => {
+    for (const file of readdirSync(path.join(ASSETS, 'equipamento'))) {
+      const webp = path.join(PUBLIC, 'itens', 'equipamento', file.replace(/\.[^.]+$/, '.webp'));
+      expect(existsSync(webp), `${file} sem recorte (pnpm itens:arte equipamento)`).toBe(true);
     }
   });
 
@@ -95,5 +104,14 @@ describe('tamanho da arte na mochila livre', () => {
     expect(freeArtScale('/itens/armas/pistola.webp')).toBe(1);
     expect(freeArtScale(undefined)).toBe(1);
     expect(freeArtScale('/itens/nao-existe.webp')).toBe(1);
+  });
+});
+
+describe('bolsos viram caderno', () => {
+  it('item dos bolsos volta para a mochila; o resto fica igual', () => {
+    expect(pocketItemToBag({ id: 'a', containerId: 'pocket', type: 'common' })).toEqual({ id: 'a', containerId: 'main', type: 'common' });
+    expect(pocketItemToBag({ id: 'b', containerId: 'pocket', type: 'pocket' })).toEqual({ id: 'b', containerId: 'main', type: 'common' });
+    const main = { id: 'c', containerId: 'main', type: 'weapon' };
+    expect(pocketItemToBag(main)).toBe(main);
   });
 });
