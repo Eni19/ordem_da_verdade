@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { BODY_ANCHORS, FIGURE_H, FIGURE_SRC, FIGURE_W } from './silhouetteFigure';
+import { equippedArtAngle } from '@/utils/artTilt';
 import { createSilhouetteScene, figureRect, type SilhouetteScene } from './silhouetteScene';
 import { SLOT_DEFS, type SlotDef, type SlotId } from './slots';
 import ScribbleArtFilter, { SCRIBBLE_EQUIPPED } from './ScribbleArtFilter';
@@ -98,7 +99,9 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
 
   // ---------- hitbox: o mouse acerta o recorte (contorno da arte), não o quadrado da imagem ----------
   const hulls = useArtHulls(slots.map((v) => (v.filled ? v.art : undefined)));
-  const artAngle = (def: SlotDef) => (def.row % 2 ? 1 : -1) * (def.side === 'left' ? 5 : -4);
+  // giro leve alternado; arte comprida e deitada (machado, rifle) sobe para não disputar espaço com o corpo
+  const baseAngle = (def: SlotDef) => (def.row % 2 ? 1 : -1) * (def.side === 'left' ? 5 : -4);
+  const artAngle = ({ def, art }: SlotView) => equippedArtAngle(art ? hulls[art] : undefined, baseAngle(def));
   const slotAt = (x: number, y: number): SlotId | null => {
     const root = boxRef.current;
     if (!root) return null;
@@ -116,7 +119,7 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
         if (Math.hypot(x - center.x, y - center.y) < size * 0.35) return view.def.id;
         continue;
       }
-      const poly = placedPolygon({ hull, w: size, h: size }, { ...center, angle: artAngle(view.def) });
+      const poly = placedPolygon({ hull, w: size, h: size }, { ...center, angle: artAngle(view) });
       if (pointInPolygon({ x, y }, poly)) return view.def.id;
     }
     for (const view of slots) {
@@ -197,6 +200,18 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
     const x = def.side === 'left' ? margin : w - margin - slotSize;
     return { x, y: cy - slotSize / 2, cy };
   };
+  /** Quanto a arte sai do centro da caixa em direção ao corpo (px). A inclinada encosta na borda do quadro. */
+  const artPull = (view: SlotView) => {
+    const pull = slotSize * 0.55;
+    const hull = view.art ? hulls[view.art] : undefined;
+    const angle = artAngle(view);
+    if (!hull || angle === baseAngle(view.def)) return Math.round(pull);
+    const size = slotSize * ART_SCALE;
+    const xs = placedPolygon({ hull, w: size, h: size }, { x: 0, y: 0, angle }).map((v) => v.x);
+    const outer = view.def.side === 'left' ? -Math.min(...xs) : Math.max(...xs);
+    // 1.08 = escala do slot escolhido; 8 px de folga para o contorno em rabisco
+    return Math.round(Math.min(pull, outer * 1.08 - slotSize / 2 - margin + 8));
+  };
   const anchorPx = (def: SlotDef) => {
     const a = BODY_ANCHORS[def.anchor];
     return { x: fig.left + (a.x / FIGURE_W) * fig.width, y: fig.top + (a.y / FIGURE_H) * fig.height };
@@ -274,7 +289,8 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
               aria-label={`${def.label}${view.title ? `: ${view.title}` : ', vazio'}`}
               title={view.title ? `${def.label}: ${view.title}` : def.label}
               className={`eq-slot pointer-events-none absolute flex flex-col ${left ? 'items-start' : 'items-end'}`}
-              style={{ left: p.x, top: p.y - 16, width: slotSize }}
+              // slots de cima na frente: a arte do slot de baixo não cobre a legenda
+              style={{ left: p.x, top: p.y - 16, width: slotSize, '--eq-z': 8 - def.row } as React.CSSProperties}
             >
               {/* com arte, o nome sai de cima e vira uma legenda pequena embaixo do recorte */}
               <span
@@ -309,7 +325,7 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
                       style={{
                         width: slotSize * ART_SCALE,
                         height: slotSize * ART_SCALE,
-                        transform: `translate(calc(-50% + ${left ? 1 : -1} * ${Math.round(slotSize * 0.55)}px), -50%) rotate(${artAngle(def)}deg)`,
+                        transform: `translate(calc(-50% + ${left ? 1 : -1} * ${artPull(view)}px), -50%) rotate(${artAngle(view)}deg)`,
                       }}
                     />
                   ) : (
@@ -321,10 +337,10 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
               </span>
               {hasArt && (
                 <span
-                  className={`eq-slot-caption relative z-20 block w-[170%] truncate font-mono text-[9px] uppercase leading-none tracking-[0.18em] ${
+                  className={`eq-slot-caption relative z-20 block w-fit max-w-[170%] truncate bg-black/75 px-1 py-0.5 font-mono text-[9px] uppercase leading-none tracking-[0.18em] ${
                     left ? 'text-left' : 'self-end text-right'
                   } ${isSel ? 'text-primary' : isHover ? 'text-white/80' : 'text-white/45'}`}
-                  style={{ marginTop: Math.round(slotSize * 0.5), textShadow: '0 0 3px #000, 0 0 3px #000', [left ? 'marginLeft' : 'marginRight']: Math.round(slotSize * 0.2) }}
+                  style={{ marginTop: Math.round(Math.min(slotSize * 0.5 - 2, h - p.cy - slotSize / 2 - 17)), textShadow: '0 0 3px #000, 0 0 3px #000', [left ? 'marginLeft' : 'marginRight']: Math.round(slotSize * 0.2) }}
                 >
                   {def.label}
                 </span>

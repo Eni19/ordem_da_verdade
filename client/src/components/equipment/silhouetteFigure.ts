@@ -24,8 +24,8 @@ export const BODY_ANCHORS: Record<BodyAnchor, { x: number; y: number }> = {
   peito: { x: 420, y: 436 },
   tronco: { x: 392, y: 712 },
   mao1: { x: 82, y: 974 },
-  mao2: { x: 104, y: 1000 }, // também na mão esquerda: os dois slots de mão ficam desse lado e a linha não cruza a perna
-  quadril: { x: 478, y: 872 }, // quadril direito: a Ferramenta fica do lado direito desde 2026-12-14
+  mao2: { x: 660, y: 964 },
+  quadril: { x: 300, y: 872 },
   coxa: { x: 452, y: 1212 },
 };
 

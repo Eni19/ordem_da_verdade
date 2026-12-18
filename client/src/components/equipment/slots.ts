@@ -26,7 +26,7 @@ export const SLOT_DEFS: SlotDef[] = [
   { id: 'vestimenta', label: 'Vestimenta', side: 'left', row: 1, anchor: 'tronco' },
   { id: 'mochila', label: 'Mochila', side: 'right', row: 1, anchor: 'ombro' },
   { id: 'mao1', label: 'Mão 1', side: 'left', row: 2, anchor: 'mao1' },
-  { id: 'ferramenta', label: 'Ferramenta', side: 'right', row: 2, anchor: 'quadril' },
-  { id: 'mao2', label: 'Mão 2', side: 'left', row: 3, anchor: 'mao2' },
+  { id: 'mao2', label: 'Mão 2', side: 'right', row: 2, anchor: 'mao2' },
+  { id: 'ferramenta', label: 'Ferramenta', side: 'left', row: 3, anchor: 'quadril' },
   { id: 'caderno', label: 'Caderno', side: 'right', row: 3, anchor: 'coxa' },
 ];

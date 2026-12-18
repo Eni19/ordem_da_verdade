@@ -68,7 +68,7 @@
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent); }
   50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 70%, transparent); }
 }
-.eq-slot { animation: eq-slot-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.eq-slot { z-index: var(--eq-z, auto); animation: eq-slot-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes eq-slot-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* munição herdada do editor de armas */
