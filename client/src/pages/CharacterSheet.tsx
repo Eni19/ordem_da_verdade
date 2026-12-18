@@ -72,6 +72,7 @@ import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
 import { normalizeNotebook } from '@/utils/notebook';
+import { subirPasso } from '@/utils/perseguicao';
 import { cenaNome, criarCena, normalizeCena, type Cena, type CenaTipo, type ResultadoTeste } from '@/utils/cena';
 import { normalizeRelacoes, tomarDadosPendentes, type Relacao } from '@/utils/relacoes';
 import { OUTSIDE_BAG_BLOCK, equipWeaponInHand } from '@/utils/equipment';
@@ -668,7 +669,7 @@ export default function CharacterSheet() {
     });
   };
 
-  // Cena em andamento: a furtividade lê os dados do último teste parado na tela
+  // Cena em andamento: a furtividade e a perseguição leem os dados do último teste parado na tela
   const [ultimoTeste, setUltimoTeste] = useState<ResultadoTeste | null>(null);
   const updateCena = (update: (cena: Cena) => Cena) =>
     setCharacter((prev) => {
@@ -683,7 +684,7 @@ export default function CharacterSheet() {
     setCharacter((prev) => ({
       ...prev,
       profile: state,
-      cena: criarCena(tipo, Date.now()),
+      cena: criarCena(tipo, Date.now(), prev.attributes['físico']),
       pavor: { ...prev.pavor, active: false, sceneUsed: false },
       sanityReserve: startSanityScene(prev.sanityReserve),
     }));
@@ -904,15 +905,18 @@ export default function CharacterSheet() {
     id: string,
     selectedAttribute: keyof CharacterData['attributes'],
     bonusDiceSides: number[] = [],
+    comPassoExtra = false, // Esforço extra da perseguição
   ): number => {
     const pericia = character.pericias.find((p) => p.id === id);
     if (!pericia) return 0;
     const rollId = Date.now();
 
     const selectedAttributeKey = selectedAttribute as AttributeKey;
-    const normalizedAttribute = getEffectiveAttributeValue(selectedAttributeKey);
+    const atributoBase = getEffectiveAttributeValue(selectedAttributeKey);
+    const { atributo: normalizedAttribute, pericia: trainingDie } = comPassoExtra
+      ? subirPasso(atributoBase, pericia.training)
+      : { atributo: atributoBase, pericia: pericia.training };
 
-    const trainingDie = pericia.training;
     const trainingLabel = getTrainingLabelForDie(trainingDie);
 
     setPendingRoll({
@@ -1831,9 +1835,18 @@ export default function CharacterSheet() {
               relacoes={character.relacoes}
               onRelacoesChange={updateRelacoes}
               cena={character.cena}
+              fisico={getEffectiveAttributeValue('físico')}
               ultimoTeste={ultimoTeste}
               onCenaChange={updateCena}
-              onRolarTeste={(id) => handleRollPericia(id, findPericiaDefinition(id)?.attribute ?? 'físico')}
+              onRolarTeste={(id, opcoes) =>
+                handleRollPericia(
+                  id,
+                  opcoes?.atributo ?? findPericiaDefinition(id)?.attribute ?? 'físico',
+                  opcoes?.bonus,
+                  opcoes?.subirPasso,
+                )
+              }
+              onDano={handleDamage}
               onEncerrarCena={() => setCharacter((prev) => ({ ...prev, cena: null }))}
             />
           </div>

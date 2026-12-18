@@ -852,6 +852,7 @@ export default function DiceRoller({
         ...bonusDice.map((die) => ({ valor: effectiveValue(die.value, annulPavor), faces: die.sides })),
       ],
       total: skillTotal,
+      ...(pavorEmbraced && pavorValue ? { pavorAbracado: pavorValue } : {}),
       critico: isCritical,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -34,6 +34,7 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 | [13-insanidade](engenharia-reversa/13-insanidade.md) | **autor** | Reserva de Sanidade, Graus de Insanidade, testes de Sanidade e Trauma, Pavor, Forçar o Limite, Ruptura, recuperação | Quase tudo (falta teste de Trauma e Tabela de Traumas) |
 | [14-relacoes](engenharia-reversa/14-relacoes.md) | **autor** | Relações com outras pessoas: 4 graus (Afinidade d6, Vínculo d8, Conexão d10, Devoção d12), invocar uma vez por missão (a ficha não conta) | **Sim** (só o dado no próprio teste é automático; o resto é aviso para a mesa) |
 | [15-furtividade](engenharia-reversa/15-furtividade.md) | **autor** | Cenas de furtividade: dados de esconderijo sem somar, ações (esconder-se, distrair, chamar atenção, ação chamativa), descoberto | **Sim** (rodadas e dano de descoberto ficam com a mesa) |
+| [16-perseguicao](engenharia-reversa/16-perseguicao.md) | **autor** | Cenas de perseguição: dados de fôlego pelo Físico, avançar, esforço extra, recuperar fôlego, sacrifício, pontos de avanço | **Sim** (rodadas, duração e meta de PA ficam com a mesa) |
 
 ## Glossário de termos do livro
 

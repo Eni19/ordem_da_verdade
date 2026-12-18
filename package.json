@@ -20,7 +20,8 @@
     "db:backup": "tsx scripts/backup-db.ts",
     "itens:arte": "python scripts/itens/recortar.py",
     "relacoes:arte": "python scripts/relacoes/arte.py",
-    "furtividade:arte": "python scripts/furtividade/arte.py"
+    "furtividade:arte": "python scripts/furtividade/arte.py",
+    "perseguicao:arte": "python scripts/perseguicao/arte.py"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

@@ -6,8 +6,11 @@ import { findPericiaDefinition, findPericiaField, type PericiaAttribute } from '
 import RelationsSection from './RelationsSection';
 import { ARTE_RELACOES, mascara } from './RelationsArt';
 import type { Relacao } from '@/utils/relacoes';
-import type { Cena, ResultadoTeste } from '@/utils/cena';
+import { faltaTeste, type Cena, type ResultadoTeste } from '@/utils/cena';
 import StealthPanel from './StealthPanel';
+import ChasePanel from './ChasePanel';
+import { useAvanco, type RolarOpcoes } from './useAvanco';
+import { periciaGasta } from '@/utils/perseguicao';
 
 type AttributeKey = PericiaAttribute;
 
@@ -26,10 +29,13 @@ interface PericiasProps {
   relacoes: Relacao[];
   onRelacoesChange: (update: (relacoes: Relacao[]) => Relacao[]) => void;
   cena: Cena | null;
+  /** Dado do Físico com os aumentos da cena: dá o fôlego da perseguição. */
+  fisico: number;
   ultimoTeste: ResultadoTeste | null;
   onCenaChange: (update: (cena: Cena) => Cena) => void;
   /** Rola a perícia com o atributo-base e devolve o id do teste. */
-  onRolarTeste: (periciaId: string) => number;
+  onRolarTeste: (periciaId: string, opcoes?: RolarOpcoes) => number;
+  onDano: (pv: number) => void;
   onEncerrarCena: () => void;
 }
 
@@ -40,6 +46,11 @@ const ATTRIBUTE_OPTIONS: Array<{ value: AttributeKey; label: string; short: stri
 ];
 
 // Menu de rolagem aberto: atributo e dados extras escolhidos antes de rolar
+interface TesteDaCena {
+  usada: boolean;
+  rolar: (atributo: AttributeKey, extras: number[]) => void;
+}
+
 interface PendingPericiaRoll {
   periciaId: string;
   bonusDice: number[];
@@ -59,6 +70,8 @@ function PericiaRow({
   setPendingRoll,
   isAffected,
   compacta,
+  menuAcima,
+  pedido,
   onSetTraining,
   onSetField,
   onRollPericia,
@@ -68,6 +81,10 @@ function PericiaRow({
   setPendingRoll: React.Dispatch<React.SetStateAction<PendingPericiaRoll | null>>;
   isAffected: boolean;
   compacta: boolean; // com a cena ao lado, a coluna fica estreita também nas telas largas
+  /** Com a cena ao lado, o menu de rolagem abre por cima da lista (para cima nas últimas), sem mudar a altura do quadro. */
+  menuAcima: boolean;
+  /** Teste pedido pela cena ao lado (esconder-se, distrair, avançar): a perícia rolada conta como ele. */
+  pedido: TesteDaCena | null;
   onSetTraining: (id: string, training: number) => void;
   onSetField: (id: string, field: string | undefined) => void;
   onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
@@ -83,7 +100,7 @@ function PericiaRow({
     <div
       data-pericia-id={pericia.id}
       title={field ? `${definition?.description} ${field.name}: ${field.description}` : definition?.description}
-      className={`group px-1 py-0.5 space-y-1 flex-shrink-0 relative transition-colors ${
+      className={`group px-1 py-0.5 ${compacta ? '' : 'space-y-1'} flex-shrink-0 relative transition-colors ${
         isAffected
           ? `fear-affected-skill shadow-[0_0_10px_rgba(168,85,247,0.3)] ${
               isRollMenuActive ? 'bg-purple-500' : 'bg-purple-950/20 hover:bg-purple-900/40'
@@ -154,10 +171,12 @@ function PericiaRow({
         </div>
 
         <button
+          disabled={pedido?.usada}
+          title={pedido ? (pedido.usada ? 'Já usada para avançar nesta cena' : `Fazer o teste com ${pericia.name}`) : undefined}
           onClick={() =>
             setPendingRoll((prev) => (prev?.periciaId === pericia.id ? null : { periciaId: pericia.id, bonusDice: [] }))
           }
-          className={`w-16 sm:w-20 lg:w-14 flex-shrink-0 h-7 font-bold uppercase text-sm sm:text-base lg:text-sm border-2 transition-all ${
+          className={`${pedido && !pedido.usada ? 'per-rola' : ''} disabled:opacity-25 disabled:pointer-events-none w-16 sm:w-20 lg:w-14 flex-shrink-0 h-7 font-bold uppercase text-sm sm:text-base lg:text-sm border-2 transition-all ${
             isRollMenuActive
               ? 'bg-black text-primary border-black hover:bg-black hover:text-primary'
               : 'bg-primary text-black border-primary group-hover:bg-black group-hover:text-primary group-hover:border-black hover:bg-black hover:text-primary'
@@ -168,7 +187,13 @@ function PericiaRow({
       </div>
 
       {isRollMenuActive && (
-        <div className="p-2 space-y-2 bg-black/80">
+        <div
+          className={
+            compacta
+              ? `absolute inset-x-0 z-40 m-0! p-2 space-y-2 bg-black border-2 border-primary shadow-[0_0_24px_#000] ${menuAcima ? 'bottom-full' : 'top-full'}`
+              : 'p-2 space-y-2 bg-black/80'
+          }
+        >
           {/* Dados extras: clique para adicionar; clique na etiqueta para remover */}
           <div className="flex items-center gap-1 flex-wrap">
             <span className="text-[10px] font-mono uppercase tracking-wider mr-1 text-primary/70">Dado extra</span>
@@ -212,7 +237,8 @@ function PericiaRow({
                 <button
                   key={option.value}
                   onClick={() => {
-                    onRollPericia(pericia.id, option.value, pendingRoll.bonusDice);
+                    if (pedido) pedido.rolar(option.value, pendingRoll.bonusDice);
+                    else onRollPericia(pericia.id, option.value, pendingRoll.bonusDice);
                     setPendingRoll(null);
                   }}
                   title={isBase ? 'Atributo-base da perícia' : 'Outro atributo (se o mestre pedir)'}
@@ -241,9 +267,11 @@ export default function Pericias({
   relacoes,
   onRelacoesChange,
   cena,
+  fisico,
   ultimoTeste,
   onCenaChange,
   onRolarTeste,
+  onDano,
   onEncerrarCena,
 }: PericiasProps) {
   const [pendingRoll, setPendingRoll] = useState<PendingPericiaRoll | null>(null);
@@ -333,10 +361,40 @@ export default function Pericias({
   }, []);
 
   const verRelacoes = vista === 'relacoes';
-  const furtividade = cena?.tipo === 'furtividade' ? cena : null;
+  // furtividade e perseguição têm painel; as outras cenas só marcam o tipo
+  const cenaAberta = cena?.tipo === 'furtividade' || cena?.tipo === 'perseguicao' ? cena : null;
+
+  // perseguição: com o avanço armado, a próxima perícia rolada na lista é o teste
+  const jogada = useAvanco({ cena, fisico, onChange: onCenaChange, onRolar: onRolarTeste, onDano });
+  const avancando = !!jogada.preparo;
+  // furtividade: o mesmo para esconder-se e distrair
+  const [espera, setEspera] = useState<{ cenaId: number; onRolou: (rollId: number) => void } | null>(null);
+  const esperando = !!espera && espera.cenaId === cenaAberta?.id;
+  const armado = avancando || esperando;
+  const pedidoDaCena = (id: string): TesteDaCena | null => {
+    if (avancando)
+      return { usada: periciaGasta(jogada.fuga, id), rolar: (atributo, extras) => jogada.correr(id, atributo, extras) };
+    if (esperando)
+      return {
+        usada: false,
+        rolar: (atributo, extras) => {
+          espera.onRolou(onRolarTeste(id, { atributo, bonus: extras }));
+          setEspera(null);
+        },
+      };
+    // o teste inicial de esconderijo: o primeiro que sair já conta
+    if (cenaAberta && faltaTeste(cenaAberta))
+      return { usada: false, rolar: (atributo, extras) => onRollPericia(id, atributo, extras) };
+    return null;
+  };
+  useEffect(() => {
+    if (!armado) return;
+    setPendingRoll(null);
+    setVista('pericias');
+  }, [armado]);
 
   // o botão da cena fica no topo da ficha: quando ela começa, traz o quadro para a tela
-  const cenaId = furtividade?.id;
+  const cenaId = cenaAberta?.id;
   const cenaVista = useRef(cenaId);
   useEffect(() => {
     if (cenaId && cenaId !== cenaVista.current) containerRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -345,20 +403,29 @@ export default function Pericias({
 
   return (
     <div className="card-occult fur-quadro" ref={containerRef}>
-      {/* Cena de furtividade: empurra as perícias e fica com um terço do quadro */}
-      <div className="fur-vaga" data-aberta={!!furtividade}>
-        {furtividade && (
+      {/* Cena com painel: empurra as perícias e fica com um terço do quadro */}
+      <div className="fur-vaga" data-aberta={!!cenaAberta}>
+        {cenaAberta?.tipo === 'furtividade' && (
           <StealthPanel
-            key={furtividade.id}
-            cena={furtividade}
+            key={cenaAberta.id}
+            cena={cenaAberta}
             ultimoTeste={ultimoTeste}
             onChange={onCenaChange}
-            onRolar={onRolarTeste}
+            onEsperarTeste={(onRolou) => setEspera(onRolou && { cenaId: cenaAberta.id, onRolou })}
+            onEncerrar={onEncerrarCena}
+          />
+        )}
+        {cenaAberta?.tipo === 'perseguicao' && (
+          <ChasePanel
+            key={cenaAberta.id}
+            jogada={jogada}
+            ultimoTeste={ultimoTeste}
+            onChange={onCenaChange}
             onEncerrar={onEncerrarCena}
           />
         )}
       </div>
-      <div className={`relative flex-1 min-w-0 ${furtividade ? 'rel-compacta' : ''}`}>
+      <div className={`relative flex-1 min-w-0 ${cenaAberta ? 'rel-compacta' : ''}`}>
         {/* Perícias: ficam no lugar (só invisíveis) enquanto as relações estão abertas, para o quadro não mudar de altura */}
         <div className={`flex flex-col gap-2 transition-[opacity,visibility] duration-200 ${verRelacoes ? 'opacity-0 invisible' : ''}`}>
           <div className="flex items-center justify-between flex-shrink-0">
@@ -369,14 +436,16 @@ export default function Pericias({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-0.5 items-start">
             {columns.map((column, index) => (
               <div key={index} className="space-y-0.5 min-w-0">
-                {column.map((pericia) => (
+                {column.map((pericia, linha) => (
                   <PericiaRow
                     key={pericia.id}
                     pericia={pericia}
                     pendingRoll={pendingRoll}
                     setPendingRoll={setPendingRoll}
                     isAffected={false}
-                    compacta={!!furtividade}
+                    compacta={!!cenaAberta}
+                    pedido={pedidoDaCena(pericia.id)}
+                    menuAcima={linha >= column.length / 2}
                     onSetTraining={onSetTraining}
                     onSetField={onSetField}
                     onRollPericia={onRollPericia}

@@ -1,11 +1,13 @@
-// Cenas: o botão "Nova cena" da ficha escolhe um dos quatro tipos. Por enquanto só a furtividade
-// tem mecânica própria; as outras apenas marcam a cena. Regra do autor em
+// Cenas: o botão "Nova cena" da ficha escolhe um dos quatro tipos. Têm mecânica própria a
+// furtividade (aqui) e a perseguição (utils/perseguicao); as outras apenas marcam a cena. Regra do autor em
 // docs/regras/engenharia-reversa/15-furtividade.md.
 //
 // Furtividade: o teste de esconderijo não é somado; cada dado rolado vira um dado de esconderijo
 // com o seu valor. Quando os perseguidores acertam um valor, o jogador toca nele, confirma, e todos os dados
 // iguais saem. Sem dados, o personagem está descoberto. A cena fica na ficha no campo `cena`
 // (vai para a coluna `extra` do banco).
+
+import { criarFuga, normalizeFuga, type Fuga } from './perseguicao';
 
 export type CenaTipo = 'investigacao' | 'combate' | 'furtividade' | 'perseguicao';
 
@@ -35,6 +37,8 @@ export interface ResultadoTeste {
   /** Dados do teste; os anulados pelo Pavor vêm com valor 0. */
   dados: DadoRolado[];
   total: number;
+  /** Valor do Dado de Pavor, se foi abraçado (soma ao teste e conta na RA). */
+  pavorAbracado?: number;
   critico: boolean;
 }
 
@@ -45,6 +49,8 @@ export interface Cena {
   dados: DadoEsconderijo[];
   /** Teste de esconderijo: ausente = falta rolar; 0 = valendo, não muda mais com rerrolagens. */
   testeId?: number;
+  /** Só na perseguição. */
+  fuga?: Fuga;
 }
 
 /** Ações com teste. A dificuldade é da mesa: a ficha rola e o jogador diz se deu certo. */
@@ -53,7 +59,13 @@ export type AcaoTestada = 'esconder' | 'distrair';
 export const DADOS_ESCONDERIJO_MAX = 12;
 const FACES = [4, 6, 8, 10, 12, 20];
 
-export const criarCena = (tipo: CenaTipo, id: number): Cena => ({ id, tipo, dados: [] });
+/** `fisico`: dado do atributo Físico, que dá o fôlego da perseguição. */
+export const criarCena = (tipo: CenaTipo, id: number, fisico = 4): Cena => ({
+  id,
+  tipo,
+  dados: [],
+  ...(tipo === 'perseguicao' ? { fuga: criarFuga(fisico) } : {}),
+});
 
 export const faltaTeste = (cena: Cena): boolean => cena.testeId === undefined;
 export const descoberto = (cena: Cena): boolean => !faltaTeste(cena) && cena.dados.length === 0;
@@ -115,5 +127,6 @@ export function normalizeCena(raw: unknown): Cena | null {
     tipo: c.tipo!,
     dados,
     ...(c.testeId === undefined || c.testeId === null ? {} : { testeId: 0 }),
+    ...(c.tipo === 'perseguicao' ? { fuga: normalizeFuga(c.fuga) } : {}),
   };
 }

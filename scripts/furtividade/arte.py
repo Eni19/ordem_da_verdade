@@ -2,7 +2,7 @@
 
 Lê a imagem de referência do autor em assets/furtividade/rato.jpg e grava em
 client/public/furtividade/ duas texturas do mesmo tamanho, para o shader da cena
-(client/src/components/stealthScene.ts):
+(client/src/components/sceneArtGl.ts):
 
   cena.webp   a boca e a figura, sem o rato e com o azul do fundo transparente
   dados.webp  sem perda: R = linha do rato, G = posição na linha (0 no focinho, 1 na ponta do
@@ -63,8 +63,8 @@ def percorrer(linha: np.ndarray, inicio: tuple[int, int]) -> np.ndarray:
     return dist
 
 
-def gravar(a: np.ndarray, nome: str, **opcoes) -> None:
-    caminho = os.path.join(DESTINO, nome)
+def gravar(a: np.ndarray, nome: str, destino: str = DESTINO, **opcoes) -> None:
+    caminho = os.path.join(destino, nome)
     im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     im.save(caminho, "WEBP", method=6, **opcoes)
     print(f"{nome}: {im.size[0]}x{im.size[1]}, {os.path.getsize(caminho) // 1024} KB")

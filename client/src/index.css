@@ -1026,7 +1026,7 @@ body,
   }
   .fur-painel { right: 0.75rem; }
 }
-/* a imagem (StealthArt) ocupa o meio; os dados ficam por cima, nas laterais */
+/* a imagem (SceneArt) ocupa o meio; os dados ficam por cima, nas laterais */
 .fur-arte { position: absolute; top: 1.6rem; bottom: 2.2rem; left: 0; right: 0; pointer-events: none; }
 /* a área de toque é a imagem, entre as duas colunas de dados */
 .fur-toque { position: absolute; inset: 1.8rem 3.6rem 2.4rem; z-index: 10; cursor: pointer; }
@@ -1107,9 +1107,67 @@ body,
   padding: 2.5rem 0.25rem 0.1rem;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.85) 45%);
 }
+/* perseguição: os dados de fôlego dentro do pulmão (a caixa acompanha a imagem, 650x720) */
+.fur-toque.is-larga { inset: 1.8rem 0 4.4rem; }
+.fur-arte.is-alta { bottom: 4.2rem; } /* embaixo fica o Esforço extra */
+/* fora do avanço os dados só mostram a reserva: o toque passa para o pulmão */
+.per-lugar .fur-dado-btn:disabled, .fur-lado .fur-dado-btn:disabled { pointer-events: none; }
+/* cheio quer dizer marcado: passar o mouse só engrossa a borda */
+.per-lugar .fur-dado-btn:hover .fur-dado:not(.is-marcado) polygon,
+.per-esforco:hover .fur-dado:not(.is-marcado) polygon { fill: rgba(0, 0, 0, 0.82); stroke-width: 8; }
+.per-lugar .fur-dado-btn:hover .fur-dado:not(.is-marcado) .fur-dado-valor,
+.per-esforco:hover .fur-dado:not(.is-marcado) .fur-dado-valor { color: #fff; }
+.per-esforco { display: flex; align-items: center; gap: 0.5rem; letter-spacing: normal; }
+.per-esforco .fur-dado { width: 2.6rem; height: 2.6rem; flex: none; }
+.per-esforco .fur-dado-valor.is-tipo { padding-top: 1rem; font-size: 0.8rem; }
+/* avanço armado: os botões Rolar da lista chamam */
+.per-rola { animation: per-rola 1s ease-in-out infinite; }
+@keyframes per-rola { 50% { box-shadow: 0 0 12px 2px var(--primary); } }
+.per-caixa {
+  position: absolute;
+  z-index: 15;
+  top: 1.6rem;
+  bottom: 4.2rem;
+  left: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+.per-pulmao {
+  position: relative;
+  width: min(100cqw, 100cqh * 650 / 720);
+  aspect-ratio: 650 / 720;
+  container-type: inline-size;
+}
+.per-lugar { position: absolute; width: 14.5cqw; height: 14.5cqw; transform: translate(-50%, -50%); }
+.per-lugar .fur-dado-btn { position: absolute; inset: 0; pointer-events: auto; }
+.per-lugar .fur-dado { width: 14.5cqw; height: 14.5cqw; }
+.per-lugar .fur-dado-valor.is-tipo { font-size: 5.6cqw; }
+/* o lugar do dado já gasto */
+.per-vazio { position: absolute; inset: 12%; border: 1px dashed color-mix(in srgb, var(--rel-accent) 60%, transparent); }
+.per-pa {
+  position: absolute;
+  left: 49%;
+  top: 76%;
+  transform: translateX(-50%);
+  text-align: center;
+  line-height: 1;
+  font-size: 11cqw;
+  text-shadow: 0 0 8px #000, 0 0 3px #000;
+}
+.per-pa-nome {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--rel-accent);
+  font: 700 0.56rem/1 'Roboto Mono', monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
 @media (prefers-reduced-motion: reduce) {
   .fur-vaga { transition: none; }
-  .fur-dado.is-escolha, .fur-dado.is-marcado { animation: none; }
+  .fur-dado.is-escolha, .fur-dado.is-marcado, .per-rola { animation: none; }
 }
 /* relações com a cena ao lado (dois terços do quadro): as mesmas medidas das telas de 1024px */
 @media (min-width: 1280px) {
