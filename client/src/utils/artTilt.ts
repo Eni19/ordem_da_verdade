@@ -8,6 +8,8 @@ export const LONG_ART_RATIO = 1.8;
 export const LONG_ART_ANGLE = 52;
 /** Graus a mais por unidade de escala acima de 1: quanto maior a arte, mais em pé. */
 const ANGLE_PER_SCALE = 45;
+/** Teto do giro: o ângulo do machado. Acima disso a arma parece de pé, não inclinada. */
+export const LONG_ART_MAX_ANGLE = 62;
 /** Abaixo disso a arte é praticamente reta e não tem lado: sobe a ponta esquerda. */
 const FLAT_ANGLE = 10;
 
@@ -47,7 +49,7 @@ export function hullAxis(hull: Vec[]): { angle: number; ratio: number } {
 export function equippedArtAngle(hull: Vec[] | undefined, base: number, scale = 1): number {
   if (!hull) return base;
   const { angle, ratio } = hullAxis(hull);
-  const target = Math.min(80, LONG_ART_ANGLE + Math.max(0, scale - 1) * ANGLE_PER_SCALE);
+  const target = Math.min(LONG_ART_MAX_ANGLE, LONG_ART_ANGLE + Math.max(0, scale - 1) * ANGLE_PER_SCALE);
   if (ratio < LONG_ART_RATIO || Math.abs(angle + base) >= target) return base;
   const side = angle < -FLAT_ANGLE ? -1 : 1;
   return side * target - angle;
