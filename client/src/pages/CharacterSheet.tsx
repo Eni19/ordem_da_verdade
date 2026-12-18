@@ -678,6 +678,8 @@ export default function CharacterSheet() {
       return cena === prev.cena ? prev : { ...prev, cena };
     });
 
+  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null }));
+
   const handleNewScene = (tipo: CenaTipo) => {
     const { state, applied } = startNewScene(character.profile, character.skills);
     // nova cena: o pavor da cena anterior passa e Forçar o Limite volta a valer
@@ -1788,6 +1790,7 @@ export default function CharacterSheet() {
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
               cenaAtual={character.cena?.tipo ?? null}
               onNovaCena={handleNewScene}
+              onEncerrarCena={handleEndScene}
             />
           </div>
           {/* Perfil: o cérebro acende com o recurso. No desktop ocupa a altura da
@@ -1847,7 +1850,7 @@ export default function CharacterSheet() {
                 )
               }
               onDano={handleDamage}
-              onEncerrarCena={() => setCharacter((prev) => ({ ...prev, cena: null }))}
+              onEncerrarCena={handleEndScene}
             />
           </div>
 

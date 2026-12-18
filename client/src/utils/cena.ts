@@ -11,11 +11,12 @@ import { criarFuga, normalizeFuga, type Fuga } from './perseguicao';
 
 export type CenaTipo = 'investigacao' | 'combate' | 'furtividade' | 'perseguicao';
 
-export const CENAS: Array<{ tipo: CenaTipo; nome: string; legenda: string }> = [
+/** `some`: o que se perde ao encerrar; quando existe, encerrar pede confirmação. */
+export const CENAS: Array<{ tipo: CenaTipo; nome: string; legenda: string; some?: string }> = [
   { tipo: 'investigacao', nome: 'Investigação', legenda: 'procurar pistas' },
   { tipo: 'combate', nome: 'Combate', legenda: 'enfrentar a ameaça' },
-  { tipo: 'furtividade', nome: 'Furtividade', legenda: 'passar sem ser visto' },
-  { tipo: 'perseguicao', nome: 'Perseguição', legenda: 'fugir ou alcançar' },
+  { tipo: 'furtividade', nome: 'Furtividade', legenda: 'passar sem ser visto', some: 'os dados de esconderijo somem' },
+  { tipo: 'perseguicao', nome: 'Perseguição', legenda: 'fugir ou alcançar', some: 'o fôlego e os pontos de avanço somem' },
 ];
 
 export const cenaNome = (tipo: CenaTipo): string => CENAS.find((c) => c.tipo === tipo)!.nome;

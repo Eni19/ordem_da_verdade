@@ -383,7 +383,7 @@ export default function Pericias({
         },
       };
     // o teste inicial de esconderijo: o primeiro que sair já conta
-    if (cenaAberta && faltaTeste(cenaAberta))
+    if (cenaAberta?.tipo === 'furtividade' && faltaTeste(cenaAberta))
       return { usada: false, rolar: (atributo, extras) => onRollPericia(id, atributo, extras) };
     return null;
   };

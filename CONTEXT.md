@@ -97,7 +97,7 @@ Retirada da ficha em 2026-12-10 (pedido do autor): sem contador, sem tabela de u
 - **Evasão** = 7 + degrau de Físico + bônus da proteção; aparece só no painel de equipamento. A defesa ativa (bloqueio, esquiva, aparar, cargas defensivas) **saiu da ficha** em 2026-12-15 (pedido do autor).
 
 ### Cenas e furtividade (`utils/cena.ts`)
-- **Nova cena** (`SceneButton.tsx`, no quadro da vitalidade): investigação, combate, furtividade ou perseguição; furtividade e perseguição têm mecânica e painel, as outras só marcam o tipo. Campo `cena` da ficha (vai para `extra`), `null` sem cena.
+- **Nova cena** (`SceneButton.tsx`, no quadro da vitalidade): investigação, combate, furtividade ou perseguição; furtividade e perseguição têm mecânica e painel, as outras só marcam o tipo. Com uma cena aberta, o botão mostra o nome dela e, por ele, se começa outra ou se encerra a atual. Campo `cena` da ficha (vai para `extra`), `null` sem cena.
 - **Dados de esconderijo**: cada dado do teste inicial, separado. Tocar num dado marca todos os de mesmo valor e, confirmando, eles saem; sem dados, **descoberto**. Esconder-se e Distrair: o jogador rola a perícia que quiser na lista e diz se deu certo (a DT fica com a mesa). Dado recebido de um aliado: escolhe-se o tipo e a ficha rola.
 - **Perseguição** (`utils/perseguicao.ts`, `cena.fuga`): **dados de fôlego** (d6) pelo atributo Físico (d4 = 2 … d12 = 6, d20 = 7), gastos como bônus ao avançar. O jogador diz se deu certo e soma a RA (ou a RB, se falhou) aos **pontos de avanço (PA)**. Esforço extra: +1 passo e −1d4 PV, um d4 a mais a cada uso. Perícia que não seja Atletismo vale uma vez por cena.
 - O `DiceRoller` avisa os dados do teste parado na tela por `onTestResult` (de novo, com o mesmo id, se um dado for rerrolado).

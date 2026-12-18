@@ -13,6 +13,7 @@ interface VitalStatsProps {
   onSanityChange: (field: 'current' | 'max', value: number) => void;
   cenaAtual: CenaTipo | null;
   onNovaCena: (tipo: CenaTipo) => void;
+  onEncerrarCena: () => void;
 }
 
 export default function VitalStats({
@@ -22,6 +23,7 @@ export default function VitalStats({
   onSanityChange,
   cenaAtual,
   onNovaCena,
+  onEncerrarCena,
 }: VitalStatsProps) {
   const [escolhendoCena, setEscolhendoCena] = useState(false);
   const sanityPercent = sanity.max > 0 ? (sanity.current / sanity.max) * 100 : 0;
@@ -60,6 +62,11 @@ export default function VitalStats({
       />
       <ScenePicker
         open={escolhendoCena}
+        atual={cenaAtual}
+        onEncerrar={() => {
+          setEscolhendoCena(false);
+          onEncerrarCena();
+        }}
         onFechar={() => setEscolhendoCena(false)}
         onEscolher={(tipo) => {
           setEscolhendoCena(false);
