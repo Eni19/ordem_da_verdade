@@ -56,7 +56,7 @@ Sobre a lista do PDF (texto original abaixo), o autor pediu:
 ## Na ficha hoje
 
 - **Implementado**: lista fixa em `client/src/data/pericias.ts` (21 linhas), regras em `client/src/utils/pericias.ts`, painel `components/Pericias.tsx`. Atributo-base aparece na linha e é o botão destacado ao rolar. Editáveis: o dado de treino e, em Aptidão/Ofício, o campo (seletor na própria linha; o teste sai como "Aptidão (Exatas)").
-- Decisão do autor: Bloqueio usa **Vigor**, Esquiva usa **Acrobacia** (antes Fortitude/Reflexos). Rituais e conjuração usam **Ocultismo**.
+- A defesa ativa (bloqueio, esquiva, aparar) saiu da ficha em 2026-12-15. Rituais e conjuração usam **Ocultismo**.
 - Fichas antigas: treino passa por nome (Bruxaria → Ocultismo, Inspecionar → Pesquisar, Guerra → Aptidão (Tática); várias linhas de campos viram uma só, a de maior treino). Perícias sem equivalente ficam guardadas em `legacyPericias`.
 - Ainda não: limite de treino por patamar, contagem de pontos de perícia, campos livres em Ofício (hoje só os 3 exemplos).
 - O atributo se chama `mental` no código; o livro diz "Mente".

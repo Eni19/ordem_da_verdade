@@ -46,7 +46,7 @@
 Implementado em 2026-12-10 (`client/src/utils/sanity.ts`, `components/SanityTestDialog.tsx`):
 
 - **Reserva de Sanidade e Grau de Insanidade** (`sanityReserve`): substituem o antigo dado de sanidade; ficha antiga vira o grau do mesmo dado (d6 → Abalado), com a reserva cheia. Grau ajustável à mão no painel de insanidade.
-- **Botão "Teste de sanidade"** ao lado da Determinação e no painel de insanidade: escolhe quantos dados de cada tamanho apostar, rola, mostra a soma; o jogador compara **de cabeça** com o Dado de Horror e marca "resisti" ou "falhei".
+- **Botão "Teste de sanidade"** no painel de insanidade: escolhe quantos dados de cada tamanho apostar, rola, mostra a soma; o jogador compara **de cabeça** com o Dado de Horror e marca "resisti" ou "falhei".
 - **Falha** → Dado de Pavor (d6 por padrão; d8–d20 se o mestre der maior). **Só um Dado de Pavor por cena**: outra falha não acumula nem troca; a nova cena libera.
 - **Reserva vazia** → falha automática, +1 grau e reserva cheia; no último grau, **Ruptura** (aviso no painel e o teste fica bloqueado).
 - **Forçar o Limite** (≤ 2 dados, 1× por cena, não no último grau) como botão no painel. **Descanso longo** e **fim da investigação** existem em `utils/sanity.ts` (com teste), mas os botões saíram do painel por enquanto (pedido do autor, 2026-12-10), até a parte de interação ser refeita.

@@ -6,6 +6,8 @@ import { findPericiaDefinition, findPericiaField, type PericiaAttribute } from '
 import RelationsSection from './RelationsSection';
 import { ARTE_RELACOES, mascara } from './RelationsArt';
 import type { Relacao } from '@/utils/relacoes';
+import type { Cena, ResultadoTeste } from '@/utils/cena';
+import StealthPanel from './StealthPanel';
 
 type AttributeKey = PericiaAttribute;
 
@@ -23,6 +25,12 @@ interface PericiasProps {
   onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
   relacoes: Relacao[];
   onRelacoesChange: (update: (relacoes: Relacao[]) => Relacao[]) => void;
+  cena: Cena | null;
+  ultimoTeste: ResultadoTeste | null;
+  onCenaChange: (update: (cena: Cena) => Cena) => void;
+  /** Rola a perícia com o atributo-base e devolve o id do teste. */
+  onRolarTeste: (periciaId: string) => number;
+  onEncerrarCena: () => void;
 }
 
 const ATTRIBUTE_OPTIONS: Array<{ value: AttributeKey; label: string; short: string }> = [
@@ -50,6 +58,7 @@ function PericiaRow({
   pendingRoll,
   setPendingRoll,
   isAffected,
+  compacta,
   onSetTraining,
   onSetField,
   onRollPericia,
@@ -58,6 +67,7 @@ function PericiaRow({
   pendingRoll: PendingPericiaRoll | null;
   setPendingRoll: React.Dispatch<React.SetStateAction<PendingPericiaRoll | null>>;
   isAffected: boolean;
+  compacta: boolean; // com a cena ao lado, a coluna fica estreita também nas telas largas
   onSetTraining: (id: string, training: number) => void;
   onSetField: (id: string, field: string | undefined) => void;
   onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
@@ -92,10 +102,10 @@ function PericiaRow({
           {definition?.fields ? (
             <>
               {/* Aptidão/Ofício: o personagem escolhe UM campo */}
-              <span className="font-display text-base uppercase flex-shrink-0 lg:text-sm xl:text-base" title={definition.name}>
+              <span className={`font-display text-base uppercase flex-shrink-0 lg:text-sm ${compacta ? '' : 'xl:text-base'}`} title={definition.name}>
                 {/* nas duas colunas estreitas (lg) o nome vira sigla para sobrar espaço ao campo */}
-                <span className="lg:hidden xl:inline">{definition.name}</span>
-                <span className="hidden lg:inline xl:hidden">{definition.name.slice(0, 3)}.</span>
+                <span className={`lg:hidden ${compacta ? '' : 'xl:inline'}`}>{definition.name}</span>
+                <span className={`hidden lg:inline ${compacta ? '' : 'xl:hidden'}`}>{definition.name.slice(0, 3)}.</span>
               </span>
               <select
                 value={pericia.field ?? ''}
@@ -112,12 +122,12 @@ function PericiaRow({
               </select>
             </>
           ) : (
-            <span className="font-display text-base uppercase truncate lg:text-sm xl:text-base" title={pericia.name}>
+            <span className={`font-display text-base uppercase truncate lg:text-sm ${compacta ? '' : 'xl:text-base'}`} title={pericia.name}>
               {pericia.name}
             </span>
           )}
           <span
-            className="ml-auto text-[10px] font-mono font-bold tracking-wider flex-shrink-0 lg:hidden xl:inline"
+            className={`ml-auto text-[10px] font-mono font-bold tracking-wider flex-shrink-0 lg:hidden ${compacta ? '' : 'xl:inline'}`}
             title={`Atributo-base: ${baseOption.label}`}
           >
             {baseOption.short}
@@ -223,7 +233,19 @@ function PericiaRow({
   );
 }
 
-export default function Pericias({ pericias, onSetTraining, onSetField, onRollPericia, relacoes, onRelacoesChange }: PericiasProps) {
+export default function Pericias({
+  pericias,
+  onSetTraining,
+  onSetField,
+  onRollPericia,
+  relacoes,
+  onRelacoesChange,
+  cena,
+  ultimoTeste,
+  onCenaChange,
+  onRolarTeste,
+  onEncerrarCena,
+}: PericiasProps) {
   const [pendingRoll, setPendingRoll] = useState<PendingPericiaRoll | null>(null);
   // As relações abrem no mesmo quadro, como outra aba (só pelo botão no fim da lista e pelo voltar)
   const [vista, setVista] = useState<'pericias' | 'relacoes'>('pericias');
@@ -311,10 +333,32 @@ export default function Pericias({ pericias, onSetTraining, onSetField, onRollPe
   }, []);
 
   const verRelacoes = vista === 'relacoes';
+  const furtividade = cena?.tipo === 'furtividade' ? cena : null;
+
+  // o botão da cena fica no topo da ficha: quando ela começa, traz o quadro para a tela
+  const cenaId = furtividade?.id;
+  const cenaVista = useRef(cenaId);
+  useEffect(() => {
+    if (cenaId && cenaId !== cenaVista.current) containerRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    cenaVista.current = cenaId;
+  }, [cenaId]);
 
   return (
-    <div className="card-occult" ref={containerRef}>
-      <div className="relative">
+    <div className="card-occult fur-quadro" ref={containerRef}>
+      {/* Cena de furtividade: empurra as perícias e fica com um terço do quadro */}
+      <div className="fur-vaga" data-aberta={!!furtividade}>
+        {furtividade && (
+          <StealthPanel
+            key={furtividade.id}
+            cena={furtividade}
+            ultimoTeste={ultimoTeste}
+            onChange={onCenaChange}
+            onRolar={onRolarTeste}
+            onEncerrar={onEncerrarCena}
+          />
+        )}
+      </div>
+      <div className={`relative flex-1 min-w-0 ${furtividade ? 'rel-compacta' : ''}`}>
         {/* Perícias: ficam no lugar (só invisíveis) enquanto as relações estão abertas, para o quadro não mudar de altura */}
         <div className={`flex flex-col gap-2 transition-[opacity,visibility] duration-200 ${verRelacoes ? 'opacity-0 invisible' : ''}`}>
           <div className="flex items-center justify-between flex-shrink-0">
@@ -332,6 +376,7 @@ export default function Pericias({ pericias, onSetTraining, onSetField, onRollPe
                     pendingRoll={pendingRoll}
                     setPendingRoll={setPendingRoll}
                     isAffected={false}
+                    compacta={!!furtividade}
                     onSetTraining={onSetTraining}
                     onSetField={onSetField}
                     onRollPericia={onRollPericia}

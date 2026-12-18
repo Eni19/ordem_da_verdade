@@ -34,8 +34,6 @@ interface ConjurationOverlayProps {
   onConclude: (effect: SpellEffect) => void;
   isRetained?: boolean;
   onSuspend?: (state: PokerConjureState) => void;
-  defensiveCharges: number;
-  onConsumeDefensiveCharge: () => void;
 }
 
 function DraggablePokerCard({
@@ -282,8 +280,6 @@ export default function ConjurationOverlay({
   onConclude,
   isRetained = false,
   onSuspend,
-  defensiveCharges,
-  onConsumeDefensiveCharge,
 }: ConjurationOverlayProps) {
   const [showdownResult, setShowdownResult] = useState<{ grade: HandGrade; handName: string; best5: Card[] } | null>(null);
   const [showGuide, setShowGuide] = useState(false);
@@ -796,16 +792,10 @@ export default function ConjurationOverlay({
                   </button>
                 ) : (
                   <button 
-                    onClick={() => {
-                      if (defensiveCharges <= 0) return;
-                      onConsumeDefensiveCharge();
-                      initiateShowdown();
-                    }} 
-                    disabled={defensiveCharges <= 0}
+                    onClick={initiateShowdown}
                     className="px-6 py-3 border-2 border-red-500 text-red-400 font-bold uppercase text-sm hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_15px_rgba(239,68,68,0.2)] disabled:shadow-none transition-all flex flex-col items-center justify-center"
                   >
                     <span>Conjuração Impulsiva</span>
-                    <span className="text-xs opacity-80">(Gasta 1 Carga Defensiva)</span>
                   </button>
                 )}
               </div>

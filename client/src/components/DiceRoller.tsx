@@ -6,6 +6,7 @@ import HoloDie from '@/components/HoloDie';
 import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { PROFILES, type AbilityRank } from '@/data/profiles';
 import { TEST_REELS, planReel, reelEnd, reelFace, reelPosition } from '@/utils/reelRoll';
+import type { ResultadoTeste } from '@/utils/cena';
 import './rollReel.css';
 import { adjustDieResult, canProntidaoReroll, prontidaoAllowsMultiple, PRONTIDAO_COST } from '@/utils/profiles';
 
@@ -71,6 +72,8 @@ export interface DiceProfileTools {
 }
 
 interface DiceRollerProps {
+  /** Dados do teste parado na tela; avisa de novo se um deles mudar (rerrolagem, dado extra, Pavor abraçado). */
+  onTestResult?: (resultado: ResultadoTeste) => void;
   profileTools?: DiceProfileTools;
   // Vencendo o Pavor: o Dado de Pavor tirou 1 e o efeito de medo termina
   onPavorOvercome?: () => void;
@@ -103,6 +106,7 @@ export default function DiceRoller({
   onEmbracePavor,
   canEmbracePavor = false,
   profileTools,
+  onTestResult,
 }: DiceRollerProps) {
   const executorTools = profileTools?.executor;
   const analysisTools = profileTools?.analista;
@@ -114,6 +118,8 @@ export default function DiceRoller({
   const [prontidaoUsed, setProntidaoUsed] = useState<Array<'attribute' | 'training'>>([]);
   const [prontidaoHint, setProntidaoHint] = useState<string | null>(null);
   const [isRolling, setIsRolling] = useState(false);
+  // teste cujos dados já pararam (os da tela são mesmo dele)
+  const [settledRollId, setSettledRollId] = useState<number | null>(null);
   // um resultado de cada vez: o dado de atributo trava antes do de perícia
   const [lockedAttribute, setLockedAttribute] = useState(false);
   // o de perícia também travou: falta só o silêncio antes do resultado bater
@@ -488,6 +494,7 @@ export default function DiceRoller({
     clearCriticalTimeouts();
 
     lastProcessedRollIdRef.current = rollRequest.id;
+    setSettledRollId(null);
     setLastAttackWeapon(rollRequest);
     setDisplayMode('skill');
     setDisplayModifier(0);
@@ -623,6 +630,7 @@ export default function DiceRoller({
       bonusDiceRef.current = bonus;
       setHistory((prev) => [buildSkillResult(baseAttributeRoll, baseTrainingRoll, bonus), ...prev.slice(0, 4)]);
       setIsRolling(false);
+      setSettledRollId(rollRequest.id);
     };
 
     animateRoll();
@@ -832,6 +840,22 @@ export default function DiceRoller({
     : null;
   const shownTotal = displayMode === 'skill' ? skillTotal : customTotal;
   const isBusy = isRolling || isReRolling !== null;
+
+  useEffect(() => {
+    if (!onTestResult || !rollRequest || settledRollId !== rollRequest.id || isBusy || skillTotal === null) return;
+    onTestResult({
+      id: rollRequest.id,
+      arma: !!rollRequest.weaponName,
+      dados: [
+        { valor: effectiveValue(displayRolls[0], annulPavor), faces: rollRequest.attributeValue },
+        { valor: effectiveValue(displayRolls[1], annulPavor), faces: rollRequest.trainingDie },
+        ...bonusDice.map((die) => ({ valor: effectiveValue(die.value, annulPavor), faces: die.sides })),
+      ],
+      total: skillTotal,
+      critico: isCritical,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settledRollId, isBusy, displayRolls, bonusDice, pavorEmbraced, isCritical]);
 
   const status: { label: string; color: string } = isBusy
     ? { label: 'Rolando', color: '#fbbf24' }

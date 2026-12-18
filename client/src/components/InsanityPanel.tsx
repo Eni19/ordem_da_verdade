@@ -32,7 +32,6 @@ interface InsanityPanelProps {
   onOpenSanityTest: () => void; // janela do teste (sem WebGL)
   onAutoFail: () => void; // teste com a reserva vazia: falha direto e sobe 1 grau
   onSpendBet: (bet: SanityDice) => void; // tira da reserva a aposta escolhida nos dados do tórax
-  sanityTestRequest: number; // muda quando o botão da ficha pede um teste
   onForceLimit: () => void;
   onRecover: (kind: RecoverKind) => void; // menu do coração
   pavorDie: number | null; // Dado de Pavor ativo (null = sem pavor)
@@ -56,7 +55,6 @@ export default function InsanityPanel({
   onOpenSanityTest,
   onAutoFail,
   onSpendBet,
-  sanityTestRequest,
   onForceLimit,
   pavorDie,
   pavorAvailable,
@@ -149,10 +147,6 @@ export default function InsanityPanel({
       onSpendBet(chosen);
     }
   };
-  useEffect(() => {
-    if (sanityTestRequest) startTest();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sanityTestRequest]);
   // O tórax (WebGL, shaders, textura) só monta depois que o painel termina de deslizar;
   // montado junto, ele travava a animação de abrir e o painel aparecia já aberto.
   // Enquanto isso (e enquanto os shaders compilam), a prévia (.chest-loading: o fluido escuro de onde a

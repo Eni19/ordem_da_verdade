@@ -1,18 +1,18 @@
-import { Brain, Minus, Plus } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import anime from 'animejs';
 import VitalityTracker, { type VitalityHandlers } from './VitalityTracker';
 import type { VitalityState } from '@/utils/vitality';
-import { formatDice, gradeInfo, totalDice, type SanityState } from '@/utils/sanity';
+import type { CenaTipo } from '@/utils/cena';
+import { SceneButton, ScenePicker } from './SceneButton';
 
 interface VitalStatsProps {
   vitality: VitalityState;
   vitalityHandlers: VitalityHandlers;
   sanity: { current: number; max: number };
   onSanityChange: (field: 'current' | 'max', value: number) => void;
-  vitalityAside?: ReactNode; // ao lado dos quadrados de PV (pontos de defesa)
-  sanityReserve: SanityState;
-  onOpenSanityTest: () => void;
+  cenaAtual: CenaTipo | null;
+  onNovaCena: (tipo: CenaTipo) => void;
 }
 
 export default function VitalStats({
@@ -20,12 +20,10 @@ export default function VitalStats({
   vitalityHandlers,
   sanity,
   onSanityChange,
-  vitalityAside,
-  sanityReserve,
-  onOpenSanityTest,
+  cenaAtual,
+  onNovaCena,
 }: VitalStatsProps) {
-  const grade = gradeInfo(sanityReserve.grade);
-  const reserveCount = totalDice(sanityReserve.dice);
+  const [escolhendoCena, setEscolhendoCena] = useState(false);
   const sanityPercent = sanity.max > 0 ? (sanity.current / sanity.max) * 100 : 0;
 
   const sanityBarRef = useRef<HTMLDivElement>(null);
@@ -53,9 +51,21 @@ export default function VitalStats({
 
 
   return (
-    <div className="card-occult space-y-3">
+    <div className="card-occult relative space-y-3">
       {/* Vitalidade: PV */}
-      <VitalityTracker vitality={vitality} {...vitalityHandlers} aside={vitalityAside} />
+      <VitalityTracker
+        vitality={vitality}
+        {...vitalityHandlers}
+        aside={<SceneButton atual={cenaAtual} onAbrir={() => setEscolhendoCena(true)} />}
+      />
+      <ScenePicker
+        open={escolhendoCena}
+        onFechar={() => setEscolhendoCena(false)}
+        onEscolher={(tipo) => {
+          setEscolhendoCena(false);
+          onNovaCena(tipo);
+        }}
+      />
 
       {/* Determinação */}
       <div className="space-y-1">
@@ -99,31 +109,6 @@ export default function VitalStats({
             />
           </div>
 
-          {/* Sanidade: grau, reserva e o teste (ao lado da Determinação, como a defesa na vitalidade) */}
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="text-right leading-tight min-w-0">
-              <div className="font-display text-sm uppercase text-primary/80 leading-none truncate">
-                {sanityReserve.ruptured ? 'Ruptura' : grade.name}
-              </div>
-              <div
-                className={`text-[10px] font-mono mt-0.5 truncate ${reserveCount ? 'text-white/55' : 'text-yellow-400'}`}
-                title="Reserva de Sanidade"
-              >
-                {reserveCount ? formatDice(sanityReserve.dice) : 'reserva vazia'}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenSanityTest}
-              disabled={sanityReserve.ruptured}
-              className="btn-occult h-10 px-2.5 py-0 flex items-center gap-1.5 text-[11px] uppercase disabled:opacity-40"
-              title="Teste de sanidade: apostar dados da reserva contra o horror"
-            >
-              <Brain size={14} />
-              <span className="hidden sm:inline">Teste de sanidade</span>
-              <span className="sm:hidden">Sanidade</span>
-            </button>
-          </div>
         </div>
 
         <div className="w-full bg-black border border-primary h-3 overflow-hidden">

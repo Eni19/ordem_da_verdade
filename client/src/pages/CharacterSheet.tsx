@@ -8,16 +8,6 @@ import VitalStats from '@/components/VitalStats';
 import Pericias from '@/components/Pericias';
 import NeuralProfile from '@/components/NeuralProfile';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import EvasionPanel, { type EvasionProtection } from '@/components/EvasionPanel';
-import { ActiveDefenseOverlay, type ActiveDefenseWeaponOption } from '@/components/ActiveDefenseOverlay';
-import {
-  type DefenseType,
-  isDefenseEligible,
-  spendDefensiveCharge,
-  findPericiaTrainingDie,
-  REQUIRED_PERICIA,
-  getProtectionCategory,
-} from '@/utils/activeDefenseLogic';
 import InventoryPanel from '@/components/InventoryPanel';
 import InsanityPanel from '@/components/InsanityPanel';
 import RitualsPanel from '@/components/RitualsPanel';
@@ -25,7 +15,7 @@ import ConjurationOverlay from '@/components/ConjurationOverlay';
 import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
 import { ProfileSelect } from '@/components/ProfilePanel';
-import { PERICIA_IDS } from '@/data/pericias';
+import { PERICIA_IDS, findPericiaDefinition } from '@/data/pericias';
 import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
 import SkillCardPicker from '@/components/SkillCardPicker';
 import type { DiceProfileTools } from '@/components/DiceRoller';
@@ -82,6 +72,7 @@ import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
 import { normalizeNotebook } from '@/utils/notebook';
+import { cenaNome, criarCena, normalizeCena, type Cena, type CenaTipo, type ResultadoTeste } from '@/utils/cena';
 import { normalizeRelacoes, tomarDadosPendentes, type Relacao } from '@/utils/relacoes';
 import { OUTSIDE_BAG_BLOCK, equipWeaponInHand } from '@/utils/equipment';
 import {
@@ -266,11 +257,6 @@ interface CharacterData {
   hp: { current: number; max: number };
   sanity: { current: number; max: number };
   sanityReserve: SanityState; // Reserva de Sanidade e Grau de Insanidade (utils/sanity)
-  evasion: {
-    protection: EvasionProtection;
-    defensiveCharges: number;
-    maxDefensiveCharges: number;
-  };
   inventory: InventoryItem[];
   mainContainer?: MainContainer;
   /** Inventário como mochila livre (padrão) ou no grid antigo. */
@@ -281,6 +267,8 @@ interface CharacterData {
   insanities: Insanity[];
   /** Relações com outras pessoas (utils/relacoes): grau, uso na missão e dado pendente. */
   relacoes: Relacao[];
+  /** Cena em andamento (utils/cena): tipo e, na furtividade, os dados de esconderijo. */
+  cena: Cena | null;
   paranormalPowers: ParanormalPower[];
   rituals: Ritual[];
   pavor: Pavor;
@@ -346,12 +334,12 @@ const createDefaultCharacter = (): CharacterData => ({
   hp: { current: 20, max: 20 },
   sanity: { current: 10, max: 10 },
   sanityReserve: normalizeSanity(undefined),
-  evasion: { protection: 'none', defensiveCharges: 3, maxDefensiveCharges: 2 },
   inventory: [],
   caderno: '',
   weapons: [],
   insanities: [],
   relacoes: [],
+  cena: null,
   paranormalPowers: [],
   rituals: [],
   pavor: { active: false, source: 'insanidade' },
@@ -384,7 +372,6 @@ export default function CharacterSheet() {
   const [suspendedConjurations, setSuspendedConjurations] = useState<Record<string, PokerConjureState>>({});
   const [lastConjuredEffect, setLastConjuredEffect] = useState<{ ritualId: string, effect: string, type: string } | null>(null);
   const [isConjurationOverlayOpen, setIsConjurationOverlayOpen] = useState(false);
-  const [activeDefenseType, setActiveDefenseType] = useState<DefenseType | null>(null);
   const [ritualResolveState, setRitualResolveState] = useState<
     | {
       ritualId: string;
@@ -681,16 +668,26 @@ export default function CharacterSheet() {
     });
   };
 
-  const handleNewScene = () => {
+  // Cena em andamento: a furtividade lê os dados do último teste parado na tela
+  const [ultimoTeste, setUltimoTeste] = useState<ResultadoTeste | null>(null);
+  const updateCena = (update: (cena: Cena) => Cena) =>
+    setCharacter((prev) => {
+      if (!prev.cena) return prev;
+      const cena = update(prev.cena);
+      return cena === prev.cena ? prev : { ...prev, cena };
+    });
+
+  const handleNewScene = (tipo: CenaTipo) => {
     const { state, applied } = startNewScene(character.profile, character.skills);
     // nova cena: o pavor da cena anterior passa e Forçar o Limite volta a valer
     setCharacter((prev) => ({
       ...prev,
       profile: state,
+      cena: criarCena(tipo, Date.now()),
       pavor: { ...prev.pavor, active: false, sceneUsed: false },
       sanityReserve: startSanityScene(prev.sanityReserve),
     }));
-    toast.info('Nova cena', { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
+    toast.info(`Nova cena: ${cenaNome(tipo).toLowerCase()}`, { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
   };
 
   // Executor com Retaliação: perder PV (e PD, se aprimorada) preenche 1 espaço de ímpeto
@@ -776,12 +773,6 @@ export default function CharacterSheet() {
   // Reserva de Sanidade
   // janela do teste: só sem WebGL (com o tórax 3D o teste acontece dentro do quadro)
   const [sanityTestOpen, setSanityTestOpen] = useState(false);
-  // o botão de sanidade da ficha abre o painel de insanidade no modo de escolher dados
-  const [sanityTestRequest, setSanityTestRequest] = useState(0);
-  const requestSanityTest = () => {
-    setOpenSidebar('insanity');
-    setSanityTestRequest((n) => n + 1);
-  };
   const updateSanity = (update: (s: SanityState) => SanityState) =>
     setCharacter((prev) => ({ ...prev, sanityReserve: update(prev.sanityReserve) }));
   const handleSanityBet = (bet: SanityDice) => updateSanity((s) => spendBet(s, bet));
@@ -913,9 +904,10 @@ export default function CharacterSheet() {
     id: string,
     selectedAttribute: keyof CharacterData['attributes'],
     bonusDiceSides: number[] = [],
-  ) => {
+  ): number => {
     const pericia = character.pericias.find((p) => p.id === id);
-    if (!pericia) return;
+    if (!pericia) return 0;
+    const rollId = Date.now();
 
     const selectedAttributeKey = selectedAttribute as AttributeKey;
     const normalizedAttribute = getEffectiveAttributeValue(selectedAttributeKey);
@@ -924,7 +916,7 @@ export default function CharacterSheet() {
     const trainingLabel = getTrainingLabelForDie(trainingDie);
 
     setPendingRoll({
-      id: Date.now(),
+      id: rollId,
       periciaName: pericia.name || 'Pericia sem nome',
       attributeLabel: `${ATTRIBUTE_LABELS[selectedAttributeKey]}`,
       trainingLabel,
@@ -934,6 +926,7 @@ export default function CharacterSheet() {
       pavorDie,
       bonusDiceSides: [...bonusDiceSides, ...takePendingBonusDice()],
     });
+    return rollId;
   };
 
   const handleRollWeaponTest = (weapon: Weapon) => {
@@ -1009,36 +1002,6 @@ export default function CharacterSheet() {
     onSetMax: (value) => updateVitality((s) => setMaxHp(s, value)),
     onResolveInjuryTest: () => updateVitality((s) => ({ ...s, injuryTestPending: false })),
   };
-
-  const handleDefensiveChargesChange = (value: number) => {
-    setCharacter((prev) => {
-      const maxValue = (1 << prev.evasion.maxDefensiveCharges) - 1;
-      return {
-        ...prev,
-        evasion: {
-          ...prev.evasion,
-          defensiveCharges: Math.max(0, Math.min(maxValue, value)),
-        },
-      };
-    });
-  };
-
-  const handleMaxDefensiveChargesChange = (value: number) => {
-    setCharacter((prev) => ({
-      ...prev,
-      evasion: {
-        ...prev.evasion,
-        maxDefensiveCharges: Math.max(1, Math.min(6, value)),
-        defensiveCharges: Math.max(0, Math.min((1 << value) - 1, prev.evasion.defensiveCharges)),
-      },
-    }));
-  };
-
-  const handleOpenActiveDefense = (type: DefenseType) => setActiveDefenseType(type);
-  const handleCloseActiveDefense = () => setActiveDefenseType(null);
-  const handleSpendDefensiveChargeForDefense = () =>
-    handleDefensiveChargesChange(spendDefensiveCharge(character.evasion.defensiveCharges));
-  const handleApplyActiveDefenseDamage = (amount: number) => handleDamage(amount);
 
   const handleAddInventoryItem = (data?: Partial<InventoryItem>, weaponData?: Partial<Weapon>) => {
     const newId = Date.now().toString();
@@ -1641,6 +1604,7 @@ export default function CharacterSheet() {
         : base.weapons,
       insanities: Array.isArray(data.insanities) ? data.insanities : base.insanities,
       relacoes: normalizeRelacoes(data.relacoes),
+      cena: normalizeCena(data.cena),
       paranormalPowers: Array.isArray(data.paranormalPowers) ? data.paranormalPowers : base.paranormalPowers,
       attributes: {
         físico: resolveAttributeDie('físico') ?? base.attributes.físico,
@@ -1653,17 +1617,6 @@ export default function CharacterSheet() {
       legacyPericias,
       rituals: Array.isArray(data.rituals) ? loadedRituals : base.rituals,
 
-      evasion: {
-        protection: data.evasion?.protection ?? base.evasion.protection,
-        defensiveCharges: Math.max(
-          0,
-          Math.min((1 << (data.evasion?.maxDefensiveCharges ?? base.evasion.maxDefensiveCharges)) - 1, Number(data.evasion?.defensiveCharges ?? base.evasion.defensiveCharges))
-        ),
-        maxDefensiveCharges: Math.max(
-          1,
-          Math.min(6, Number(data.evasion?.maxDefensiveCharges ?? base.evasion.maxDefensiveCharges))
-        ),
-      },
       pavor: {
         active: Boolean((data as any).pavor?.active),
         source: ['fobia', 'sanidade'].includes((data as any).pavor?.source) ? (data as any).pavor.source : 'insanidade',
@@ -1691,26 +1644,6 @@ export default function CharacterSheet() {
     7 +
     getAttributeStep(getEffectiveAttributeValue('físico')) +
     (character.inventory.find((i) => i.type === 'protection')?.defenseBonus || 0);
-
-  const protectionCategory = getProtectionCategory(character.inventory);
-  const equippedMeleeWeapons = character.weapons.filter((w) => w.isActive && w.range !== 'ranged');
-  const defenseEligibilityContext = {
-    pericias: character.pericias,
-    protectionCategory,
-    weapons: character.weapons,
-    defensiveCharges: character.evasion.defensiveCharges,
-    areChargesDisabled: false,
-  };
-  const defenseEligibility: Record<DefenseType, ReturnType<typeof isDefenseEligible>> = {
-    bloqueio: isDefenseEligible('bloqueio', defenseEligibilityContext),
-    esquiva: isDefenseEligible('esquiva', defenseEligibilityContext),
-    aparar: isDefenseEligible('aparar', defenseEligibilityContext),
-  };
-  const meleeWeaponOptions: ActiveDefenseWeaponOption[] = equippedMeleeWeapons.map((w) => ({
-    id: w.id,
-    name: w.name,
-    damageBonus: getWeaponAttackInfo(w).damageBonus,
-  }));
 
   return (
     <div className="min-h-screen bg-background text-white font-mono overflow-hidden flex flex-col relative scrollbar-hide">
@@ -1841,7 +1774,7 @@ export default function CharacterSheet() {
           />
         </div>
 
-        {/* Vitalidade + defesa + cérebro do perfil - empilha no celular */}
+        {/* Vitalidade + cérebro do perfil - empilha no celular */}
         <div className="flex flex-col md:flex-row gap-2 md:gap-4 mt-4">
           <div className="flex-1 min-w-0">
             <VitalStats
@@ -1849,23 +1782,8 @@ export default function CharacterSheet() {
               vitalityHandlers={vitalityHandlers}
               sanity={character.sanity}
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
-              sanityReserve={character.sanityReserve}
-              onOpenSanityTest={requestSanityTest}
-              vitalityAside={
-                <EvasionPanel
-                  variant="inline"
-                  agility={getAttributeStep(getEffectiveAttributeValue('físico'))}
-                  protectionBonus={character.inventory.find(i => i.type === 'protection')?.defenseBonus || 0}
-                  defensiveCharges={character.evasion.defensiveCharges}
-                  maxDefensiveCharges={character.evasion.maxDefensiveCharges}
-                  evasionPenalty={0}
-                  areChargesDisabled={false}
-                  onDefensiveChargesChange={handleDefensiveChargesChange}
-                  onMaxDefensiveChargesChange={handleMaxDefensiveChargesChange}
-                  onOpenActiveDefense={handleOpenActiveDefense}
-                  defenseEligibility={defenseEligibility}
-                />
-              }
+              cenaAtual={character.cena?.tipo ?? null}
+              onNovaCena={handleNewScene}
             />
           </div>
           {/* Perfil: o cérebro acende com o recurso. No desktop ocupa a altura da
@@ -1878,7 +1796,6 @@ export default function CharacterSheet() {
               pd={character.sanity.current}
               onChange={(next) => setCharacter((prev) => ({ ...prev, profile: next }))}
               onSpendPD={spendPD}
-              onNewScene={handleNewScene}
             />
           </div>
         </div>
@@ -1913,6 +1830,11 @@ export default function CharacterSheet() {
               onRollPericia={handleRollPericia}
               relacoes={character.relacoes}
               onRelacoesChange={updateRelacoes}
+              cena={character.cena}
+              ultimoTeste={ultimoTeste}
+              onCenaChange={updateCena}
+              onRolarTeste={(id) => handleRollPericia(id, findPericiaDefinition(id)?.attribute ?? 'físico')}
+              onEncerrarCena={() => setCharacter((prev) => ({ ...prev, cena: null }))}
             />
           </div>
 
@@ -1953,6 +1875,7 @@ export default function CharacterSheet() {
           <DiceRoller
             rollRequest={delayedRoll}
             damageRollRequest={delayedDamageRoll}
+            onTestResult={setUltimoTeste}
             onPavorOvercome={handleEndPavor}
             onEmbracePavor={handleEmbracePavor}
             canEmbracePavor={character.sanity.current >= PAVOR_EMBRACE_COST}
@@ -1961,25 +1884,6 @@ export default function CharacterSheet() {
           </div>
         </div>
       </div>
-
-      <ActiveDefenseOverlay
-        open={activeDefenseType !== null}
-        defenseType={activeDefenseType}
-        onClose={handleCloseActiveDefense}
-        onSpendCharge={handleSpendDefensiveChargeForDefense}
-        onApplyDamage={handleApplyActiveDefenseDamage}
-        fortitudeDie={findPericiaTrainingDie(character.pericias, REQUIRED_PERICIA.bloqueio)}
-        reflexosDie={findPericiaTrainingDie(character.pericias, REQUIRED_PERICIA.esquiva)}
-        lutaDie={findPericiaTrainingDie(character.pericias, REQUIRED_PERICIA.aparar)}
-        protectionCategory={protectionCategory}
-        attributeValues={{
-          físico: getEffectiveAttributeValue('físico'),
-          mental: getEffectiveAttributeValue('mental'),
-          emoção: getEffectiveAttributeValue('emoção'),
-        }}
-        passiveEvasion={totalEvasion}
-        meleeWeapons={meleeWeaponOptions}
-      />
 
       {/* Character Manager Modal */}
       <CharacterManager
@@ -2038,7 +1942,6 @@ export default function CharacterSheet() {
         onGradeChange={handleSanityGradeChange}
         onOpenSanityTest={() => setSanityTestOpen(true)}
         onSpendBet={handleSanityBet}
-        sanityTestRequest={sanityTestRequest}
         onForceLimit={handleForceLimit}
         onAutoFail={handleSanityAutoFail}
         onRecover={handleSanityRecover}
@@ -2098,16 +2001,6 @@ export default function CharacterSheet() {
           ocultismoDie={getPericiaDie(character.pericias, PERICIA_IDS.rituais)}
           mental={getAttributeStep(character.attributes.mental)}
           emocao={getAttributeStep(character.attributes.emoção)}
-          defensiveCharges={character.evasion.defensiveCharges}
-          onConsumeDefensiveCharge={() => {
-            setCharacter(prev => ({
-              ...prev,
-              evasion: {
-                ...prev.evasion,
-                defensiveCharges: spendDefensiveCharge(prev.evasion.defensiveCharges)
-              }
-            }));
-          }}
           getRollConfig={(attr) => {
             const attributeValue = getEffectiveAttributeValue(attr);
             const trainingDie = getPericiaDie(character.pericias, PERICIA_IDS.rituais);

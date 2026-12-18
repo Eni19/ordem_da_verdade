@@ -19,7 +19,8 @@
     "db:import": "tsx scripts/import-legacy.ts",
     "db:backup": "tsx scripts/backup-db.ts",
     "itens:arte": "python scripts/itens/recortar.py",
-    "relacoes:arte": "python scripts/relacoes/arte.py"
+    "relacoes:arte": "python scripts/relacoes/arte.py",
+    "furtividade:arte": "python scripts/furtividade/arte.py"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

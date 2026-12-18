@@ -26,7 +26,6 @@ interface NeuralProfileProps {
   pd: number;
   onChange: (next: ProfileState) => void;
   onSpendPD: (amount: number) => boolean;
-  onNewScene: () => void;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -38,7 +37,6 @@ export default function NeuralProfile({
   pd,
   onChange,
   onSpendPD,
-  onNewScene,
 }: NeuralProfileProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -274,18 +272,6 @@ export default function NeuralProfile({
               )}
             </div>
 
-            {definition && !boostOpen && (
-              <ActionButton
-                label="Nova cena"
-                quiet
-                icon
-                hint="Nova cena: esvazia o ímpeto, perde marcadores, encerra aumentos de atributo e aplica habilidades de início de cena"
-                onClick={() => {
-                  onNewScene();
-                  setTrayOpen(false);
-                }}
-              />
-            )}
           </motion.div>
         )}
       </AnimatePresence>

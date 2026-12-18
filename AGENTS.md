@@ -56,9 +56,9 @@ Testes ficam em `*.test.ts` ao lado do código (`server/**`, `client/src/**`, `s
 
 ```
 client/src/pages/CharacterSheet.tsx   # a ficha inteira: estado, handlers, save/load, layout (~2000 linhas)
-client/src/components/                # painéis e overlays (dados, inventário, rituais, insanidade, defesa...)
+client/src/components/                # painéis e overlays (dados, inventário, rituais, insanidade...)
 client/src/components/ui/             # shadcn/ui gerado — não editar à mão sem motivo
-client/src/utils/                     # regras puras: dice, vitality, activeDefenseLogic, pokerLogic, pavorWave
+client/src/utils/                     # regras puras: dice, vitality, pokerLogic, pavorWave
 client/src/data/                      # tabelas estáticas: usos de esperança, presságios, símbolos de ritual, catálogo de itens (items.ts)
 assets/itens/                         # artes originais dos itens (fonte de client/public/itens/, ver docs/itens.md)
 server/storage/                       # SQLite: migrações, mapeamento ficha<->tabelas, repositório, testes

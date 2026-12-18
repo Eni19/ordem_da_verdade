@@ -80,8 +80,5 @@ export function periciaLabel(definition: PericiaDefinition, fieldId?: string): s
 
 // Perícias usadas por regras da ficha
 export const PERICIA_IDS = {
-  bloqueio: 'vigor',
-  esquiva: 'acrobacia',
-  aparar: 'luta',
   rituais: 'ocultismo',
 } as const;

@@ -8,7 +8,7 @@ Quando o código mudar, atualize este arquivo no mesmo commit.
 ## 1. O que é
 
 Uma ficha de personagem interativa para um RPG de horror investigativo baseado em Ordem Paranormal / "Ordem 2", com regras homebrew do autor (Codex Veritatis) e ideias de outros sistemas (Daggerheart — por isso o nome do pacote `daggerheart-sheet`).
-A ficha não é só um formulário: ela **rola os testes**, aplica as regras (vitalidade, pavor, defesa ativa, conjuração) e anima tudo. É usada pelo jogador durante a sessão, inclusive no celular.
+A ficha não é só um formulário: ela **rola os testes**, aplica as regras (vitalidade, pavor, conjuração) e anima tudo. É usada pelo jogador durante a sessão, inclusive no celular.
 
 Uma única página (`/`) renderiza `CharacterSheet`. Não há login nem conceito de usuário: qualquer pessoa com o site vê e edita todas as fichas da nuvem.
 
@@ -47,13 +47,13 @@ Navegador (React SPA)
 
 ### Atributos
 Três atributos: **Físico**, **Mental**, **Emoção**. O valor é o **número de faces do dado** (`d4, d6, d8, d10, d12, d20`; d20 = sobre-humano). Ver `utils/dice.ts`.
-- **Degrau** (`getAttributeStep`): d4=0 … d20=5. Regras derivadas usam o degrau (Evasão, tamanho da mochila, mão de cartas, bônus de contra-ataque).
+- **Degrau** (`getAttributeStep`): d4=0 … d20=5. Regras derivadas usam o degrau (Evasão, tamanho da mochila, mão de cartas).
 - Fichas antigas tinham 6 atributos (força, agilidade, vigor → físico; inteligência → mental; presença, vontade → emoção) e escala 0–5. A conversão acontece no carregamento.
 
 ### Perícias
 **Lista fixa** do sistema do autor (`data/pericias.ts`, regra em `docs/regras/engenharia-reversa/02-pericias.md`): 21 perícias. Cada uma tem **atributo-base** (botão destacado no menu de rolagem; os outros atributos continuam disponíveis). Editáveis: o dado de treino (`d4` = destreinado … `d12`) e, em **Aptidão** e **Ofício**, o **campo** — o personagem tem um só (`field`), e o teste sai como "Aptidão (Exatas)". Não há adicionar, apagar, renomear nem reordenar.
 - `utils/pericias.ts`: `createDefaultPericias`, `buildPericias` (carregar: treino por id; fichas antigas por nome, com apelidos Bruxaria → Ocultismo, Inspecionar → Pesquisar, Fortitude → Vigor, Reflexos → Acrobacia, Guerra → Aptidão (Tática); várias linhas de campos antigas viram uma, a de maior treino; sem equivalente → `legacyPericias`, só guardadas), `isPericiaTrained` (acima de d4), `getPericiaDie`.
-- Regras que usam perícias: Bloqueio = **Vigor**, Esquiva = **Acrobacia**, Aparar = **Luta** (precisam estar treinadas; `REQUIRED_PERICIA` em `activeDefenseLogic.ts`); Transe ritualístico e conjuração = **Ocultismo** (`PERICIA_IDS.rituais`); teste de arma = perícia da arma (Luta/Pontaria/Ocultismo) pelo treino da ficha.
+- Regras que usam perícias: Transe ritualístico e conjuração = **Ocultismo** (`PERICIA_IDS.rituais`); teste de arma = perícia da arma (Luta/Pontaria/Ocultismo) pelo treino da ficha.
 
 ### Teste
 Rola dado de Atributo + dado de Perícia (+ dados extras escolhidos no menu da perícia) e um dado de interferência (d20: 20 = **Crítico**, 1 = **Desastre**). Implementado em `components/DiceRoller.tsx`.
@@ -70,7 +70,7 @@ Barra "Determinação" (o campo no código ainda se chama `sanity`). Custo de ha
 ### Reserva de Sanidade e Grau de Insanidade (`sanityReserve`, `utils/sanity.ts`)
 - **Grau** 0 São (8d4) · 1 Abalado (7d6) · 2 Perturbado (6d8) · 3 Degradado (5d10) · 4 Insano (4d12) · 5 À beira da ruptura (3d20). Substitui o antigo dado de sanidade (`sanityDie`): ficha antiga vira o grau do mesmo dado, com a reserva cheia.
 - **Reserva**: contagem por tamanho de dado (`{ 4: 2, 6: 7 }`), porque Forçar o Limite mistura tamanhos.
-- **Teste de sanidade** (botão ao lado da Determinação e no painel de insanidade): aposta ≥ 1 dado, os apostados saem ao rolar; a ficha mostra a soma e o jogador compara **de cabeça** com o Dado de Horror do mestre e informa resistiu/falhou. Falha → Dado de Pavor (d6 por padrão; o mestre pode dar d8–d20).
+- **Teste de sanidade** (botão no painel de insanidade): aposta ≥ 1 dado, os apostados saem ao rolar; a ficha mostra a soma e o jogador compara **de cabeça** com o Dado de Horror do mestre e informa resistiu/falhou. Falha → Dado de Pavor (d6 por padrão; o mestre pode dar d8–d20).
 - **Reserva vazia**: o teste falha sozinho, sem rolagem → +1 grau e reserva cheia do novo grau; no último grau, **Ruptura** (`ruptured`).
 - **Forçar o Limite**: ≤ 2 dados, 1× por cena (`forcedLimitThisScene`, zera na nova cena), +1 grau e soma a reserva nova; impossível no último grau.
 - **Descanso longo**: +⌈cheia ÷ 3⌉ dados do grau, sem passar do total de dados da capacidade. **Fim da investigação**: reserva cheia do grau atual (os dados de outros tamanhos saem).
@@ -93,10 +93,13 @@ Retirada da ficha em 2026-12-10 (pedido do autor): sem contador, sem tabela de u
   - **Abraçando o Pavor**: gasta 5 de Determinação; no teste atual o Dado de Pavor vira bônus (soma em vez de anular).
   - Visual: classe `pavor-mode` no `<html>`, tema roxo, onda de cor (`utils/pavorWave.ts`) e fundo `PavorGradient`.
 
-### Evasão e Defesa ativa (`utils/activeDefenseLogic.ts`)
-- **Evasão** = 7 + degrau de Físico + bônus da proteção (a sobrecarga do inventário saiu em 2026-12-11).
-- **Cargas Defensivas**: guardadas como **bitmask** (`defensiveCharges`), com `maxDefensiveCharges` de 1 a 6 slots; gastar = limpar o bit mais baixo (`current & (current - 1)`).
-- Defesas: **Bloqueio** (proteção leve/pesada + Vigor; pesada pega o maior dado, leve o menor), **Esquiva** (sem proteção/leve + Acrobacia; reduz o total do atacante), **Aparar** (Luta + arma corpo a corpo equipada; choque de armas, brecha, contra-ataque).
+### Evasão
+- **Evasão** = 7 + degrau de Físico + bônus da proteção; aparece só no painel de equipamento. A defesa ativa (bloqueio, esquiva, aparar, cargas defensivas) **saiu da ficha** em 2026-12-15 (pedido do autor).
+
+### Cenas e furtividade (`utils/cena.ts`)
+- **Nova cena** (`SceneButton.tsx`, no quadro da vitalidade): investigação, combate, furtividade ou perseguição; só a furtividade tem mecânica. Campo `cena` da ficha (vai para `extra`), `null` sem cena.
+- **Dados de esconderijo**: cada dado do teste inicial, separado. Tocar num dado marca todos os de mesmo valor e, confirmando, eles saem; sem dados, **descoberto**. Esconder-se e Distrair: a ficha rola e o jogador diz se deu certo (a DT fica com a mesa). Dado recebido de um aliado: escolhe-se o tipo e a ficha rola.
+- O `DiceRoller` avisa os dados do teste parado na tela por `onTestResult` (de novo, com o mesmo id, se um dado for rerrolado).
 
 ### Inventário (grid estilo Tetris)
 Itens têm `shape` (matriz booleana até 5×5), `rotation`, `containerId` (`main`, `unassigned` ou id de mochila; `pocket` é legado e vira `main` ao carregar) e `position`. O contêiner principal (`mainContainer`) define as linhas (bolsos 2 … mala cargueira 8); o degrau de Físico define as colunas (4–8). **Sem sobrecarga** desde 2026-12-11 (pedido do autor): o grid tem só as colunas do Físico; item de ficha antiga que estava na antiga zona de sobrecarga alarga o grid até ele, sem penalidade. Tipos: `common`, `dead_weight`, `backpack`, `quick_draw`, `weapon`, `protection`. Armas do inventário são espelhadas em `weapons`.
@@ -136,7 +139,6 @@ Regras da engenharia reversa (`06`/`07`), decididas com o autor em 2026-12-11:
 - Campos: `catalogId`, `group` (`simples`/`marcial`), `range` (`melee`/`ranged`), `reach` (`curto`/`medio`/`longo`), `firearm`, `baseCost`, `damageBonus`, `traits[]`, `specialTraits[]`, `ammoDie` (ausente = pacote novo; 0 = acabou), `skill`, `attribute`, `isActive`, efeito extra e `tags` (notas livres, sem efeito). Saíram `category`, dados de dano e margem/multiplicador de crítico; fichas antigas são convertidas por `normalizeWeapon` (nome do catálogo → bônus e traços de lá; senão bônus 0).
 - Traços com efeito automático: Afiada/Cruel (+1/+2 no dano), Certeira/Precisa (+1/+2 no ataque), Ameaçadora, Explosivo (dado extra por dado do teste no máximo), Automática (botão de rajada), Mira telescópica (alcance +1), Grande (duas mãos: ocupa os dois espaços), Leve (peso 1), Munição extra (dado começa em d10). Os demais aparecem como lembrete. Até 3 traços especiais (Munição extra fica no pacote e não conta), +1 de custo cada; Cruel exige Afiada, Precisa exige Certeira.
 - **Dado de Munição** no card da arma com Requer munição: −/+, "Fim de cena" (rolou 1 → desce um passo; abaixo de d4 acaba) e "Novo pacote" (d8).
-- Contra-ataque do Aparar: RA do teste de Aparar + bônus de dano da arma.
 
 ### Rituais e Conjuração (poker)
 - Ritual tem até 3 **versões** (`versions[]`, `activeVersion`) com círculo, custo, duração, resistência, tipo (`dano`/`aflicao`/`suporte`).
@@ -171,7 +173,6 @@ CharacterData {
   hp: { current, max };  injuryTestPending;                         // (wounds/halfMarker/pendingWoundChoices/terminal: legado, ignorados)
   sanity: { current, max };                                           // Determinação
   sanityReserve: { grade, dice: {lados: qtd}, forcedLimitThisScene, ruptured };  // (sanityDie: legado, vira o grau)
-  evasion: { protection, defensiveCharges /* bitmask */, maxDefensiveCharges };
   inventory: InventoryItem[];  mainContainer?: 'bolsos'|'mochila_simples'|'mochila_tatica'|'mala';  // 'mochila_militar' antiga vira 'mala' ao carregar
   caderno: string;                                                    // caderno do investigador: anotações livres, até 4000 caracteres e 100 linhas (sem o campo: '')
   weapons: Weapon[];
@@ -220,7 +221,7 @@ characters            id PK · name · vocation · main_container · collections
 character_attributes  (character_id, attribute) PK · value · sort_order        ← attributes {físico, mental, emoção…}
 character_resources   (character_id, resource) PK · current · max · die · extra
                         hp ← hp{current,max} · sanity ← sanity{current,max} · sanity_die ← sanityDie (legado; `sanityReserve` vai para `extra`)
-                        hope ← hope (legado: a ficha não envia mais) · defensive_charges ← evasion{defensiveCharges(bitmask)→current,
+                        hope ← hope (legado: a ficha não envia mais) · defensive_charges (legado, idem) ← evasion{defensiveCharges(bitmask)→current,
                         maxDefensiveCharges→max, resto (protection)→extra}
 character_wounds      (character_id, attribute) PK · count                     ← wounds (legado: a ficha não envia mais)
 character_vitality    character_id PK · half_marker(JSON) · pending_wound_choices · injury_test_pending · terminal (legado) · extra

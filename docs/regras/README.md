@@ -8,7 +8,7 @@ Cada arquivo traz: **resumo para implementação** → **na ficha hoje** → **t
 | Pasta / arquivo | Livro | Papel |
 |---|---|---|
 | `engenharia-reversa/` | **Todas as regras separadas por tema.** Cada arquivo diz no topo a fonte: **autor** (texto do próprio autor, vigente) ou **engenharia reversa** ("A engenharia reversa definitiva do Ordem 2", homebrew da comunidade; original inteiro em `a engenharia reversa definitiva.md`, na raiz) | Base das regras novas que o autor quer trazer para a ficha |
-| `../main.tex`, `../Codex_Veritatis.pdf` | Codex Veritatis (sistema próprio do autor) | Origem de várias regras já implementadas (ferimentos, pavor, defesa ativa, conjuração por poker) |
+| `../main.tex`, `../Codex_Veritatis.pdf` | Codex Veritatis (sistema próprio do autor) | Origem de várias regras já implementadas (ferimentos, pavor, conjuração por poker) |
 
 **Precedência:** fonte **autor** > fonte **engenharia reversa** > o que o código faz hoje. Se dois textos se contradizem e nenhum é do autor, pergunte ao autor.
 
@@ -33,6 +33,7 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 | [12-rituais](engenharia-reversa/12-rituais.md) | engenharia reversa | Conjuração por pontuação alvo e lista de rituais | Outro sistema (poker) |
 | [13-insanidade](engenharia-reversa/13-insanidade.md) | **autor** | Reserva de Sanidade, Graus de Insanidade, testes de Sanidade e Trauma, Pavor, Forçar o Limite, Ruptura, recuperação | Quase tudo (falta teste de Trauma e Tabela de Traumas) |
 | [14-relacoes](engenharia-reversa/14-relacoes.md) | **autor** | Relações com outras pessoas: 4 graus (Afinidade d6, Vínculo d8, Conexão d10, Devoção d12), invocar uma vez por missão (a ficha não conta) | **Sim** (só o dado no próprio teste é automático; o resto é aviso para a mesa) |
+| [15-furtividade](engenharia-reversa/15-furtividade.md) | **autor** | Cenas de furtividade: dados de esconderijo sem somar, ações (esconder-se, distrair, chamar atenção, ação chamativa), descoberto | **Sim** (rodadas e dano de descoberto ficam com a mesa) |
 
 ## Glossário de termos do livro
 
@@ -65,7 +66,7 @@ Não "corrija" nenhuma delas por conta própria (regra do `AGENTS.md`): pergunte
 | Nome do atributo | Mente | `mental` (rótulo "Mental") |
 | Resultado do teste | Soma dos dados contra DT, RA/RB, crítico por dados iguais (*inferido*) | Soma + dado de interferência d20 (20 crítico, 1 desastre) |
 | Dano de arma | RA + bônus fixo da arma | **Resolvido (2026-12-11):** RA + bônus. RA = maior dado do teste (sem o d20); crítico pelo d20 de presságio, sem efeito no dano |
-| Armadura | Pontos de armadura (−10 de dano por ponto) | Proteção leve/pesada que entra na Evasão e no Bloqueio |
+| Armadura | Pontos de armadura (−10 de dano por ponto) | Proteção leve/pesada que entra na Evasão |
 | Inventário | Nº de itens = valor de Físico; sobrecarga = −1 passo em Físico | Grid estilo Tetris (mantido pelo autor); sobrecarga retirada em 2026-12-11 |
 | Rituais | Pontuação alvo, teste de Ocultismo por fase | Mão de poker, círculo |
 | Ferimentos | "Testes de lesão/trauma" e tabelas de lesões (não descritas no livro) | Só Teste de Lesão ao chegar a 0 PV. Ferimentos (marcos, Dado de Ferimento, Marca 4) retirados em 2026-12-10 |
