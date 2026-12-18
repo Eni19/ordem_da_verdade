@@ -111,10 +111,10 @@ describe('tamanho da arte na mochila livre', () => {
 describe('slotArtScale', () => {
   it('arma grande também cresce no slot, menos que na mochila', () => {
     const rifle = '/itens/armas/rifle-de-precisao.webp';
-    expect(slotArtScale(rifle)).toBeGreaterThan(1.3);
+    expect(slotArtScale(rifle)).toBeGreaterThan(1.2);
     expect(slotArtScale(rifle)).toBeLessThan(freeArtScale(rifle));
     expect(slotArtScale(rifle, true)).toBeLessThan(slotArtScale(rifle));
-    expect(slotArtScale(rifle, true)).toBeGreaterThan(1.2);
+    expect(slotArtScale(rifle, true)).toBeGreaterThan(1.1);
     expect(slotArtScale(rifle)).toBeGreaterThan(slotArtScale('/itens/armas/machado.webp'));
     expect(slotArtScale('/itens/armas/pistola.webp')).toBe(1);
     expect(slotArtScale(undefined)).toBe(1);

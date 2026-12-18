@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LONG_ART_ANGLE, LONG_ART_MAX_ANGLE, equippedArtAngle, hullAxis } from './artTilt';
+import { LONG_ART_ANGLE, equippedArtAngle, hullAxis } from './artTilt';
 
 /** Retângulo w×h girado `deg` graus (sentido do CSS). */
 const rect = (w: number, h: number, deg: number) => {
@@ -22,12 +22,6 @@ describe('inclinação das artes equipadas', () => {
     expect(-32 + equippedArtAngle(rect(0.9, 0.3, -32), 5)).toBeCloseTo(-LONG_ART_ANGLE);
     // quase reta (rifle de precisão): sobe a ponta esquerda
     expect(-6 + equippedArtAngle(rect(0.9, 0.3, -6), 5)).toBeCloseTo(LONG_ART_ANGLE);
-  });
-
-  it('arte ampliada fica mais em pé, sem passar do teto', () => {
-    const r = rect(0.9, 0.3, 22);
-    expect(equippedArtAngle(r, 5, 1.1)).toBeGreaterThan(equippedArtAngle(r, 5));
-    expect(22 + equippedArtAngle(r, 5, 3)).toBeCloseTo(LONG_ART_MAX_ANGLE);
   });
 
   it('arte compacta, já em pé ou sem contorno fica com o giro de antes', () => {

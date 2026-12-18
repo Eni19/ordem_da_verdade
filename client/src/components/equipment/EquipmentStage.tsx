@@ -105,7 +105,7 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
   // giro leve alternado; arte comprida e deitada (machado, rifle) sobe para não disputar espaço com o corpo
   const artScale = (art?: string) => slotArtScale(art, w < SMALL_STAGE);
   const baseAngle = (def: SlotDef) => (def.row % 2 ? 1 : -1) * (def.side === 'left' ? 5 : -4);
-  const artAngle = ({ def, art }: SlotView) => equippedArtAngle(art ? hulls[art] : undefined, baseAngle(def), artScale(art));
+  const artAngle = ({ def, art }: SlotView) => equippedArtAngle(art ? hulls[art] : undefined, baseAngle(def));
   const slotAt = (x: number, y: number): SlotId | null => {
     const root = boxRef.current;
     if (!root) return null;

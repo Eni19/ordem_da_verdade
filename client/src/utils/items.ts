@@ -102,9 +102,9 @@ export function freeArtScale(icon?: string): number {
 }
 
 /** Quanto da escala da mochila livre vale no quadro do corpo, onde há menos espaço. */
-const SLOT_SCALE_SHARE = 0.75;
+const SLOT_SCALE_SHARE = 0.45;
 /** No celular o quadro é menor ainda: cresce menos, para não cobrir a figura. */
-const SLOT_SCALE_SHARE_SMALL = 0.5;
+const SLOT_SCALE_SHARE_SMALL = 0.3;
 
 /** Tamanho da arte equipada no quadro do corpo: segue a escala da mochila livre, amenizada. */
 export function slotArtScale(icon?: string, small = false): number {

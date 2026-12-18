@@ -6,10 +6,6 @@ import type { Vec } from './freeInventory';
 export const LONG_ART_RATIO = 1.8;
 /** Inclinação mínima (graus a partir da horizontal) de uma arte comprida. */
 export const LONG_ART_ANGLE = 52;
-/** Graus a mais por unidade de escala acima de 1: quanto maior a arte, mais em pé. */
-const ANGLE_PER_SCALE = 45;
-/** Teto do giro: o ângulo do machado. Acima disso a arma parece de pé, não inclinada. */
-export const LONG_ART_MAX_ANGLE = 62;
 /** Abaixo disso a arte é praticamente reta e não tem lado: sobe a ponta esquerda. */
 const FLAT_ANGLE = 10;
 
@@ -44,13 +40,12 @@ export function hullAxis(hull: Vec[]): { angle: number; ratio: number } {
 
 /**
  * Giro (graus, CSS) da arte num slot. Arte comprida e deitada gira até LONG_ART_ANGLE, para o
- * lado em que já pende (arte ampliada, `scale` > 1, sobe ainda mais); as outras (e enquanto o contorno carrega) ficam com o giro `base`.
+ * lado em que já pende; as outras (e enquanto o contorno carrega) ficam com o giro `base`.
  */
-export function equippedArtAngle(hull: Vec[] | undefined, base: number, scale = 1): number {
+export function equippedArtAngle(hull: Vec[] | undefined, base: number): number {
   if (!hull) return base;
   const { angle, ratio } = hullAxis(hull);
-  const target = Math.min(LONG_ART_MAX_ANGLE, LONG_ART_ANGLE + Math.max(0, scale - 1) * ANGLE_PER_SCALE);
-  if (ratio < LONG_ART_RATIO || Math.abs(angle + base) >= target) return base;
+  if (ratio < LONG_ART_RATIO || Math.abs(angle + base) >= LONG_ART_ANGLE) return base;
   const side = angle < -FLAT_ANGLE ? -1 : 1;
-  return side * target - angle;
+  return side * LONG_ART_ANGLE - angle;
 }
