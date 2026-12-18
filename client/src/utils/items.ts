@@ -101,6 +101,16 @@ export function freeArtScale(icon?: string): number {
   return ITEM_CATALOG.find((entry) => itemArt(entry) === icon)?.freeScale ?? 1;
 }
 
+/** Quanto da escala da mochila livre vale no quadro do corpo, onde há menos espaço. */
+const SLOT_SCALE_SHARE = 0.75;
+/** No celular o quadro é menor ainda: cresce menos, para não cobrir a figura. */
+const SLOT_SCALE_SHARE_SMALL = 0.5;
+
+/** Tamanho da arte equipada no quadro do corpo: segue a escala da mochila livre, amenizada. */
+export function slotArtScale(icon?: string, small = false): number {
+  return 1 + (freeArtScale(icon) - 1) * (small ? SLOT_SCALE_SHARE_SMALL : SLOT_SCALE_SHARE);
+}
+
 /**
  * Os bolsos deram lugar ao caderno do investigador (2026-12-14): item que estava nos bolsos
  * volta para a mochila ao carregar a ficha. Sem posição, a mochila livre acha um lugar para

@@ -24,6 +24,12 @@ describe('inclinação das artes equipadas', () => {
     expect(-6 + equippedArtAngle(rect(0.9, 0.3, -6), 5)).toBeCloseTo(LONG_ART_ANGLE);
   });
 
+  it('arte ampliada fica mais em pé, sem passar de 80°', () => {
+    const r = rect(0.9, 0.3, 22);
+    expect(equippedArtAngle(r, 5, 1.5)).toBeGreaterThan(equippedArtAngle(r, 5) + 10);
+    expect(22 + equippedArtAngle(r, 5, 3)).toBeCloseTo(80);
+  });
+
   it('arte compacta, já em pé ou sem contorno fica com o giro de antes', () => {
     expect(equippedArtAngle(rect(0.9, 0.7, 10), 5)).toBe(5);
     expect(equippedArtAngle(rect(0.9, 0.3, 70), -4)).toBe(-4);

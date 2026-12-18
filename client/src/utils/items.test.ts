@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ITEM_CATALOG, ITEM_CATEGORIES, itemArt, parseItemShape } from '@/data/items';
-import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot, freeArtScale, legacyVestToClothing, pocketItemToBag } from './items';
+import { catalogToInventoryItem, catalogToWeaponData, dropLegacyItemArt, findFreeSpot, freeArtScale, legacyVestToClothing, pocketItemToBag, slotArtScale } from './items';
 
 const PUBLIC = path.resolve(__dirname, '../../public');
 const ASSETS = path.resolve(__dirname, '../../../assets/itens');
@@ -105,6 +105,19 @@ describe('tamanho da arte na mochila livre', () => {
     expect(freeArtScale('/itens/armas/pistola.webp')).toBe(1);
     expect(freeArtScale(undefined)).toBe(1);
     expect(freeArtScale('/itens/nao-existe.webp')).toBe(1);
+  });
+});
+
+describe('slotArtScale', () => {
+  it('arma grande também cresce no slot, menos que na mochila', () => {
+    const rifle = '/itens/armas/rifle-de-precisao.webp';
+    expect(slotArtScale(rifle)).toBeGreaterThan(1.3);
+    expect(slotArtScale(rifle)).toBeLessThan(freeArtScale(rifle));
+    expect(slotArtScale(rifle, true)).toBeLessThan(slotArtScale(rifle));
+    expect(slotArtScale(rifle, true)).toBeGreaterThan(1.2);
+    expect(slotArtScale(rifle)).toBeGreaterThan(slotArtScale('/itens/armas/machado.webp'));
+    expect(slotArtScale('/itens/armas/pistola.webp')).toBe(1);
+    expect(slotArtScale(undefined)).toBe(1);
   });
 });
 

@@ -6,6 +6,8 @@ import type { Vec } from './freeInventory';
 export const LONG_ART_RATIO = 1.8;
 /** Inclinação mínima (graus a partir da horizontal) de uma arte comprida. */
 export const LONG_ART_ANGLE = 52;
+/** Graus a mais por unidade de escala acima de 1: quanto maior a arte, mais em pé. */
+const ANGLE_PER_SCALE = 45;
 /** Abaixo disso a arte é praticamente reta e não tem lado: sobe a ponta esquerda. */
 const FLAT_ANGLE = 10;
 
@@ -40,12 +42,13 @@ export function hullAxis(hull: Vec[]): { angle: number; ratio: number } {
 
 /**
  * Giro (graus, CSS) da arte num slot. Arte comprida e deitada gira até LONG_ART_ANGLE, para o
- * lado em que já pende; as outras (e enquanto o contorno carrega) ficam com o giro `base`.
+ * lado em que já pende (arte ampliada, `scale` > 1, sobe ainda mais); as outras (e enquanto o contorno carrega) ficam com o giro `base`.
  */
-export function equippedArtAngle(hull: Vec[] | undefined, base: number): number {
+export function equippedArtAngle(hull: Vec[] | undefined, base: number, scale = 1): number {
   if (!hull) return base;
   const { angle, ratio } = hullAxis(hull);
-  if (ratio < LONG_ART_RATIO || Math.abs(angle + base) >= LONG_ART_ANGLE) return base;
+  const target = Math.min(80, LONG_ART_ANGLE + Math.max(0, scale - 1) * ANGLE_PER_SCALE);
+  if (ratio < LONG_ART_RATIO || Math.abs(angle + base) >= target) return base;
   const side = angle < -FLAT_ANGLE ? -1 : 1;
-  return side * LONG_ART_ANGLE - angle;
+  return side * target - angle;
 }

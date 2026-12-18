@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { BODY_ANCHORS, FIGURE_H, FIGURE_SRC, FIGURE_W } from './silhouetteFigure';
+import { slotArtScale } from '@/utils/items';
 import { equippedArtAngle } from '@/utils/artTilt';
 import { createSilhouetteScene, figureRect, type SilhouetteScene } from './silhouetteScene';
 import { SLOT_DEFS, type SlotDef, type SlotId } from './slots';
@@ -47,6 +48,8 @@ const slotRowFraction = (def: SlotDef) => {
 };
 /** Tamanho da arte equipada em relação à caixa do slot. */
 const ART_SCALE = 2.05;
+/** Largura do quadro (px) abaixo da qual as artes grandes crescem menos (celular). */
+const SMALL_STAGE = 380;
 
 export default function EquipmentStage({ slots, selected, onSelect, openKey, onUnequip }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -100,8 +103,9 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
   // ---------- hitbox: o mouse acerta o recorte (contorno da arte), não o quadrado da imagem ----------
   const hulls = useArtHulls(slots.map((v) => (v.filled ? v.art : undefined)));
   // giro leve alternado; arte comprida e deitada (machado, rifle) sobe para não disputar espaço com o corpo
+  const artScale = (art?: string) => slotArtScale(art, w < SMALL_STAGE);
   const baseAngle = (def: SlotDef) => (def.row % 2 ? 1 : -1) * (def.side === 'left' ? 5 : -4);
-  const artAngle = ({ def, art }: SlotView) => equippedArtAngle(art ? hulls[art] : undefined, baseAngle(def));
+  const artAngle = ({ def, art }: SlotView) => equippedArtAngle(art ? hulls[art] : undefined, baseAngle(def), artScale(art));
   const slotAt = (x: number, y: number): SlotId | null => {
     const root = boxRef.current;
     if (!root) return null;
@@ -200,17 +204,18 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
     const x = def.side === 'left' ? margin : w - margin - slotSize;
     return { x, y: cy - slotSize / 2, cy };
   };
-  /** Quanto a arte sai do centro da caixa em direção ao corpo (px). A inclinada encosta na borda do quadro. */
+  const artSize = (view: SlotView) => slotSize * ART_SCALE * artScale(view.art);
+  /** Quanto a arte sai do centro da caixa em direção ao corpo (px). A inclinada ou ampliada encosta na borda do quadro. */
   const artPull = (view: SlotView) => {
     const pull = slotSize * 0.55;
     const hull = view.art ? hulls[view.art] : undefined;
     const angle = artAngle(view);
-    if (!hull || angle === baseAngle(view.def)) return Math.round(pull);
-    const size = slotSize * ART_SCALE;
+    if (!hull || (angle === baseAngle(view.def) && artScale(view.art) === 1)) return Math.round(pull);
+    const size = artSize(view);
     const xs = placedPolygon({ hull, w: size, h: size }, { x: 0, y: 0, angle }).map((v) => v.x);
     const outer = view.def.side === 'left' ? -Math.min(...xs) : Math.max(...xs);
     // 1.08 = escala do slot escolhido; 8 px de folga para o contorno em rabisco
-    return Math.round(Math.min(pull, outer * 1.08 - slotSize / 2 - margin + 8));
+    return Math.round(outer * 1.08 - slotSize / 2 - margin + 8);
   };
   const anchorPx = (def: SlotDef) => {
     const a = BODY_ANCHORS[def.anchor];
@@ -323,8 +328,8 @@ export default function EquipmentStage({ slots, selected, onSelect, openKey, onU
                       data-art-slot={def.id}
                       className={`eq-slot-art pointer-events-none absolute left-1/2 top-1/2 max-w-none object-contain ${SCRIBBLE_EQUIPPED && !view.linked ? 'eq-scribble' : ''} ${view.linked || unequipDrag?.slot === def.id ? 'opacity-35' : ''}`}
                       style={{
-                        width: slotSize * ART_SCALE,
-                        height: slotSize * ART_SCALE,
+                        width: artSize(view),
+                        height: artSize(view),
                         transform: `translate(calc(-50% + ${left ? 1 : -1} * ${artPull(view)}px), -50%) rotate(${artAngle(view)}deg)`,
                       }}
                     />
