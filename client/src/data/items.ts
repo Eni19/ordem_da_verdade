@@ -57,6 +57,8 @@ export interface CatalogItem {
   shape: string[];
   /** Arma: vira uma arma da ficha (com traços) ao entrar no inventário. */
   weapon?: CatalogWeaponStats;
+  /** Munição: representa o Dado de Munição na mochila (utils/ammo). */
+  ammo?: boolean;
   /** Proteção: vai para o slot de proteção (só uma por ficha). */
   protection?: { defenseBonus: number; protectionType: 'light' | 'heavy' };
   /** Só visual: o recorte aparece maior no catálogo (armas compridas). */
@@ -122,8 +124,8 @@ export const ITEM_CATALOG: CatalogItem[] = [
   item('armas', 'fuzil-de-assalto', 'Fuzil de assalto', SIZE, 'Fuzil automático com carregador curvo.', { weapon: firearm('marcial', 3, 3, 'medio', ['automatica']), large: true, freeScale: 1.6 }),
   item('armas', 'espingarda', 'Espingarda', SIZE, 'Espingarda de bomba, cano serrado.', { weapon: firearm('marcial', 2, 2, 'curto', ['explosivo']), large: true, hidden: true }),
   item('armas', 'arco', 'Arco', SIZE, 'Arco de madeira amarrado com corda e uma pena.', { weapon: ranged('marcial', 1, 1, 'curto', ['discreto']), freeScale: 1.55 }),
-  item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.', { small: true }),
-  item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.', { small: true }),
+  item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.', { small: true, ammo: true }),
+  item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.', { small: true, ammo: true }),
 
   // proteção: vazia desde 2026-12-14 (o colete balístico virou vestimenta, pedido do autor); a aba some
 

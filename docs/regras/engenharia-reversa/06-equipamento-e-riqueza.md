@@ -31,7 +31,8 @@ Sete categorias; o personagem começa na 2. Cada uma dá espaços separados por 
 
 ## Na ficha hoje
 
-- **Armas: implementadas** (2026-12-11, `utils/weapons.ts` + `data/weapons.ts`): catálogo das quatro tabelas, dano = RA + bônus, custo base + traços especiais, alcance e Dado de Munição por arma (−/+, fim de cena, novo pacote). O crítico continua no d20 de presságio e não muda o dano (decisão do autor).
+- **Armas: implementadas** (2026-12-11, `utils/weapons.ts` + `data/weapons.ts`): catálogo das quatro tabelas, dano = RA + bônus, custo base + traços especiais, e alcance. O crítico continua no d20 de presságio e não muda o dano (decisão do autor).
+- **Munição: implementada na mochila** (2026-12-27, `utils/ammo.ts`; texto confirmado pelo autor): caixa de munição e projétil representam o Dado de Munição, e arma que requer munição só atira com ela na mochila. A ficha rola e desce o dado; quando rolar (fim de cena, falha crítica) é com o mestre. Falta: munição de tipos diferentes, ligada a uma arma específica (hoje qualquer pacote serve para qualquer arma).
 - O inventário continua o grid estilo Tetris (decisão do autor), agora **sem sobrecarga**. O limite de itens por Físico não foi implementado.
 - **Riqueza: implementada como guia** (2026-12-26, `utils/riqueza.ts` + `data/riqueza.ts`): categoria ajustada à mão, espaços por preço e preço de cada item **preenchido pelo jogador** (`preco`, na bancada do item). Passar dos espaços só gera aviso. Os itens do catálogo não têm preço (virá com o catálogo completo) e não há controle de missão (a mesa cuida). O custo antigo das armas (base + aprimoramentos) continua na bancada, separado do preço.
 - Faltam: armaduras com pontos de armadura (a proteção continua leve/pesada com bônus na Evasão), utensílios/vestimentas, kit médico e granadas.

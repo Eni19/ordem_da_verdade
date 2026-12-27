@@ -33,13 +33,15 @@ interface Props {
   width: number;
   height: number;
   equippedIds: string[];
+  /** Etiqueta por item (Dado de Munição). */
+  badges?: Record<string, string>;
   onPlace: (id: string, placement: FreePlacement | null) => void;
   onOpenItem: (item: InventoryItem) => void;
   onItemContextMenu: (e: React.MouseEvent, item: InventoryItem) => void;
   onSlotDrop?: (itemId: string, slot: string) => void;
   canDropOnSlot?: (item: InventoryItem, slot: string) => boolean;
-  /** Item novo que não coube em lugar nenhum. */
-  onOverflow?: (item: InventoryItem) => void;
+  /** Item que não coube; `isNew` = nunca teve lugar (não foi a mochila que diminuiu). */
+  onOverflow?: (item: InventoryItem, isNew: boolean) => void;
   /** Item arrastado para fora do quadro: vai para "Fora da mochila". */
   onMoveOut: (id: string) => void;
   /** Soltou num slot um item que não pode ir lá (ex.: fora da mochila). */
@@ -80,6 +82,7 @@ export default function FreeBag({
   width,
   height,
   equippedIds,
+  badges = {},
   onPlace,
   onOpenItem,
   onItemContextMenu,
@@ -170,8 +173,8 @@ export default function FreeBag({
       if (spot) {
         local.set(item.id, spot);
         onPlace(item.id, spot);
-      } else if (!(item as { freePosition?: unknown }).freePosition) {
-        onOverflow?.(item);
+      } else {
+        onOverflow?.(item, !(item as { freePosition?: unknown }).freePosition);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -433,6 +436,7 @@ export default function FreeBag({
                   {item.name}
                 </div>
               )}
+              {badges[item.id] && <span className="eq-free-tag eq-ammo-tag" style={{ rotate: `${-p.angle}deg` }}>{badges[item.id]}</span>}
               {equippedIds.includes(item.id) && <span className="eq-free-tag">em uso</span>}
             </div>
           );

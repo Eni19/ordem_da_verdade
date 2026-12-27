@@ -30,6 +30,9 @@ export interface InventoryItem {
   outsideBag?: boolean;
   /** Preço preenchido pelo jogador (0 = nulo, 1–6 = I a VI); ausente = não preenchido. */
   preco?: Preco;
+  /** Munição: passos que este pacote perdeu e se acabou (utils/ammo). */
+  ammoWear?: number;
+  ammoEmpty?: boolean;
 }
 
 interface InventoryGridProps {
@@ -44,6 +47,8 @@ interface InventoryGridProps {
   onItemRightClick: (e: React.MouseEvent, item: InventoryItem) => void;
   onHeaderContextMenu?: (e: React.MouseEvent) => void;
   activeWeaponIds?: string[];
+  /** Etiqueta por item (Dado de Munição). */
+  badges?: Record<string, string>;
   /** Item solto sobre um slot do corpo (elemento com data-equip-slot) no painel de equipamento. */
   onSlotDrop?: (itemId: string, slot: string) => void;
   /** Se o item pode ir no slot; slots que aceitam acendem durante o arrasto. */
@@ -82,6 +87,7 @@ export default function InventoryGrid({
   onItemRightClick,
   onHeaderContextMenu,
   activeWeaponIds = [],
+  badges = {},
   onSlotDrop,
   canDropOnSlot,
 }: InventoryGridProps) {
@@ -545,6 +551,8 @@ export default function InventoryGrid({
                   </span>
                 </div>
               )}
+
+              {badges[item.id] && <span className="eq-free-tag eq-ammo-tag z-10">{badges[item.id]}</span>}
 
               {/* Status de Equipada para Armas */}
               {activeWeaponIds.includes(item.id) && (

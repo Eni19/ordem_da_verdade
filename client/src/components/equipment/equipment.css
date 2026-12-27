@@ -71,9 +71,6 @@
 .eq-slot { z-index: var(--eq-z, auto); animation: eq-slot-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes eq-slot-in { from { opacity: 0; transform: translateY(6px); } }
 
-/* munição herdada do editor de armas */
-.eq-ammo .text-primary { color: #fff; }
-
 /* grid da mochila no vermelho do painel */
 .eq-bag .inventory-grid {
   border-color: color-mix(in srgb, var(--primary) 60%, transparent) !important;
@@ -272,6 +269,8 @@
   background: var(--primary); color: #000; padding: 0 4px;
   font: 700 8px/1.4 'Roboto Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase;
 }
+/* Dado de Munição em cima do recorte da munição */
+.eq-ammo-tag { bottom: auto; top: 50%; translate: -50% -50%; font-size: 12px; letter-spacing: 0; text-transform: none; }
 .eq-free-handle {
   width: 26px; height: 26px; border-radius: 9999px;
   background: #000; color: var(--primary); border: 1.5px solid var(--primary);
@@ -580,6 +579,7 @@
   box-shadow: 0 0 30px color-mix(in srgb, var(--primary) 60%, transparent);
   animation: eq-attack-pulse 1.4s ease-in-out 0.8s infinite;
 }
+.eq-attack-btn:disabled { background: #2a2a2a; color: #9a9a9a; box-shadow: none; animation: none; cursor: not-allowed; font-size: 34px; }
 @keyframes eq-attack-pulse {
   0%, 100% { filter: brightness(1); }
   50% { filter: brightness(1.25) drop-shadow(0 0 12px var(--primary)); }

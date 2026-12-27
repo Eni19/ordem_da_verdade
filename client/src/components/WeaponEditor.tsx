@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Trash2, Plus, Minus } from 'lucide-react';
-import { toast } from 'sonner';
+import { Trash2, Plus } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -36,23 +35,18 @@ import {
 } from '@/data/weapons';
 import {
   MAX_SPECIAL_TRAITS,
-  ammoAfterSceneRoll,
   countLimitedSpecialTraits,
   describeWeaponStats,
   defaultSkillForRange,
-  getCurrentAmmoDie,
-  getInitialAmmoDie,
   getWeaponCost,
   getWeaponWeight,
   isTwoHanded,
   pruneSpecialTraits,
   removeSpecialTrait,
-  shiftAmmoDie,
   specialTraitBlockReason,
   type Weapon,
   type WeaponTag,
 } from '@/utils/weapons';
-import { rollDie } from '@/utils/dice';
 
 const ATTRIBUTE_OPTIONS = ['físico', 'mental', 'emoção'];
 
@@ -69,66 +63,13 @@ interface WeaponEditorProps {
   onCloseMenu?: () => void;
   hideName?: boolean;
   isInspectMode?: boolean;
+  /** Dado de Munição da mochila, para armas que usam munição. */
+  ammo?: React.ReactNode;
 }
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 const weaponStats = describeWeaponStats;
-
-export function AmmoTracker({ weapon, onUpdate }: { weapon: Weapon; onUpdate: WeaponEditorProps['onUpdate'] }) {
-  const die = getCurrentAmmoDie(weapon);
-  const endScene = () => {
-    if (die <= 0) return;
-    const roll = rollDie(die);
-    const next = ammoAfterSceneRoll(die, roll);
-    onUpdate('ammoDie', next);
-    if (next === 0) toast.error(`Munição: rolou 1 no d${die}. A munição acabou.`);
-    else if (next < die) toast.warning(`Munição: rolou 1 no d${die}. O dado desce para d${next}.`);
-    else toast.info(`Munição: rolou ${roll} no d${die}. Continua d${die}.`);
-  };
-
-  return (
-    <div className="flex items-center gap-1 text-[10px] uppercase font-bold text-primary">
-      <span className="mr-1">Munição</span>
-      <button
-        type="button"
-        onClick={() => onUpdate('ammoDie', shiftAmmoDie(die, -1))}
-        className="w-6 h-6 border border-primary flex items-center justify-center hover:bg-primary/10"
-        aria-label="Descer o dado de munição"
-      >
-        <Minus size={10} />
-      </button>
-      <span className={`min-w-[2.5rem] text-center font-mono text-xs ${die === 0 ? 'text-red-500' : ''}`}>
-        {die === 0 ? 'Vazia' : `d${die}`}
-      </span>
-      <button
-        type="button"
-        onClick={() => onUpdate('ammoDie', shiftAmmoDie(die, 1))}
-        className="w-6 h-6 border border-primary flex items-center justify-center hover:bg-primary/10"
-        aria-label="Subir o dado de munição"
-      >
-        <Plus size={10} />
-      </button>
-      <button
-        type="button"
-        onClick={endScene}
-        disabled={die === 0}
-        className="ml-auto px-2 h-6 border border-primary hover:bg-primary/10 disabled:opacity-30"
-        title="Rolar o Dado de Munição no fim de uma cena em que usou munição"
-      >
-        Fim de cena
-      </button>
-      <button
-        type="button"
-        onClick={() => onUpdate('ammoDie', getInitialAmmoDie(weapon))}
-        className="px-2 h-6 border border-primary hover:bg-primary/10"
-        title="Pacote de munição novo"
-      >
-        Novo pacote
-      </button>
-    </div>
-  );
-}
 
 export default function WeaponEditor({
   weapon,
@@ -138,6 +79,7 @@ export default function WeaponEditor({
   onCloseMenu,
   hideName,
   isInspectMode = false,
+  ammo,
 }: WeaponEditorProps) {
   const [isAddingTag, setIsAddingTag] = useState(false);
   const [newTagName, setNewTagName] = useState('');
@@ -273,7 +215,7 @@ export default function WeaponEditor({
             </div>
           )}
 
-          {usesAmmo && <AmmoTracker weapon={weapon} onUpdate={onUpdate} />}
+          {usesAmmo && ammo}
 
           {weapon.hasExtraEffect && weapon.extraEffect && (
             <div className="w-full text-[10px] text-primary/80 italic mt-1 leading-tight whitespace-pre-wrap break-words max-h-32 overflow-y-auto pr-1">
@@ -501,7 +443,7 @@ export default function WeaponEditor({
             </ul>
           )}
 
-          {usesAmmo && <AmmoTracker weapon={weapon} onUpdate={onUpdate} />}
+          {usesAmmo && ammo}
 
           <label className="flex items-center gap-2 text-xs text-primary">
             <Checkbox

@@ -6,7 +6,8 @@ import { AnimatePresence } from 'framer-motion';
 import AttackPrompt from './AttackPrompt';
 import { WEAPON_SPECIAL_TRAITS, WEAPON_TRAITS } from '@/data/weapons';
 import { describeWeaponStats, isTwoHanded, type Weapon } from '@/utils/weapons';
-import { AmmoTracker } from '@/components/WeaponEditor';
+import { canFire, needsAmmo, type AmmoStock } from '@/utils/ammo';
+import AmmoTracker from './AmmoTracker';
 import EquipmentStage, { type SlotView } from './EquipmentStage';
 import { MAIN_CONTAINER_OPTIONS, getContainerCols, type MainContainer } from './containers';
 import { SLOT_DEFS, type SlotId } from './slots';
@@ -34,7 +35,10 @@ interface Props {
   notebook: string;
   onAttack: (w: Weapon) => void;
   onToggleWeapon: (id: string) => void;
-  onUpdateWeapon: (id: string, field: keyof Weapon, value: unknown) => void;
+  /** Dado de Munição da mochila. */
+  ammo: AmmoStock;
+  onLowerAmmo: () => void;
+  onRaiseAmmo: () => void;
   onEditItem: (id: string) => void;
   /** Abre a aba do caderno, embaixo, com a caixa de texto. */
   onShowNotebook: () => void;
@@ -83,7 +87,7 @@ export default function EquipmentCard(props: Props) {
       const stats = describeWeaponStats(w);
       const traits = [...w.traits.map((t) => WEAPON_TRAITS[t].name), ...w.specialTraits.map((t) => WEAPON_SPECIAL_TRAITS[t].name)];
       cmds = [
-        { label: 'Atacar', sub: stats[0].replace('Dano ', ''), hot: true, onClick: () => props.onAttack(w) },
+        { label: 'Atacar', sub: canFire(w, props.ammo) ? stats[0].replace('Dano ', '') : 'sem munição', hot: canFire(w, props.ammo), onClick: () => props.onAttack(w) },
         { label: 'Editar', sub: 'arma', onClick: () => props.onEditItem(w.id) },
         { label: 'Soltar', sub: 'guardar', onClick: () => props.onToggleWeapon(w.id) },
       ];
@@ -93,9 +97,9 @@ export default function EquipmentCard(props: Props) {
             {w.skill} + {w.attribute} · {props.linked || isTwoHanded(w) ? 'duas mãos' : 'uma mão'} · {stats.slice(1).join(' · ')}
           </span>
           {traits.length > 0 && <span className="block text-white/50">{traits.join(' · ')}</span>}
-          {w.traits.includes('requer_municao') && (
-            <span className="eq-ammo mt-1.5 block">
-              <AmmoTracker weapon={w} onUpdate={(field, value) => props.onUpdateWeapon(w.id, field, value)} />
+          {needsAmmo(w) && (
+            <span className="mt-1.5 block border-t border-primary/30 pt-1.5">
+              <AmmoTracker stock={props.ammo} onLower={props.onLowerAmmo} onRaise={props.onRaiseAmmo} />
             </span>
           )}
         </>
@@ -152,6 +156,7 @@ export default function EquipmentCard(props: Props) {
               origin={attack.origin}
               side={SLOT_DEFS.find((d) => d.id === attack.slot)?.side === 'right' ? 'right' : 'left'}
               handLabel={SLOT_DEFS.find((d) => d.id === attack.slot)?.label ?? ''}
+              noAmmo={!canFire(attackWeapon, props.ammo)}
               onAttack={props.onAttack}
               onClose={() => setAttack(null)}
             />

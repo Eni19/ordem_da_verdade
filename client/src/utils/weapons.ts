@@ -40,7 +40,7 @@ export interface Weapon {
   damageBonus: number;
   traits: WeaponTraitId[];
   specialTraits: WeaponSpecialTraitId[];
-  /** Dado de Munição atual (4–12); 0 = munição acabou; ausente = pacote novo. */
+  /** Legado: o Dado de Munição passou para o item de munição da mochila (utils/ammo). Só é guardado. */
   ammoDie?: number;
   skill: string;
   attribute: string;
@@ -55,8 +55,6 @@ export interface Weapon {
 
 export const MAX_SPECIAL_TRAITS = 3;
 export const BASE_CRITICAL_THRESHOLD = 20;
-export const AMMO_DICE = [4, 6, 8, 10, 12] as const;
-export const BASE_AMMO_DIE = 8;
 
 const REACH_ORDER: WeaponReach[] = ['curto', 'medio', 'longo'];
 
@@ -301,31 +299,6 @@ export function getWeaponAttackInfo(w: Weapon): WeaponAttackInfo {
     automatic: hasTrait(w, 'automatica'),
     trespassante: hasTrait(w, 'trespassante'),
   };
-}
-
-// ---------- munição ----------
-
-export function getInitialAmmoDie(w: Pick<Weapon, 'specialTraits'>): number {
-  return hasSpecial(w, 'municao_extra') ? 10 : BASE_AMMO_DIE;
-}
-
-export function getCurrentAmmoDie(w: Pick<Weapon, 'ammoDie' | 'specialTraits'>): number {
-  return w.ammoDie === undefined ? getInitialAmmoDie(w) : w.ammoDie;
-}
-
-/** Sobe/desce o Dado de Munição em passos; abaixo de d4 vira 0 (acabou), acima de d12 fica d12. */
-export function shiftAmmoDie(die: number, steps: number): number {
-  const idx = AMMO_DICE.indexOf(die as (typeof AMMO_DICE)[number]);
-  const from = die <= 0 ? -1 : idx === -1 ? AMMO_DICE.indexOf(BASE_AMMO_DIE) : idx;
-  const next = from + steps;
-  if (next < 0) return 0;
-  return AMMO_DICE[Math.min(AMMO_DICE.length - 1, next)];
-}
-
-/** Fim de cena em que usou munição: rolou 1 → desce um passo. */
-export function ammoAfterSceneRoll(die: number, roll: number): number {
-  if (die <= 0) return 0;
-  return roll === 1 ? shiftAmmoDie(die, -1) : die;
 }
 
 // ---------- mãos ----------

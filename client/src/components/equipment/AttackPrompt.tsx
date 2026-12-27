@@ -13,11 +13,13 @@ interface Props {
   /** Lado do slot: a arma entra inclinada para esse lado. */
   side: 'left' | 'right';
   handLabel: string;
+  /** Arma que usa munição, sem munição na mochila: não atira. */
+  noAmmo?: boolean;
   onAttack: (w: Weapon) => void;
   onClose: () => void;
 }
 
-export default function AttackPrompt({ weapon, art, origin, side, handLabel, onAttack, onClose }: Props) {
+export default function AttackPrompt({ weapon, art, origin, side, handLabel, noAmmo = false, onAttack, onClose }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [scope, animate] = useAnimate();
   const busy = useRef(false);
@@ -29,7 +31,7 @@ export default function AttackPrompt({ weapon, art, origin, side, handLabel, onA
   const from = origin && box ? { x: origin.x - box.width / 2, y: origin.y - box.height / 2 } : { x: side === 'left' ? -120 : 120, y: 0 };
 
   const attack = async () => {
-    if (busy.current) return;
+    if (busy.current || noAmmo) return;
     busy.current = true;
     // golpe: recua, avança girando e volta
     await animate(
@@ -120,19 +122,21 @@ export default function AttackPrompt({ weapon, art, origin, side, handLabel, onA
 
       <motion.button
         type="button"
+        disabled={noAmmo}
         className="eq-attack-btn mt-4 font-display uppercase"
         initial={{ scale: 2.2, opacity: 0, rotate: -14 }}
         animate={{ scale: 1, opacity: 1, rotate: -3 }}
         transition={{ delay: 0.3, type: 'spring', stiffness: 380, damping: 14 }}
-        whileHover={{ scale: 1.06 }}
-        whileTap={{ scale: 0.94 }}
+        whileHover={noAmmo ? undefined : { scale: 1.06 }}
+        whileTap={noAmmo ? undefined : { scale: 0.94 }}
         onClick={(e) => {
           e.stopPropagation();
           void attack();
         }}
       >
-        Atacar
+        {noAmmo ? 'Sem munição' : 'Atacar'}
       </motion.button>
+      {noAmmo && <p className="mt-2 font-mono text-[10px] text-white/60">Guarde munição na mochila para atirar.</p>}
     </motion.div>
   );
 }

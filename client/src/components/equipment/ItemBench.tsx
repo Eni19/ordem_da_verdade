@@ -25,6 +25,8 @@ interface Props {
   weapon?: Weapon | null;
   art?: string;
   kicker: string;
+  /** Item de munição: o Dado de Munição da mochila. */
+  ammo?: React.ReactNode;
   onRename: (name: string) => void;
   onDescribe: (description: string) => void;
   /** Preço do item (undefined = deixar em branco). */
@@ -36,7 +38,7 @@ interface Props {
   onClose: () => void;
 }
 
-export default function ItemBench({ item, weapon, art, kicker, onRename, onDescribe, onPrice, onChangeTraits, onMoreOptions, onDelete, onClose }: Props) {
+export default function ItemBench({ item, weapon, art, kicker, ammo, onRename, onDescribe, onPrice, onChangeTraits, onMoreOptions, onDelete, onClose }: Props) {
   const stats: BenchStat[] | undefined =
     item?.type === 'protection'
       ? [
@@ -69,6 +71,7 @@ export default function ItemBench({ item, weapon, art, kicker, onRename, onDescr
             onBack={onClose}
             actions={
               <>
+              {ammo && <div className="border-b border-primary/30 px-3 py-2">{ammo}</div>}
               <div className="flex items-center gap-3 border-b border-primary/30 px-3 py-2">
                 <span className="w-24 shrink-0 font-mono text-[10px] font-bold uppercase leading-tight tracking-wider text-white/60">
                   Preço

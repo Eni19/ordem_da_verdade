@@ -39,6 +39,7 @@ A ordem das abas e o nome mostrado estão em `ITEM_CATEGORIES` (`data/items.ts`)
    - Por enquanto **todo item ocupa 2×2** (`SIZE`, decisão do autor em 2026-12-12). Quando cada item tiver seu tamanho, troque `SIZE` pela forma dele.
    - `shape` é a forma no grid: uma string por linha, `#` ocupa a célula e `.` fica vazia (`['##', '#.']` é um L).
    - **Arma:** passe `{ weapon: melee(grupo, custo, bônus, traços) }` ou `{ weapon: firearm(grupo, custo, bônus, alcance, traços) }`. Ao entrar no inventário vira uma arma da ficha com esses traços (a lógica de traços e traços especiais é a de `utils/weapons.ts`). `firearm` já acrescenta "Requer munição".
+   - **Munição:** `{ ammo: true }`. O item passa a representar o Dado de Munição na mochila (`utils/ammo.ts`).
    - **Proteção:** `{ protection: { defenseBonus, protectionType: 'light' | 'heavy' } }`. Só cabe uma por ficha.
    - **Mochila:** `{ container: 'mochila_simples' | 'mochila_tatica' | 'mala' }`. Em vez de entrar no grid, troca a mochila principal.
 4. **Teste.** `pnpm test` confere que todo item do catálogo tem arte gerada, que toda arte original tem entrada no catálogo, que os ids são únicos e que as formas são retangulares.

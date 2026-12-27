@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { WEAPON_CATALOG, type WeaponSpecialTraitId, type WeaponTraitId } from '@/data/weapons';
 import {
-  ammoAfterSceneRoll,
   computeWeaponDamage,
   createWeapon,
   findCatalogEntry,
   getAttackModifier,
   getCriticalThreshold,
-  getCurrentAmmoDie,
   getDamageBonus,
   getEffectiveReach,
   getExplosionDice,
@@ -18,7 +16,6 @@ import {
   normalizeWeapon,
   pruneSpecialTraits,
   removeSpecialTrait,
-  shiftAmmoDie,
   specialTraitBlockReason,
   toggleWeaponEquipped,
   specialTraitApplies,
@@ -128,22 +125,6 @@ describe('traços especiais', () => {
     expect(getEffectiveReach(fromCatalog('faca'))).toBeUndefined();
     expect(getWeaponWeight(fromCatalog('montante'))).toBe(2);
     expect(getWeaponWeight(fromCatalog('montante', { specialTraits: ['leve'] }))).toBe(1);
-  });
-});
-
-describe('munição', () => {
-  it('começa em d8 (d10 com Munição extra)', () => {
-    expect(getCurrentAmmoDie(fromCatalog('pistola'))).toBe(8);
-    expect(getCurrentAmmoDie(fromCatalog('pistola', { specialTraits: ['municao_extra'] }))).toBe(10);
-    expect(getCurrentAmmoDie(fromCatalog('pistola', { ammoDie: 0 }))).toBe(0);
-  });
-
-  it('rolar 1 no fim da cena desce um passo; abaixo de d4 acaba', () => {
-    expect(ammoAfterSceneRoll(8, 1)).toBe(6);
-    expect(ammoAfterSceneRoll(8, 2)).toBe(8);
-    expect(ammoAfterSceneRoll(4, 1)).toBe(0);
-    expect(shiftAmmoDie(12, 1)).toBe(12);
-    expect(shiftAmmoDie(0, 1)).toBe(4);
   });
 });
 

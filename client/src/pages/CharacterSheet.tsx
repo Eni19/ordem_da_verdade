@@ -82,6 +82,7 @@ import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
 import { normalizeNotebook } from '@/utils/notebook';
+import { NO_AMMO_MESSAGE, canFire, getAmmoStock, lowerAmmo, raiseAmmo } from '@/utils/ammo';
 import { normalizeRiqueza } from '@/utils/riqueza';
 import { normalizeNivel, patamarDoNivel } from '@/utils/nivel';
 import {
@@ -191,6 +192,9 @@ interface InventoryItem {
   outsideBag?: boolean;
   /** Preço preenchido pelo jogador (0 = nulo, 1–6 = I a VI); ausente = não preenchido. */
   preco?: Preco;
+  /** Munição: passos que este pacote perdeu e se acabou (utils/ammo). */
+  ammoWear?: number;
+  ammoEmpty?: boolean;
 }
 
 interface DamageRollRequest {
@@ -1111,6 +1115,10 @@ export default function CharacterSheet() {
 
   const handleRollWeaponTest = (weapon: Weapon) => {
     if (!weapon.attribute || !weapon.skill) return;
+    if (!canFire(weapon, getAmmoStock(character.inventory, character.weapons))) {
+      toast.error(NO_AMMO_MESSAGE);
+      return;
+    }
 
     const attributeKey = weapon.attribute as AttributeKey;
     const normalizedAttribute = getEffectiveAttributeValue(attributeKey);
@@ -2171,6 +2179,8 @@ export default function CharacterSheet() {
         onChangeNotebook={(text) => setCharacter((prev) => ({ ...prev, caderno: text }))}
         onChangeInventoryMode={(mode) => setCharacter(prev => ({ ...prev, inventoryMode: mode }))}
         onDeleteItem={handleDeleteInventoryItem}
+        onLowerAmmo={() => setCharacter((prev) => ({ ...prev, inventory: lowerAmmo(prev.inventory, prev.weapons) }))}
+        onRaiseAmmo={() => setCharacter((prev) => ({ ...prev, inventory: raiseAmmo(prev.inventory, prev.weapons) }))}
         weapons={character.weapons}
         onUpdateWeapon={handleUpdateWeapon}
         onAddWeapon={handleAddWeapon}

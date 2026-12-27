@@ -13,6 +13,8 @@ import ItemCatalog from './equipment/ItemCatalog';
 import { toast } from 'sonner';
 import { catalogToInventoryItem, catalogToWeaponData, findFreeSpot } from '@/utils/items';
 import FreeBag from './equipment/FreeBag';
+import AmmoTracker from './equipment/AmmoTracker';
+import { getAmmoStock, isAmmo } from '@/utils/ammo';
 import WealthPanel from './equipment/WealthPanel';
 import NotebookPanel from './equipment/NotebookPanel';
 import type { WeaponSpecialTraitId } from '@/data/weapons';
@@ -52,6 +54,9 @@ interface InventoryPanelProps {
   notebook: string;
   onChangeNotebook: (text: string) => void;
   onDeleteItem: (id: string) => void;
+  /** Dado de Munição da mochila: desce ou sobe um passo. */
+  onLowerAmmo: () => void;
+  onRaiseAmmo: () => void;
   weapons: Weapon[];
   onUpdateWeapon: (weaponId: string, field: keyof Weapon, value: any) => void;
   onAddWeapon: () => void;
@@ -142,6 +147,8 @@ export default function InventoryPanel({
   notebook,
   onChangeNotebook,
   onDeleteItem,
+  onLowerAmmo,
+  onRaiseAmmo,
   weapons,
   onUpdateWeapon,
   onAddWeapon,
@@ -231,6 +238,13 @@ export default function InventoryPanel({
 
   const selectedWeapon = selectedSlot === 'mao1' ? handOne ?? undefined : selectedSlot === 'mao2' ? (handTwo ?? (handOne && isTwoHanded(handOne) ? handOne : null)) ?? undefined : undefined;
   const cellSize = 40; // Aumentado para 40px para melhorar visualização
+
+  // ---------- munição ----------
+  const ammo = getAmmoStock(inventory, weapons);
+  const ammoTracker = <AmmoTracker stock={ammo} onLower={onLowerAmmo} onRaise={onRaiseAmmo} />;
+  const ammoBadges = Object.fromEntries(
+    inventory.filter((i) => isAmmo(i) && !i.outsideBag).map((i) => [i.id, i.ammoEmpty ? 'vazia' : `d${ammo.die}`]),
+  );
 
   // ---------- arrastar do inventário para os slots do corpo ----------
   const equippedIds = [
@@ -443,7 +457,9 @@ export default function InventoryPanel({
                 notebook={notebook}
                 onAttack={(w) => onRollWeaponTest(w)}
                 onToggleWeapon={onToggleWeaponActive}
-                onUpdateWeapon={(id, field, value) => onUpdateWeapon(id, field, value)}
+                ammo={ammo}
+                onLowerAmmo={onLowerAmmo}
+                onRaiseAmmo={onRaiseAmmo}
                 onEditItem={(id) => {
                   const item = inventory.find((i) => i.id === id);
                   if (item) openItem(item);
@@ -513,6 +529,7 @@ export default function InventoryPanel({
                     width={baseGrid.cols}
                     height={baseGrid.rows}
                     equippedIds={equippedIds}
+                    badges={ammoBadges}
                     onPlace={(id, p) => {
                       onUpdateItem(id, 'freePosition', p ?? undefined);
                       if (p && inventory.find((i) => i.id === id)?.outsideBag) onUpdateItem(id, 'outsideBag', undefined);
@@ -528,7 +545,11 @@ export default function InventoryPanel({
                     onItemContextMenu={handleContextMenu}
                     onSlotDrop={handleSlotDrop}
                     canDropOnSlot={canDropOnSlot}
-                    onOverflow={(item) => toast(`${item.name} não coube: ficou fora da mochila.`)}
+                    onOverflow={(item, isNew) => {
+                      // munição sem lugar fica marcada como fora: não abastece a arma
+                      if (isAmmo(item)) onUpdateItem(item.id, 'outsideBag', true);
+                      if (isNew || isAmmo(item)) toast(`${item.name} não coube: ficou fora da mochila.`);
+                    }}
                   />
                 ) : activeTab === 'mochila' ? (
                   <div className="w-full overflow-x-auto pb-8" data-stow-target="main">
@@ -544,6 +565,7 @@ export default function InventoryPanel({
                         onItemClick={openItem}
                         onItemRightClick={handleContextMenu}
                         activeWeaponIds={equippedIds}
+                        badges={ammoBadges}
                         onSlotDrop={handleSlotDrop}
                         canDropOnSlot={canDropOnSlot}
                       />
@@ -567,6 +589,7 @@ export default function InventoryPanel({
                             onItemRightClick={handleContextMenu}
                             onHeaderContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); handleTryDelete(container); }}
                             activeWeaponIds={equippedIds}
+                            badges={ammoBadges}
                             onSlotDrop={handleSlotDrop}
                             canDropOnSlot={canDropOnSlot}
                           />
@@ -614,6 +637,7 @@ export default function InventoryPanel({
               weapon={weapon}
               art={item?.icon ?? (cat ? itemArt(cat) : undefined)}
               kicker={`inventário · ${kicker}`}
+              ammo={item && isAmmo(item) ? (item.outsideBag ? <span className="font-mono text-[11px] text-white/60">Fora da mochila: não abastece as armas.</span> : ammoTracker) : undefined}
               onRename={(name) => {
                 if (!benchItemId) return;
                 if (weapon) onUpdateWeapon(benchItemId, 'name', name);
@@ -665,6 +689,7 @@ export default function InventoryPanel({
                     weapon={weaponToEdit}
                     hideName={true}
                     isInspectMode={true}
+                    ammo={ammoTracker}
                     onUpdate={(field, val) => {
                       if (existingWeapon) {
                         onUpdateWeapon(weaponToEdit.id, field, val);
