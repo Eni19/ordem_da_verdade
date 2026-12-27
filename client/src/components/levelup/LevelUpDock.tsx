@@ -1,7 +1,7 @@
 // Faixa presa embaixo da tela que conduz a criação e o level up. As escolhas ficam na ficha;
 // aqui só o nível, a instrução da etapa e os botões de seguir.
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import { findPericiaDefinition } from '@/data/pericias';
 import { findProfileAbility } from '@/data/profiles';
@@ -119,16 +119,21 @@ function mudancas(lv: LevelUp, ficha: FichaNivel<any>): string[] {
 
 export default function LevelUpDock({
   lv,
+  espera,
   ficha,
-  onConfirmar,
+  onSeguir,
   onPularCriacao,
 }: {
   lv: LevelUp;
+  /** Segundos até a faixa subir (só vale o da montagem). */
+  espera: number;
   ficha: FichaNivel<any>;
-  onConfirmar: () => void;
+  /** Continuar ou, na última etapa, confirmar. */
+  onSeguir: (ultima: boolean) => void;
   onPularCriacao: () => void;
 }) {
   const { cancelar } = lv;
+  const [atraso] = useState(espera);
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => e.key === 'Escape' && cancelar();
     window.addEventListener('keydown', aoTeclar);
@@ -152,7 +157,7 @@ export default function LevelUpDock({
   const link = 'text-xs text-primary underline underline-offset-4 hover:text-white transition-colors';
 
   return (
-    <div className="lvl-dock" role="region" aria-label="Level up">
+    <div className="lvl-dock" style={{ animationDelay: `${atraso}s` }} role="region" aria-label="Level up">
       <div className="flex h-1" aria-hidden>
         {lv.etapas.map((e, i) => (
           <span key={e} className="lvl-dock-trecho" data-cheio={i <= lv.indice} />
@@ -200,7 +205,7 @@ export default function LevelUpDock({
           <button
             type="button"
             disabled={!lv.pronta}
-            onClick={ultima ? onConfirmar : lv.avancar}
+            onClick={() => onSeguir(ultima)}
             className="btn-occult h-10 px-5! py-0! text-sm uppercase disabled:opacity-35 disabled:pointer-events-none"
           >
             {ultima ? confirmar : 'Continuar'}

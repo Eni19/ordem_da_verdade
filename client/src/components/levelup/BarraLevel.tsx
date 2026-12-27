@@ -1,4 +1,5 @@
-// Barra de PV/PD durante o level up: o que já existia fica sólido e cada ponto ganho cai como um bloco.
+// Barra de PV/PD durante o level up: os pontos atuais ficam sólidos e o ganho escorre
+// a partir deles como luz, com a ponta acesa e o número acompanhando.
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -42,30 +43,19 @@ export default function BarraLevel({
   brilho: string;
 }) {
   const largura = (pontos: number) => `${(Math.max(0, pontos) / Math.max(1, escala)) * 100}%`;
-  const vagas = Math.max(0, escala - antes);
-  const ganho = depois - antes;
+  const ganho = Math.max(0, depois - antes);
+  // o ganho soma nos pontos atuais: a luz sai de onde eles estão, não do máximo
+  const cheio = Math.min(Math.max(0, atual), antes);
   return (
     <div className="lvl-barra" style={{ '--lvl-cor': cor, '--lvl-brilho': brilho } as React.CSSProperties}>
-      <div className="lvl-barra-base" style={{ width: largura(antes) }}>
-        <div
-          className="h-full"
-          style={{
-            width: `${antes > 0 ? Math.min(100, (atual / antes) * 100) : 0}%`,
-            background: cor,
-          }}
-        />
+      {/* até onde vai o máximo; o que falta para ele fica no fim, depois do ganho */}
+      <div className="lvl-barra-base" style={{ width: largura(depois) }} />
+      <div className="lvl-barra-atual" style={{ width: largura(cheio) }} />
+      <div className="lvl-ganho" data-vazio={!ganho} style={{ left: largura(cheio), width: largura(ganho) }}>
+        {/* a luz passa de novo a cada escolha */}
+        <span key={depois} className="lvl-ganho-luz" />
+        <span className="lvl-ganho-numero">+{ganho}</span>
       </div>
-      {Array.from({ length: vagas }, (_, i) => (
-        <span
-          key={i}
-          className="lvl-ponto"
-          data-cheio={i < ganho}
-          style={{
-            width: largura(1),
-            transitionDelay: `${i < ganho ? i * 70 : 0}ms`,
-          }}
-        />
-      ))}
     </div>
   );
 }

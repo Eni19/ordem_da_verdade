@@ -1,15 +1,18 @@
 import { Minus, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import anime from 'animejs';
+import { AnimatePresence, motion } from 'framer-motion';
 import VitalityTracker, { type VitalityHandlers } from './VitalityTracker';
 import type { VitalityState } from '@/utils/vitality';
 import type { CenaTipo } from '@/utils/cena';
 import { SceneButton, ScenePicker } from './SceneButton';
 import BarraLevel, { useContagem } from './levelup/BarraLevel';
 import type { VidaNoLevel } from './levelup/useLevelUp';
-import { DISTRIBUICOES } from '@/utils/levelUp';
+import { DISTRIBUICOES, type DistribuicaoId } from '@/utils/levelUp';
 
 interface VitalStatsProps {
+  /** Segundos até as opções do level up entrarem. */
+  espera?: number;
   /** Criação e level up: `vitality` e `sanity` já vêm com o ganho; aqui, de onde partiram. */
   nivel?: (VidaNoLevel & { atual: { pv: number; pd: number } }) | null;
   vitality: VitalityState;
@@ -22,6 +25,7 @@ interface VitalStatsProps {
 }
 
 export default function VitalStats({
+  espera = 0,
   nivel,
   vitality: vitalidade,
   vitalityHandlers,
@@ -159,28 +163,59 @@ export default function VitalStats({
       </div>
       </div>
 
-      {nivel?.escolher && (
-        <div className="grid grid-cols-3 gap-2 pt-1" role="radiogroup" aria-label="Distribuição de PV e PD">
-          {DISTRIBUICOES.map((d) => {
-            const marcada = nivel.distribuicao === d.id;
-            return (
-              <button
-                key={d.id}
-                type="button"
-                role="radio"
-                aria-checked={marcada}
-                onClick={() => nivel.escolher?.(d.id)}
-                className={`border-2 border-primary px-1 py-2.5 text-center transition-colors ${marcada ? 'bg-primary text-black' : 'bg-black text-white hover:bg-primary/25'}`}
-              >
-                <span className="block font-display text-xl md:text-2xl uppercase leading-none">{d.nome}</span>
-                <span className="mt-1.5 block font-mono text-xs font-bold leading-tight">
-                  +{d.pv} PV <span className="inline-block">+{d.pd} PD</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {nivel?.escolher && (
+          // só a saída é do framer: visível é o estado normal, a entrada é CSS (.lvl-opcoes)
+          <motion.div
+            key="distribuicao"
+            className="overflow-hidden"
+            initial={false}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0, transition: { duration: 0.3 } }}
+          >
+            <OpcoesDistribuicao espera={espera} escolhida={nivel.distribuicao} onEscolher={nivel.escolher} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Forte, Equilibrado e Resoluto: abrem espaço na caixa e entram um a um. */
+function OpcoesDistribuicao({
+  espera,
+  escolhida,
+  onEscolher,
+}: {
+  espera: number;
+  escolhida: DistribuicaoId | null;
+  onEscolher: (id: DistribuicaoId) => void;
+}) {
+  // o atraso é o da montagem: se mudasse no meio, a animação recomeçaria
+  const [atraso] = useState(espera);
+  return (
+    <div className="lvl-opcoes" style={{ animationDelay: `${atraso}s` }}>
+      <div className="grid min-h-0 grid-cols-3 gap-2 pt-1" role="radiogroup" aria-label="Distribuição de PV e PD">
+        {DISTRIBUICOES.map((d, i) => {
+          const marcada = escolhida === d.id;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              role="radio"
+              aria-checked={marcada}
+              onClick={() => onEscolher(d.id)}
+              style={{ animationDelay: `${atraso + 0.15 + i * 0.08}s` }}
+              className={`lvl-opcao border-2 border-primary px-1 py-2.5 text-center transition-colors ${marcada ? 'bg-primary text-black' : 'bg-black text-white hover:bg-primary/25'}`}
+            >
+              <span className="block font-display text-xl md:text-2xl uppercase leading-none">{d.nome}</span>
+              <span className="mt-1.5 block font-mono text-xs font-bold leading-tight">
+                +{d.pv} PV <span className="inline-block">+{d.pd} PD</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

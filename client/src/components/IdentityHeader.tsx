@@ -68,7 +68,7 @@ export default function IdentityHeader({
           className="relative shrink-0 flex items-center gap-2 px-3 border-2 border-primary bg-black text-primary focus-within:ring-2 focus-within:ring-primary"
           title={`${patamar.nome}: atributos até d${patamar.dadoAtributo}, perícias até d${patamar.dadoPericia}, +${patamar.bonusFerimento} em testes de ferimento e trauma`}
         >
-          <span className="font-display text-2xl md:text-3xl leading-none">{nivel}</span>
+          <span data-nivel-numero className="font-display text-2xl md:text-3xl leading-none">{nivel}</span>
           <span className="font-mono leading-none uppercase">
             <span className="block text-[9px] text-primary/70">Nível</span>
             <span className="block mt-1 text-[11px] font-bold">{patamar.nome}</span>

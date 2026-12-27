@@ -1191,7 +1191,7 @@ body,
   background: #000;
   border-top: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
   padding-bottom: env(safe-area-inset-bottom);
-  animation: lvl-dock-entra 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: lvl-dock-entra 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 @keyframes lvl-dock-entra {
   from { transform: translateY(100%); }
@@ -1204,42 +1204,79 @@ body,
 .lvl-dock-trecho + .lvl-dock-trecho { margin-left: 2px; }
 .lvl-dock-trecho[data-cheio='true'] { background-size: 100% 100%; }
 
-/* barras: cada ponto ganho é um bloco que cai no lugar */
+/* barras: o ganho escorre como luz a partir de onde a barra parava */
 .lvl-barra {
-  display: flex;
+  position: relative;
   width: 100%;
   height: 1.25rem;
   background: #000;
   border: 1px solid var(--primary);
 }
+.lvl-barra-base,
+.lvl-barra-atual {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
 .lvl-barra-base {
-  flex-shrink: 0;
   background: color-mix(in srgb, var(--lvl-cor) 22%, #000);
+  transition: width 0.75s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.lvl-ponto {
-  position: relative;
-  flex-shrink: 0;
-  height: 100%;
+/* o pixel a mais entra por baixo do ganho e esconde a emenda */
+.lvl-barra-atual { background: var(--lvl-cor); box-shadow: 1px 0 0 var(--lvl-cor); }
+.lvl-ganho {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, var(--lvl-cor), var(--lvl-brilho));
+  transition: width 0.75s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.lvl-ponto::before {
+/* a ponta acesa */
+.lvl-ganho::after {
   content: '';
   position: absolute;
-  inset: 0 0 0 2px;
-  background: color-mix(in srgb, var(--lvl-cor) 14%, #000);
+  inset: -3px 0 -3px auto;
+  width: 2px;
+  background: #fff;
+  box-shadow: 0 0 10px 2px var(--lvl-brilho);
+  transition: opacity 0.3s;
 }
-.lvl-ponto::after {
-  content: '';
+.lvl-ganho-luz {
   position: absolute;
-  inset: 0 0 0 2px;
-  background: var(--lvl-brilho);
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent) no-repeat 0 0 / 60% 100%;
   opacity: 0;
-  transform: translateY(-160%);
-  transition: transform 0.42s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.16s;
-  transition-delay: inherit;
+  animation: lvl-ganho-luz 0.8s ease-out;
 }
-.lvl-ponto[data-cheio='true']::after {
-  opacity: 1;
-  transform: none;
+@keyframes lvl-ganho-luz {
+  0% { opacity: 1; background-position: -150% 0; }
+  70% { opacity: 1; }
+  100% { opacity: 0; background-position: 250% 0; }
+}
+.lvl-ganho-numero {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 5px);
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 1.35rem;
+  line-height: 0.8;
+  color: var(--lvl-brilho);
+  transition: opacity 0.3s;
+}
+.lvl-ganho[data-vazio='true']::after,
+.lvl-ganho[data-vazio='true'] > * { opacity: 0; animation: none; }
+
+/* opções de distribuição: a animação só cuida da entrada; sem ela, tudo já está visível */
+.lvl-opcoes {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: lvl-opcoes 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes lvl-opcoes {
+  from { grid-template-rows: 0fr; }
+}
+.lvl-opcao { animation: lvl-opcao 0.4s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@keyframes lvl-opcao {
+  from { opacity: 0; transform: translateY(24px); }
 }
 
 /* linha de perícia ou dado que acabou de mudar */
@@ -1288,6 +1325,110 @@ body,
 .lvl-carta[data-escolhida='true'] { translate: 0 -8px; }
 .lvl-carta[data-escolhida='true'] .skill-card-face { outline: 3px solid var(--card-accent); }
 
+/* abertura (AberturaNivel.tsx): o número do nível cresce da caixa dele até o centro */
+.lvl-abertura {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.lvl-abertura-numero {
+  color: var(--primary);
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: clamp(9rem, 30vmin, 18rem);
+  line-height: 0.95;
+}
+/* impacto ao escolher uma carta (ImpactoCarta.tsx): chega até 0,43 s, estoura em 0,9 s, volta em 1,75 s */
+.lvl-impacto {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.lvl-impacto > * { grid-area: 1 / 1; }
+.lvl-impacto-fundo {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--card-accent) 16%, #000), #000 60%);
+  animation: lvl-impacto-fundo 2.13s both;
+}
+@keyframes lvl-impacto-fundo {
+  0%, 100% { opacity: 0; }
+  20%, 82% { opacity: 0.93; }
+}
+.lvl-impacto-carta {
+  position: relative;
+  width: 12.5rem;
+  height: 17.5rem;
+  perspective: 900px;
+}
+.lvl-impacto-giro {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  color: #f4e6ec;
+  --card-edge: var(--card-accent);
+  transform-style: preserve-3d;
+}
+.lvl-impacto-clarao {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: #fff;
+  opacity: 0;
+  /* acende aos poucos enquanto puxa energia e estoura em branco */
+  animation: lvl-impacto-clarao 0.9s linear 0.5s;
+}
+@keyframes lvl-impacto-clarao {
+  0% { opacity: 0; }
+  40% { opacity: 0.35; }
+  44% { opacity: 1; }
+  100% { opacity: 0; }
+}
+/* depois do clarão, um reflexo atravessa a arte */
+.lvl-impacto-brilho {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%) no-repeat 200% 0 / 220% 100%;
+  animation: lvl-impacto-brilho 0.6s ease-out 1.1s both;
+}
+@keyframes lvl-impacto-brilho {
+  from { background-position: 200% 0; }
+  to { background-position: -100% 0; }
+}
+.lvl-impacto-onda {
+  width: 12.5rem;
+  height: 17.5rem;
+  border: 3px solid var(--card-accent);
+  border-radius: 18px;
+  opacity: 0;
+  animation: lvl-impacto-onda 0.75s cubic-bezier(0.1, 0.7, 0.3, 1) 0.9s;
+}
+.lvl-impacto-onda.is-segunda { animation-delay: 1.03s; }
+@keyframes lvl-impacto-onda {
+  from { opacity: 1; transform: scale(1.35); }
+  to { opacity: 0; transform: scale(3.2); border-width: 1px; }
+}
+.lvl-impacto-frase {
+  position: relative;
+  /* logo abaixo da carta já ampliada (metade de 50vh, no máximo 1,4x) */
+  transform: translateY(calc(min(25vh, 12.25rem) + 2.75rem));
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 3rem;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--card-accent);
+  animation: lvl-impacto-frase 1.1s both 0.92s;
+}
+@keyframes lvl-impacto-frase {
+  0% { opacity: 0; letter-spacing: 0.35em; }
+  25%, 72% { opacity: 1; letter-spacing: 0.02em; }
+  100% { opacity: 0; letter-spacing: 0.02em; }
+}
 .lvl-momento {
   position: fixed;
   inset: 0;
@@ -1325,7 +1466,8 @@ body,
   text-transform: uppercase;
 }
 @media (prefers-reduced-motion: reduce) {
-  .lvl-dock, .lvl-carta, .lvl-mudou, .lvl-dado-pode { animation: none; }
-  .lvl-ponto::after { transition: none; transform: none; }
+  .lvl-dock, .lvl-carta, .lvl-mudou, .lvl-dado-pode, .lvl-opcoes, .lvl-opcao { animation: none; }
+  .lvl-ganho, .lvl-barra-base { transition: none; }
+  .lvl-ganho-luz { animation: none; }
   [data-secao] { transition: none; }
 }

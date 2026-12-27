@@ -16,10 +16,11 @@ import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
 import IdentityHeader from '@/components/IdentityHeader';
 import CartasEscolha, { gruposPerfil, gruposTreino, gruposVocacao } from '@/components/levelup/CartasEscolha';
+import AberturaNivel, { ESPERA_ABERTURA, type Abertura } from '@/components/levelup/AberturaNivel';
 import LevelUpDock from '@/components/levelup/LevelUpDock';
 import MomentoNivel, { type Momento } from '@/components/levelup/MomentoNivel';
 import { AnimatePresence } from 'framer-motion';
-import { useLevelUp, type Secao } from '@/components/levelup/useLevelUp';
+import { useLevelUp, type Etapa, type Secao } from '@/components/levelup/useLevelUp';
 import { PERICIA_IDS, findPericiaDefinition } from '@/data/pericias';
 import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
 import SkillCardPicker from '@/components/SkillCardPicker';
@@ -695,6 +696,9 @@ export default function CharacterSheet() {
 
   // ---------- Criação e level up: acontecem na própria ficha ----------
   const [momento, setMomento] = useState<Momento | null>(null);
+  const [abertura, setAbertura] = useState<(Abertura & { modo: 'criar' | 'subir' | 'mestre' }) | null>(null);
+  /** Com a abertura na tela, as peças da primeira etapa esperam ela se abrir. */
+  const esperaLevelUp = abertura ? ESPERA_ABERTURA : 0;
   const levelUp = useLevelUp<CharacterData>(character, (mudar) => setCharacter(mudar));
   /** O que a ficha mostra: a prévia das escolhas durante o level up. */
   const visivel = levelUp.previa ?? character;
@@ -703,9 +707,17 @@ export default function CharacterSheet() {
   const periciasVisiveis = levelUp.ativo ? comPerito(visivel.pericias, peritoVisivel) : pericias;
 
   const abrirLevelUp = () => {
+    if (abertura) return;
     setOpenSidebar(null);
     setShowSettings(false);
-    levelUp.iniciar(!character.progressao.criada ? 'criar' : character.nivel >= NIVEL_MAX ? 'mestre' : 'subir');
+    const modo = !character.progressao.criada ? 'criar' : character.nivel >= NIVEL_MAX ? 'mestre' : 'subir';
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) levelUp.iniciar(modo);
+    else
+      setAbertura({
+        modo,
+        numero: character.nivel,
+        titulo: { criar: 'Criar personagem', subir: 'Level up', mestre: 'Treinamento' }[modo],
+      });
   };
   const confirmarLevelUp = () => {
     const { modo } = levelUp;
@@ -726,6 +738,24 @@ export default function CharacterSheet() {
         : levelUp.etapa === 'vocacao' && levelUp.ativo
           ? gruposVocacao(levelUp.patamar)
           : null;
+
+  /** Carta confirmada: o level up segue quando o impacto dela termina. */
+  const [cartaConfirmada, setCartaConfirmada] = useState<{ etapa: Etapa; ultima: boolean } | null>(null);
+  const seguirLevelUp = (ultima: boolean) => {
+    const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (escolhaDeCartas && levelUp.cartaEscolhida && !parado) setCartaConfirmada({ etapa: levelUp.etapa, ultima });
+    else if (ultima) confirmarLevelUp();
+    else levelUp.avancar();
+  };
+  const aposImpacto = () => {
+    setCartaConfirmada(null);
+    if (cartaConfirmada?.ultima) confirmarLevelUp();
+    else levelUp.avancar();
+  };
+  // cancelar no meio do impacto não pode deixar a confirmação pendente para a próxima vez
+  useEffect(() => {
+    if (!levelUp.ativo) setCartaConfirmada(null);
+  }, [levelUp.ativo]);
 
   /** Seção da ficha: acesa ou apagada conforme a etapa; só a da vez recebe toques. */
   const secao = (id: Secao) => ({
@@ -1932,6 +1962,7 @@ export default function CharacterSheet() {
         <div className="flex flex-col md:flex-row gap-2 md:gap-4 mt-4">
           <div className="flex-1 min-w-0" {...secao('vida')}>
             <VitalStats
+              espera={esperaLevelUp}
               nivel={
                 levelUp.vida && {
                   ...levelUp.vida,
@@ -2041,9 +2072,11 @@ export default function CharacterSheet() {
             {escolhaDeCartas ? (
               <CartasEscolha
                 key={levelUp.etapa}
+                espera={esperaLevelUp}
                 grupos={escolhaDeCartas}
                 escolhida={levelUp.cartaEscolhida}
                 onEscolher={levelUp.escolherCarta}
+                onConfirmado={levelUp.ativo && cartaConfirmada?.etapa === levelUp.etapa ? aposImpacto : null}
                 vazio={character.profile.id ? 'Tudo do seu perfil já está no máximo.' : 'Escolha um perfil no topo da ficha para treinar.'}
               />
             ) : (
@@ -2090,14 +2123,22 @@ export default function CharacterSheet() {
           <div className="h-40 md:h-28 flex-shrink-0" aria-hidden />
           <LevelUpDock
             lv={levelUp}
+            espera={esperaLevelUp}
             ficha={character}
-            onConfirmar={confirmarLevelUp}
+            onSeguir={seguirLevelUp}
             onPularCriacao={() => {
               setCharacter((prev) => ({ ...prev, progressao: { ...prev.progressao, criada: true } }));
               levelUp.cancelar();
             }}
           />
         </>
+      )}
+      {abertura && (
+        <AberturaNivel
+          abertura={abertura}
+          onEscuro={() => levelUp.iniciar(abertura.modo)}
+          onFim={() => setAbertura(null)}
+        />
       )}
       <AnimatePresence>
         {momento && <MomentoNivel key={momento.para} momento={momento} onFim={() => setMomento(null)} />}

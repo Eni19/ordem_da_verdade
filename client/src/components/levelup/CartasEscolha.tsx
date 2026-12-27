@@ -1,9 +1,10 @@
 // Cartas para ler e escolher, no lugar da lista de habilidades: perfil e vocação na criação,
 // Treinamento no level up. Tocar vira a carta; o botão do verso escolhe.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, RotateCw } from 'lucide-react';
 import FrenteCarta from '@/components/FrenteCarta';
+import ImpactoCarta from './ImpactoCarta';
 import TextoHabilidade from '@/components/TextoHabilidade';
 import VocacaoPatamares from '@/components/VocacaoPatamares';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
@@ -18,6 +19,9 @@ interface CartaOpcao {
   card: SkillCardModel;
   selo?: string;
   botao: string;
+  /** O que o impacto da escolha anuncia e com que força. */
+  frase: string;
+  forca: number;
   verso: React.ReactNode;
 }
 
@@ -78,6 +82,8 @@ export function gruposPerfil(): Grupo[] {
             number: undefined,
           },
           botao: 'Escolher',
+          frase: 'Seu perfil',
+          forca: 1.2,
           verso: (
             <div className="space-y-2">
               <p>{description}</p>
@@ -104,6 +110,8 @@ export function gruposVocacao(patamar: PatamarInfo): Grupo[] {
           id: v.id,
           card: { ...card, number: String(v.d10).padStart(2, '0') },
           botao: 'Escolher',
+          frase: 'Sua vocação',
+          forca: 1.2,
           verso: (
             <>
               <div className="-mx-0.5 mb-2">
@@ -127,6 +135,8 @@ export function gruposTreino(treinos: OpcaoTreinamento[]): Grupo[] {
         card,
         selo: t.de ? `${RANK_LABELS[t.de]} → ${RANK_LABELS[t.para]}` : undefined,
         botao: t.de ? 'Aprimorar' : 'Aprender',
+        frase: t.de ? RANK_LABELS[t.para] : 'Aprendida',
+        forca: t.para === 'maximo' ? 2 : t.de ? 1.5 : 1,
         verso: versoTreino(t, card.color),
       };
     });
@@ -137,6 +147,7 @@ export function gruposTreino(treinos: OpcaoTreinamento[]): Grupo[] {
 }
 
 function Carta({
+  espera,
   opcao,
   ordem,
   virada,
@@ -145,6 +156,7 @@ function Carta({
   onVirar,
   onEscolher,
 }: {
+  espera: number;
   opcao: CartaOpcao;
   ordem: number;
   virada: boolean;
@@ -162,7 +174,7 @@ function Carta({
       style={
         {
           '--card-accent': card.color,
-          animationDelay: `${ordem * 55}ms`,
+          animationDelay: `${espera * 1000 + ordem * 55}ms`,
         } as React.CSSProperties
       }
     >
@@ -170,7 +182,12 @@ function Carta({
         className={`skill-card ${virada ? 'is-flipped' : ''}`}
         onClick={(e) => !(e.target as HTMLElement).closest('button') && onVirar()}
       >
-        <FrenteCarta card={card} arte={cardArtDataUrl(card)} oculta={virada} selo={opcao.selo}>
+        <FrenteCarta
+          card={escolhida ? { ...card, number: undefined } : card}
+          arte={cardArtDataUrl(card)}
+          oculta={virada}
+          selo={opcao.selo}
+        >
           {/* a frente também se vira pelo teclado */}
           <button
             type="button"
@@ -179,6 +196,15 @@ function Carta({
             className="absolute inset-0"
             aria-label={`Ler ${card.name}`}
           />
+          {escolhida && (
+            <span
+              className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-black"
+              style={{ backgroundColor: card.color }}
+              aria-label="Escolhida"
+            >
+              <Check size={18} strokeWidth={3} />
+            </span>
+          )}
         </FrenteCarta>
         <div className="skill-card-face is-back flex flex-col gap-1.5 p-2.5" inert={!virada}>
           <h3 className="font-display text-xl uppercase leading-none">{card.name}</h3>
@@ -207,17 +233,36 @@ function Carta({
 }
 
 export default function CartasEscolha({
+  espera = 0,
   grupos,
   escolhida,
   onEscolher,
+  onConfirmado,
   vazio,
 }: {
+  /** Segundos até as cartas entrarem (só vale o da montagem). */
+  espera?: number;
   grupos: Grupo[];
   escolhida: string | null;
   onEscolher: (id: string) => void;
+  /** Presente quando a escolha foi confirmada: a carta escolhida faz o impacto e então chama isto. */
+  onConfirmado: (() => void) | null;
   vazio?: string;
 }) {
+  const [atraso] = useState(espera);
   const [viradas, setViradas] = useState<Set<string>>(new Set());
+  const mesaRef = useRef<HTMLDivElement>(null);
+  const escolher = (id: string) => {
+    onEscolher(id);
+    // mostra a arte, com a marca de escolhida
+    setViradas((v) => {
+      const novas = new Set(v);
+      novas.delete(id);
+      return novas;
+    });
+  };
+  const confirmada = onConfirmado && grupos.flatMap((g) => g.cartas).find((c) => c.id === escolhida);
+  const lugar = confirmada && mesaRef.current?.querySelector<HTMLElement>('.lvl-carta[data-escolhida="true"]');
   const todas = grupos.flatMap((g) => g.cartas.map((c) => c.id));
   const tudoVirado = todas.length > 0 && todas.every((id) => viradas.has(id));
 
@@ -226,7 +271,7 @@ export default function CartasEscolha({
 
   let ordem = 0;
   return (
-    <div className="border-2 border-primary bg-black p-3">
+    <div ref={mesaRef} className="border-2 border-primary bg-black p-3">
       <div className="flex justify-end">
         <button
           type="button"
@@ -247,6 +292,7 @@ export default function CartasEscolha({
               {grupo.cartas.map((opcao) => (
                 <Carta
                   key={opcao.id}
+                  espera={atraso}
                   opcao={opcao}
                   ordem={ordem++}
                   virada={viradas.has(opcao.id)}
@@ -259,13 +305,20 @@ export default function CartasEscolha({
                       return novo;
                     })
                   }
-                  onEscolher={() => onEscolher(opcao.id)}
+                  onEscolher={() => escolher(opcao.id)}
                 />
               ))}
             </div>
           </section>
         ))}
       </div>
+      {confirmada && lugar && (
+        <ImpactoCarta
+          impacto={{ ...confirmada, doVerso: viradas.has(confirmada.id) }}
+          lugar={lugar}
+          onFim={onConfirmado}
+        />
+      )}
     </div>
   );
 }
