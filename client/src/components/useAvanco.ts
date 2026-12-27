@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { PericiaAttribute } from '@/data/pericias';
-import { rollDie } from '@/utils/dice';
+import { rollDie, type PassosTeste } from '@/utils/dice';
 import type { Cena } from '@/utils/cena';
 import { ajustarReserva, custoDoEsforco, dadosBonus, gastarAvanco, normalizeFuga, type Avanco, type Fuga } from '@/utils/perseguicao';
 
@@ -15,6 +15,8 @@ export interface RolarOpcoes {
   atributo?: PericiaAttribute;
   bonus?: number[];
   subirPasso?: boolean;
+  /** Passos mexidos à mão no menu da perícia. */
+  passos?: PassosTeste;
 }
 
 interface UseAvancoProps {
@@ -65,14 +67,19 @@ export function useAvanco({ cena, fisico, onChange, onRolar, onDano }: UseAvanco
     alternarEsforco: () => preparo && guardar({ ...preparo, esforco: !preparo.esforco }),
     cancelar: () => setPreparado(null),
     /** `extras`: dados somados à mão no menu da perícia (o +1d6 de um aliado, por exemplo). */
-    correr: (periciaId: string, atributo: PericiaAttribute, extras: number[] = []) => {
+    correr: (periciaId: string, atributo: PericiaAttribute, extras: number[] = [], passos?: PassosTeste) => {
       if (!perseguicao || !preparo) return;
       const avanco: Avanco = { ...preparo, periciaId };
       let dano = 0;
       if (avanco.esforco) for (let i = 0; i < custoDoEsforco(fuga); i++) dano += rollDie(4);
       onChange((c) => ({ ...c, fuga: gastarAvanco(c.fuga ?? fuga, avanco) }));
       if (dano) onDano(dano);
-      const rollId = onRolar(periciaId, { atributo, bonus: [...dadosBonus(avanco), ...extras], subirPasso: avanco.esforco });
+      const rollId = onRolar(periciaId, {
+        atributo,
+        bonus: [...dadosBonus(avanco), ...extras],
+        subirPasso: avanco.esforco,
+        passos,
+      });
       setPreparado(null);
       setRolado({ cenaId: perseguicao.id, rollId, dano });
     },

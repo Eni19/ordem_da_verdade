@@ -56,7 +56,7 @@ Três atributos: **Físico**, **Mental**, **Emoção**. O valor é o **número d
 - Regras que usam perícias: Transe ritualístico e conjuração = **Ocultismo** (`PERICIA_IDS.rituais`); teste de arma = perícia da arma (Luta/Pontaria/Ocultismo) pelo treino da ficha.
 
 ### Teste
-Rola dado de Atributo + dado de Perícia (+ dados extras escolhidos no menu da perícia) e um dado de interferência (d20: 20 = **Crítico**, 1 = **Desastre**). Implementado em `components/DiceRoller.tsx`.
+Rola dado de Atributo + dado de Perícia (+ dados extras escolhidos no menu da perícia) e um dado de interferência (d20: 20 = **Crítico**, 1 = **Desastre**). Implementado em `components/DiceRoller.tsx`. O menu da perícia também sobe ou desce **passos** do dado da perícia e do atributo só naquele teste (`aplicarPassos` em `utils/dice.ts`), sem o limite do patamar.
 
 ### Vitalidade (`utils/vitality.ts`)
 - PV atuais/máximos; dano e cura pelos botões, correção manual pelos campos.

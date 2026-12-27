@@ -109,11 +109,14 @@ import { normalizeRelacoes, tomarDadosPendentes, type Relacao } from '@/utils/re
 import { OUTSIDE_BAG_BLOCK, equipWeaponInHand } from '@/utils/equipment';
 import {
   INSANITY_DIE_FONT,
+  SEM_PASSOS,
+  aplicarPassos,
   getAttributeStep,
   legacyAttributeValueToDie,
   rollDie,
   shiftAttributeDie,
   shiftPericiaDie,
+  type PassosTeste,
 } from '@/utils/dice';
 import { toast } from 'sonner';
 import {
@@ -1084,6 +1087,7 @@ export default function CharacterSheet() {
     id: string,
     selectedAttribute: keyof CharacterData['attributes'],
     bonusDiceSides: number[] = [],
+    passos: PassosTeste = SEM_PASSOS, // mexidos à mão no menu da perícia
     comPassoExtra = false, // Esforço extra da perseguição
   ): number => {
     const pericia = pericias.find((p) => p.id === id);
@@ -1091,11 +1095,14 @@ export default function CharacterSheet() {
     const rollId = Date.now();
 
     const selectedAttributeKey = selectedAttribute as AttributeKey;
-    const atributoBase = getEffectiveAttributeValue(selectedAttributeKey);
-    const dadoDaPericia = takePericiaSteps(pericia.training);
+    const ajustados = aplicarPassos(
+      getEffectiveAttributeValue(selectedAttributeKey),
+      takePericiaSteps(pericia.training),
+      passos,
+    );
     const { atributo: normalizedAttribute, pericia: trainingDie } = comPassoExtra
-      ? subirPasso(atributoBase, dadoDaPericia)
-      : { atributo: atributoBase, pericia: dadoDaPericia };
+      ? subirPasso(ajustados.atributo, ajustados.pericia)
+      : ajustados;
 
     const trainingLabel = getTrainingLabelForDie(trainingDie);
 
@@ -2047,7 +2054,11 @@ export default function CharacterSheet() {
               relacoes={character.relacoes}
               onRelacoesChange={updateRelacoes}
               cena={character.cena}
-              fisico={getEffectiveAttributeValue('físico')}
+              atributos={{
+                físico: getEffectiveAttributeValue('físico'),
+                mental: getEffectiveAttributeValue('mental'),
+                emoção: getEffectiveAttributeValue('emoção'),
+              }}
               ultimoTeste={ultimoTeste}
               onCenaChange={updateCena}
               onRolarTeste={(id, opcoes) =>
@@ -2055,6 +2066,7 @@ export default function CharacterSheet() {
                   id,
                   opcoes?.atributo ?? findPericiaDefinition(id)?.attribute ?? 'físico',
                   opcoes?.bonus,
+                  opcoes?.passos,
                   opcoes?.subirPasso,
                 )
               }

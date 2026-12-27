@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import anime from 'animejs';
 import { AnimatePresence, motion } from 'framer-motion';
-import { PERICIA_DICE } from '@/utils/dice';
+import { aplicarPassos, PERICIA_DICE, SEM_PASSOS, type PassosTeste } from '@/utils/dice';
 import { dadosPermitidos } from '@/utils/nivel';
 import type { PeritoEfeito } from '@/utils/vocacoes';
 import { findPericiaDefinition, findPericiaField, type PericiaAttribute } from '@/data/pericias';
@@ -39,12 +39,12 @@ interface PericiasProps {
   perito: PeritoEfeito | null;
   onSetTraining: (id: string, training: number) => void;
   onSetField: (id: string, field: string | undefined) => void;
-  onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
+  onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[], passos?: PassosTeste) => void;
   relacoes: Relacao[];
   onRelacoesChange: (update: (relacoes: Relacao[]) => Relacao[]) => void;
   cena: Cena | null;
-  /** Dado do Físico com os aumentos da cena: dá o fôlego da perseguição. */
-  fisico: number;
+  /** Dados dos atributos com os aumentos da cena (o do Físico dá o fôlego da perseguição). */
+  atributos: Record<AttributeKey, number>;
   ultimoTeste: ResultadoTeste | null;
   onCenaChange: (update: (cena: Cena) => Cena) => void;
   /** Rola a perícia com o atributo-base e devolve o id do teste. */
@@ -62,16 +62,62 @@ const ATTRIBUTE_OPTIONS: Array<{ value: AttributeKey; label: string; short: stri
 // Menu de rolagem aberto: atributo e dados extras escolhidos antes de rolar
 interface TesteDaCena {
   usada: boolean;
-  rolar: (atributo: AttributeKey, extras: number[]) => void;
+  rolar: (atributo: AttributeKey, extras: number[], passos: PassosTeste) => void;
 }
 
 interface PendingPericiaRoll {
   periciaId: string;
   bonusDice: number[];
+  passos: PassosTeste;
 }
 
 const BONUS_DICE = [4, 6, 8, 10, 12] as const;
 const MAX_BONUS_DICE = 4;
+
+/** Menos e mais de um passo; param quando nenhum dado teria para onde ir. */
+function AjustePasso({
+  nome,
+  texto,
+  passos,
+  dados,
+  aplicar,
+  onMudar,
+}: {
+  nome: string;
+  /** Entre os botões: o dado da perícia como fica, ou quantos passos no atributo. */
+  texto: string;
+  passos: number;
+  dados: number[];
+  aplicar: (die: number, passos: number) => number;
+  onMudar: (passos: number) => void;
+}) {
+  const muda = (n: number) => dados.some((die) => aplicar(die, n) !== aplicar(die, passos));
+  const botao = (sentido: 1 | -1) => (
+    <button
+      type="button"
+      onClick={() => onMudar(passos + sentido)}
+      disabled={!muda(passos + sentido)}
+      aria-label={`${sentido > 0 ? 'Subir' : 'Descer'} um passo: ${nome}`}
+      title={`${sentido > 0 ? 'Subir' : 'Descer'} um passo no dado de ${nome}, só neste teste`}
+      className="flex h-full w-4.5 @max-[340px]:w-8 items-center justify-center text-primary transition-colors hover:bg-primary/20 disabled:opacity-30 disabled:pointer-events-none"
+    >
+      {sentido > 0 ? <Plus size={12} /> : <Minus size={12} />}
+    </button>
+  );
+  return (
+    <div className="flex h-6 items-center border border-primary/50 @max-[340px]:h-8 @max-[340px]:flex-1">
+      {botao(-1)}
+      <span
+        className={`flex h-full w-12 @max-[340px]:flex-1 items-center justify-center whitespace-nowrap font-mono text-[11px] font-bold ${
+          passos ? 'bg-primary text-black' : 'text-primary'
+        }`}
+      >
+        {texto}
+      </span>
+      {botao(1)}
+    </div>
+  );
+}
 
 /** Linha durante a criação e o level up: tocar põe um ponto; o menos tira. */
 function PericiaNivelRow({
@@ -136,6 +182,7 @@ function PericiaNivelRow({
 
 function PericiaRow({
   pericia,
+  atributos,
   dadoMax,
   perito,
   pendingRoll,
@@ -143,12 +190,14 @@ function PericiaRow({
   isAffected,
   compacta,
   menuAcima,
+  menuADireita,
   pedido,
   onSetTraining,
   onSetField,
   onRollPericia,
 }: {
   pericia: Pericia;
+  atributos: Record<AttributeKey, number>;
   dadoMax: number;
   /** Esta é a perícia do Perito: o dado vem da vocação e não se escolhe aqui. */
   perito: PeritoEfeito | null;
@@ -158,11 +207,13 @@ function PericiaRow({
   compacta: boolean; // com a cena ao lado, a coluna fica estreita também nas telas largas
   /** Com a cena ao lado, o menu de rolagem abre por cima da lista (para cima nas últimas), sem mudar a altura do quadro. */
   menuAcima: boolean;
+  /** Ele é mais largo que a coluna: na segunda, cresce para a esquerda. */
+  menuADireita: boolean;
   /** Teste pedido pela cena ao lado (esconder-se, distrair, avançar): a perícia rolada conta como ele. */
   pedido: TesteDaCena | null;
   onSetTraining: (id: string, training: number) => void;
   onSetField: (id: string, field: string | undefined) => void;
-  onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
+  onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[], passos?: PassosTeste) => void;
 }) {
   const definition = findPericiaDefinition(pericia.id);
   const baseAttribute = definition?.attribute ?? 'físico';
@@ -252,7 +303,7 @@ function PericiaRow({
           disabled={pedido?.usada}
           title={pedido ? (pedido.usada ? 'Já usada para avançar nesta cena' : `Fazer o teste com ${pericia.name}`) : undefined}
           onClick={() =>
-            setPendingRoll((prev) => (prev?.periciaId === pericia.id ? null : { periciaId: pericia.id, bonusDice: [] }))
+            setPendingRoll((prev) => (prev?.periciaId === pericia.id ? null : { periciaId: pericia.id, bonusDice: [], passos: SEM_PASSOS }))
           }
           className={`${pedido && !pedido.usada ? 'per-rola' : ''} disabled:opacity-25 disabled:pointer-events-none w-16 sm:w-20 lg:w-14 flex-shrink-0 h-7 font-bold uppercase text-sm sm:text-base lg:text-sm border-2 transition-all ${
             isRollMenuActive
@@ -268,44 +319,70 @@ function PericiaRow({
         <div
           className={
             compacta
-              ? `absolute inset-x-0 z-40 m-0! p-2 space-y-2 bg-black border-2 border-primary shadow-[0_0_24px_#000] ${menuAcima ? 'bottom-full' : 'top-full'}`
+              ? `absolute inset-x-0 lg:w-[380px] ${menuADireita ? 'lg:left-auto' : 'lg:right-auto'} z-40 m-0! p-2 space-y-2 bg-black border-2 border-primary shadow-[0_0_24px_#000] ${menuAcima ? 'bottom-full' : 'top-full'}`
               : 'p-2 space-y-2 bg-black/80'
           }
         >
-          {/* Dados extras: clique para adicionar; clique na etiqueta para remover */}
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[10px] font-mono uppercase tracking-wider mr-1 text-primary/70">Dado extra</span>
-            {BONUS_DICE.map((sides) => (
-              <button
-                key={sides}
-                type="button"
-                onClick={() =>
-                  setPendingRoll((prev) =>
-                    prev && prev.bonusDice.length < MAX_BONUS_DICE ? { ...prev, bonusDice: [...prev.bonusDice, sides] } : prev
-                  )
-                }
-                disabled={pendingRoll.bonusDice.length >= MAX_BONUS_DICE}
-                title={
-                  pendingRoll.bonusDice.length >= MAX_BONUS_DICE ? `Limite de ${MAX_BONUS_DICE} dados extras` : `Somar 1d${sides} ao teste`
-                }
-                className="h-6 px-1.5 text-[11px] font-mono font-bold border transition-colors disabled:opacity-30 disabled:cursor-not-allowed border-primary/50 text-primary hover:bg-primary/20"
-              >
-                +d{sides}
-              </button>
-            ))}
-            {pendingRoll.bonusDice.map((sides, index) => (
-              <button
-                key={index}
-                type="button"
-                onClick={() =>
-                  setPendingRoll((prev) => (prev ? { ...prev, bonusDice: prev.bonusDice.filter((_, i) => i !== index) } : prev))
-                }
-                title="Remover este dado"
-                className="h-6 px-1.5 text-[11px] font-mono font-bold bg-primary text-black"
-              >
-                d{sides} ×
-              </button>
-            ))}
+          {/* Tudo em uma linha: os dados extras (cada clique soma um, marcado no próprio botão) e os passos.
+              Apertando, somem o "+" e o rótulo "Passo"; só abaixo de 340px (celular) vira duas linhas cheias. */}
+          <div className="@container">
+            <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5">
+              <div className="flex items-center gap-0.5 @max-[340px]:w-full">
+                {pendingRoll.bonusDice.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setPendingRoll((prev) => prev && { ...prev, bonusDice: [] })}
+                    title="Tirar os dados extras"
+                    className="h-6 w-10 text-left text-[10px] font-mono uppercase text-primary underline underline-offset-2 hover:text-white"
+                  >
+                    Limpar
+                  </button>
+                ) : (
+                  <span className="w-10 text-[10px] font-mono uppercase text-primary/70">Extra</span>
+                )}
+                {BONUS_DICE.map((sides) => {
+                  const quantos = pendingRoll.bonusDice.filter((d) => d === sides).length;
+                  const cheio = pendingRoll.bonusDice.length >= MAX_BONUS_DICE;
+                  return (
+                    <button
+                      key={sides}
+                      type="button"
+                      onClick={() => setPendingRoll((prev) => prev && { ...prev, bonusDice: [...prev.bonusDice, sides] })}
+                      disabled={cheio}
+                      title={cheio ? `Limite de ${MAX_BONUS_DICE} dados extras` : `Somar 1d${sides} ao teste`}
+                      className={`h-6 px-0.5 @max-[340px]:h-8 @max-[340px]:flex-1 @min-[430px]:px-1 text-[11px] font-mono font-bold border transition-colors disabled:cursor-not-allowed ${
+                        quantos
+                          ? 'border-primary bg-primary text-black'
+                          : 'border-primary/50 text-primary hover:bg-primary/20 disabled:opacity-30'
+                      }`}
+                    >
+                      <span className="@min-[340px]:@max-[430px]:hidden">+</span>
+                      {quantos > 1 && quantos}d{sides}
+                    </button>
+                  );
+                })}
+              </div>
+              {/* Passo só deste teste: o dado da perícia e o do atributo, sem mexer na ficha */}
+              <div className="flex items-center gap-1 @max-[340px]:w-full" role="group" aria-label="Passos deste teste">
+                <span className="w-10 text-[10px] font-mono uppercase text-primary/70 @min-[340px]:w-auto @min-[340px]:@max-[395px]:hidden">Passo</span>
+                <AjustePasso
+                  nome="perícia"
+                  texto={`Per d${aplicarPassos(6, pericia.training, pendingRoll.passos).pericia}`}
+                  passos={pendingRoll.passos.pericia}
+                  dados={[pericia.training]}
+                  aplicar={(die, n) => aplicarPassos(6, die, { atributo: 0, pericia: n }).pericia}
+                  onMudar={(n) => setPendingRoll((prev) => prev && { ...prev, passos: { ...prev.passos, pericia: n } })}
+                />
+                <AjustePasso
+                  nome="atributo"
+                  texto={`Atr ${pendingRoll.passos.atributo > 0 ? '+' : ''}${pendingRoll.passos.atributo}`.replace('-', '−')}
+                  passos={pendingRoll.passos.atributo}
+                  dados={Object.values(atributos)}
+                  aplicar={(die, n) => aplicarPassos(die, 6, { atributo: n, pericia: 0 }).atributo}
+                  onMudar={(n) => setPendingRoll((prev) => prev && { ...prev, passos: { ...prev.passos, atributo: n } })}
+                />
+              </div>
+            </div>
           </div>
           {/* Atributo-base primeiro e destacado; o mestre pode pedir outro */}
           <div className="grid grid-cols-3 gap-2">
@@ -315,18 +392,21 @@ function PericiaRow({
                 <button
                   key={option.value}
                   onClick={() => {
-                    if (pedido) pedido.rolar(option.value, pendingRoll.bonusDice);
-                    else onRollPericia(pericia.id, option.value, pendingRoll.bonusDice);
+                    if (pedido) pedido.rolar(option.value, pendingRoll.bonusDice, pendingRoll.passos);
+                    else onRollPericia(pericia.id, option.value, pendingRoll.bonusDice, pendingRoll.passos);
                     setPendingRoll(null);
                   }}
                   title={isBase ? 'Atributo-base da perícia' : 'Outro atributo (se o mestre pedir)'}
-                  className={`h-8 px-2 text-sm uppercase font-bold border transition-all ${
+                  className={`h-8 whitespace-nowrap uppercase font-bold border transition-all ${compacta ? 'px-1 text-xs tracking-tight' : 'px-2 text-sm'} ${
                     isBase
                       ? 'bg-primary text-black border-primary hover:bg-black hover:text-primary'
                       : 'bg-black text-primary/70 border-primary/50 hover:bg-primary hover:text-black'
                   }`}
                 >
-                  {option.label}
+                  {option.label}{' '}
+                  <span className="font-mono text-xs normal-case">
+                    d{aplicarPassos(atributos[option.value], pericia.training, pendingRoll.passos).atributo}
+                  </span>
                 </button>
               );
             })}
@@ -348,7 +428,7 @@ export default function Pericias({
   relacoes,
   onRelacoesChange,
   cena,
-  fisico,
+  atributos,
   ultimoTeste,
   onCenaChange,
   onRolarTeste,
@@ -454,7 +534,7 @@ export default function Pericias({
   const cenaAberta = cena?.tipo === 'furtividade' || cena?.tipo === 'perseguicao' ? cena : null;
 
   // perseguição: com o avanço armado, a próxima perícia rolada na lista é o teste
-  const jogada = useAvanco({ cena, fisico, onChange: onCenaChange, onRolar: onRolarTeste, onDano });
+  const jogada = useAvanco({ cena, fisico: atributos['físico'], onChange: onCenaChange, onRolar: onRolarTeste, onDano });
   const avancando = !!jogada.preparo;
   // furtividade: o mesmo para esconder-se e distrair
   const [espera, setEspera] = useState<{ cenaId: number; onRolou: (rollId: number) => void } | null>(null);
@@ -462,18 +542,18 @@ export default function Pericias({
   const armado = avancando || esperando;
   const pedidoDaCena = (id: string): TesteDaCena | null => {
     if (avancando)
-      return { usada: periciaGasta(jogada.fuga, id), rolar: (atributo, extras) => jogada.correr(id, atributo, extras) };
+      return { usada: periciaGasta(jogada.fuga, id), rolar: (atributo, extras, passos) => jogada.correr(id, atributo, extras, passos) };
     if (esperando)
       return {
         usada: false,
-        rolar: (atributo, extras) => {
-          espera.onRolou(onRolarTeste(id, { atributo, bonus: extras }));
+        rolar: (atributo, extras, passos) => {
+          espera.onRolou(onRolarTeste(id, { atributo, bonus: extras, passos }));
           setEspera(null);
         },
       };
     // o teste inicial de esconderijo: o primeiro que sair já conta
     if (cenaAberta?.tipo === 'furtividade' && faltaTeste(cenaAberta))
-      return { usada: false, rolar: (atributo, extras) => onRollPericia(id, atributo, extras) };
+      return { usada: false, rolar: (atributo, extras, passos) => onRollPericia(id, atributo, extras, passos) };
     return null;
   };
   useEffect(() => {
@@ -541,6 +621,7 @@ export default function Pericias({
                   <PericiaRow
                     key={pericia.id}
                     pericia={pericia}
+                    atributos={atributos}
                     dadoMax={dadoMax}
                     perito={perito?.periciaId === pericia.id ? perito : null}
                     pendingRoll={pendingRoll}
@@ -549,6 +630,7 @@ export default function Pericias({
                     compacta={!!cenaAberta}
                     pedido={pedidoDaCena(pericia.id)}
                     menuAcima={linha >= column.length / 2}
+                    menuADireita={index > 0}
                     onSetTraining={onSetTraining}
                     onSetField={onSetField}
                     onRollPericia={onRollPericia}

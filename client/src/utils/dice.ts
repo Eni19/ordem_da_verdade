@@ -34,6 +34,22 @@ export function shiftPericiaDie(die: number, steps: number): number {
   return PERICIA_DICE[Math.max(0, Math.min(PERICIA_DICE.length - 1, index))];
 }
 
+/** Passos mexidos à mão em um teste só: sobem ou descem o dado, sem mudar a ficha. */
+export interface PassosTeste {
+  atributo: number;
+  pericia: number;
+}
+
+export const SEM_PASSOS: PassosTeste = { atributo: 0, pericia: 0 };
+
+/** Dados do teste com os passos aplicados: de d4 a d12 (o d20 do paranormal só se mantém ou desce). */
+export function aplicarPassos(atributo: number, pericia: number, passos: PassosTeste): { atributo: number; pericia: number } {
+  return {
+    atributo: Math.min(shiftAttributeDie(atributo, passos.atributo), Math.max(12, atributo)),
+    pericia: shiftPericiaDie(pericia, passos.pericia),
+  };
+}
+
 // Fichas antigas guardavam atributos de 0 a 5 (0 = 2d6 pega menor, 5 = 2d12 pega maior).
 export function legacyAttributeValueToDie(value: number): number {
   return ATTRIBUTE_DICE[Math.max(0, Math.min(ATTRIBUTE_DICE.length - 1, Math.round(value)))];
