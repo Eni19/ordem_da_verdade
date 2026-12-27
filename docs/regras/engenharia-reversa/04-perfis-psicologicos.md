@@ -13,7 +13,10 @@
 ## Na ficha hoje
 
 - **Implementado** (dez/2026): `client/src/data/profiles.ts` (textos), `client/src/utils/profiles.ts` (regras), `ProfilePanel`, `ProfileAbilityPicker`, ferramentas no `DiceRoller`. Detalhes em `CONTEXT.md §3` e limitações em `PROJECT.md` (P9).
-- Automatizado: Ímpeto, Carregar ímpeto, Ímpeto controlado, Ímpeto fervilhante, Retaliação, Análise, Análise instintiva, Análise rápida, Ponto fraco, Prontidão. As demais habilidades ficam como texto no cartão.
+- Os textos da ficha são versões simplificadas, uma completa por nível; o original continua abaixo.
+- Automatizado: Ímpeto, Ímpeto controlado, Ímpeto fervilhante, Retaliação, Análise, Análise instintiva, Ponto fraco, Prontidão, Eclético.
+- Botão no cérebro (cobra ou devolve PV/PD, soma o dado, controla o limite por rodada ou cena): Carregar ímpeto, Incansável, Estóico, Tenacidade, Força-bruta (Aprimorado), Análise rápida, Leitura de combate, Amor pela descoberta, Olhar infalível (Base), Racionalidade inflexível (Aprimorado), Aproveitar brecha, Esquiva (Aprimorado), Guardião, Interrupção estratégica, Antecipação tática (Base), Planejamento defensivo.
+- Só texto: Prever ataque, Varredura ampla, Força-bruta (Base), Racionalidade inflexível (Base), PV de Guardião.
 
 ---
 

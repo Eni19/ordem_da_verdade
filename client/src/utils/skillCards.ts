@@ -5,6 +5,7 @@
 import {
   PROFILES,
   RANK_LABELS,
+  abilityCost,
   findProfileAbility,
   type AbilityRank,
   type ProfileAbility,
@@ -60,6 +61,7 @@ export function shortCost(cost: string): string {
   const trimmed = cost.trim();
   if (!trimmed || trimmed === '—' || trimmed === '-' || trimmed === '0') return 'Livre';
   if (/espa[çc]os de [íi]mpeto/i.test(trimmed)) return 'Ímpeto';
+  if (/^marcadores$/i.test(trimmed)) return 'Análise';
   return trimmed.length > 9 ? `${trimmed.slice(0, 8)}…` : trimmed;
 }
 
@@ -75,7 +77,7 @@ export function cardFromAbility(ability: ProfileAbility, rank: AbilityRank = 'ba
     name: ability.name,
     tag: ability.core ? 'Habilidade de perfil' : profile.name,
     stats: [
-      { label: 'Custo', value: shortCost(ability.cost) },
+      { label: 'Custo', value: shortCost(abilityCost(ability, rank)) },
       { label: 'Nível', value: RANK_LABELS[rank] },
       { label: 'Perfil', value: profile.name },
     ],

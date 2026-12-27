@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ChevronLeft, ChevronRight, Plus, X, Zap } from 'lucide-react';
-import { PROFILES, findProfileAbility, type ProfileAbility, type ProfileId } from '@/data/profiles';
+import { PROFILES, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
+import TextoHabilidade, { NiveisHabilidade } from '@/components/TextoHabilidade';
 import { pickerCards } from '@/utils/skillCards';
 import { CARD_H, CARD_W, ensureCardFonts, ensureCardImages, renderCardBack, renderCardFace } from '@/components/skillCardCanvas';
 
@@ -65,6 +66,8 @@ interface CardObject {
 export default function SkillCardPicker({ open, onOpenChange, profileId, knownAbilityIds, onPickAbility, onPickBlank }: SkillCardPickerProps) {
   const entries = useMemo(() => pickerCards(profileId, knownAbilityIds), [profileId, knownAbilityIds]);
   const [index, setIndex] = useState(0);
+  // nível que se está lendo; vale só para a carta em que foi tocado (as outras abrem no Base)
+  const [lendo, setLendo] = useState<{ id: string; rank: AbilityRank } | null>(null);
   const [ready, setReady] = useState(false);
   const [choosing, setChoosing] = useState(false);
   // sem WebGL (ou contexto recusado): mostra as cartas em 2D
@@ -75,6 +78,7 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
 
   const current = entries[Math.min(index, entries.length - 1)];
   const ability = current?.card.abilityId ? findProfileAbility(current.card.abilityId) : undefined;
+  const rankLido = lendo && lendo.id === ability?.id ? lendo.rank : 'base';
 
   useEffect(() => {
     if (open) {
@@ -518,18 +522,20 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
             </div>
             {ability ? (
               <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
-                <p className="font-mono text-sm text-white/85 leading-relaxed">{ability.base}</p>
-                <p className="font-mono text-[13px] text-white/55 leading-relaxed">
-                  <span className="uppercase font-bold">Aprimorado:</span> {ability.aprimorado}
+                <div className="max-w-xs">
+                  <NiveisHabilidade
+                    ability={ability}
+                    rank={rankLido}
+                    cor={current.card.color}
+                    onEscolher={(rank) => setLendo({ id: ability.id, rank })}
+                  />
+                </div>
+                <p className="font-mono text-sm text-white/85 leading-relaxed">
+                  <TextoHabilidade ability={ability} rank={rankLido} cor={current.card.color} />
                 </p>
-                {ability.maximo && (
-                  <p className="font-mono text-[13px] text-white/55 leading-relaxed">
-                    <span className="uppercase font-bold">Máximo:</span> {ability.maximo}
-                  </p>
-                )}
                 {ability.automation && (
-                  <p className="font-mono text-xs leading-relaxed flex gap-1.5" style={{ color: current.card.color }}>
-                    <Zap size={13} className="shrink-0 mt-px" /> {ability.automation}
+                  <p className="font-mono text-xs leading-relaxed text-white/55 flex gap-1.5">
+                    <Zap size={13} className="shrink-0 mt-px" style={{ color: current.card.color }} /> {ability.automation}
                   </p>
                 )}
               </div>

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Reorder, motion, useDragControls } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Trash2, Zap } from 'lucide-react';
-import { RANK_LABELS, availableRanks, findProfileAbility, type AbilityRank } from '@/data/profiles';
+import { findProfileAbility, type AbilityRank } from '@/data/profiles';
 import { cardFromSkill, type VocacaoNaFicha } from '@/utils/skillCards';
 import { vocacaoDaCarta } from '@/utils/vocacoes';
 import VocacaoPatamares from '@/components/VocacaoPatamares';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
 import FrenteCarta from '@/components/FrenteCarta';
+import TextoHabilidade, { NiveisHabilidade } from '@/components/TextoHabilidade';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -230,30 +231,12 @@ function DraggableSkillCard({
               </>
             ) : catalog ? (
               <>
-                <div className="skill-rank flex gap-1" role="radiogroup" aria-label="Nível da habilidade">
-                  {availableRanks(catalog).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      role="radio"
-                      aria-checked={rank === option}
-                      onClick={() => onSetSkillRank(skill.id, option)}
-                      className="flex-1 h-6 rounded-[5px] text-[10px] font-bold uppercase border transition-colors"
-                      style={
-                        rank === option
-                          ? { backgroundColor: accent, borderColor: accent, color: '#000' }
-                          : { borderColor: `${accent}55`, color: accent }
-                      }
-                    >
-                      {RANK_LABELS[option]}
-                    </button>
-                  ))}
-                </div>
-                <div data-no-drag className={`flex-1 min-h-0 ${flipped && !turning ? 'overflow-y-auto' : 'overflow-hidden'} pr-1 text-[12.5px] font-mono leading-snug whitespace-pre-line`} style={{ touchAction: 'pan-y' }}>
-                  {skill.effect}
+                <NiveisHabilidade ability={catalog} rank={rank} cor={accent} onEscolher={(r) => onSetSkillRank(skill.id, r)} />
+                <div data-no-drag className={`flex-1 min-h-0 ${flipped && !turning ? 'overflow-y-auto' : 'overflow-hidden'} pr-1 text-[12.5px] font-mono leading-snug [scrollbar-width:thin] [scrollbar-color:#e0245e_transparent]`} style={{ touchAction: 'pan-y' }}>
+                  <TextoHabilidade ability={catalog} rank={rank} cor={accent} />
                   {catalog.automation && (
-                    <p className="mt-1.5 text-[11px] flex gap-1" style={{ color: accent }}>
-                      <Zap size={12} className="shrink-0 mt-px" /> {catalog.automation}
+                    <p className="mt-2 text-[11px] text-white/55 flex gap-1">
+                      <Zap size={12} className="shrink-0 mt-px" style={{ color: accent }} /> {catalog.automation}
                     </p>
                   )}
                 </div>

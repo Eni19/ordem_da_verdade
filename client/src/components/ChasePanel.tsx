@@ -187,7 +187,8 @@ export default function ChasePanel({ jogada, ultimoTeste, onChange, onEncerrar }
         </>
       );
     const pavor = teste.pavorAbracado ? [teste.pavorAbracado] : [];
-    const { ra, rb } = rolagens([...teste.dados.map((d) => d.valor), ...pavor]);
+    const { ra: maior, rb } = rolagens([...teste.dados.map((d) => d.valor), ...pavor]);
+    const ra = maior + (teste.bonusRa ?? 0);
     const respostas = [
       { pa: ra, legenda: `maior dado: +${ra} pa`, passou: true },
       { pa: rb, legenda: `menor dado: +${rb} pa`, passou: false },

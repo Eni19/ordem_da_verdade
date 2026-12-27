@@ -4,10 +4,11 @@
 import { useState } from 'react';
 import { Check, RotateCw } from 'lucide-react';
 import FrenteCarta from '@/components/FrenteCarta';
+import TextoHabilidade from '@/components/TextoHabilidade';
 import VocacaoPatamares from '@/components/VocacaoPatamares';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
 import type { PatamarInfo } from '@/data/patamares';
-import { PROFILES, PROFILE_IDS, RANK_LABELS, availableRanks, type AbilityRank } from '@/data/profiles';
+import { PROFILES, PROFILE_IDS, RANK_LABELS, abilityCost } from '@/data/profiles';
 import { VOCACOES } from '@/data/vocacoes';
 import type { OpcaoTreinamento } from '@/utils/levelUp';
 import { cardFromAbility, cardFromVocacao, type SkillCardModel } from '@/utils/skillCards';
@@ -25,34 +26,40 @@ interface Grupo {
   cartas: CartaOpcao[];
 }
 
-const TEXTO_RANK = {
-  base: 'base',
-  aprimorado: 'aprimorado',
-  maximo: 'maximo',
-} as const satisfies Record<AbilityRank, AbilityRank>;
-
 function versoTreino({ ability, de, para }: OpcaoTreinamento, cor: string) {
-  const ranks = availableRanks(ability);
+  const custo = abilityCost(ability, para);
+  const custoAntes = de ? abilityCost(ability, de) : custo;
+  const nomeCusto = (c: string) => (c === '—' ? 'sem custo' : c);
+  const temCusto = custo !== '—' || custoAntes !== '—';
+  const custos = temCusto && (
+    <p className="opacity-70">
+      Custo: {custo === custoAntes ? custo : `${nomeCusto(custoAntes)} → ${nomeCusto(custo)}`}
+    </p>
+  );
+  if (!de)
+    return (
+      <div className="space-y-2">
+        <p>
+          <TextoHabilidade ability={ability} rank={para} />
+        </p>
+        {custos}
+      </div>
+    );
+  const rotulo = 'block text-[10px] font-bold uppercase';
   return (
     <div className="space-y-2">
-      {/* o que muda vem primeiro; o que já se tem, abaixo */}
-      {ranks
-        .slice(0, ranks.indexOf(para) + 1)
-        .reverse()
-        .map((rank) => (
-          <p key={rank} className={rank === para ? '' : 'opacity-55'}>
-            {de && (
-              <span
-                className="block text-[10px] font-bold uppercase"
-                style={rank === para ? { color: cor } : undefined}
-              >
-                {rank === para ? `Novo: ${RANK_LABELS[rank]}` : RANK_LABELS[rank]}
-              </span>
-            )}
-            {ability[TEXTO_RANK[rank]]}
-          </p>
-        ))}
-      {ability.cost !== '—' && <p className="opacity-70">Custo: {ability.cost}</p>}
+      {/* como fica vem primeiro, com o que muda na cor do perfil; como está hoje, abaixo */}
+      <p>
+        <span className={rotulo} style={{ color: cor }}>
+          Novo: {RANK_LABELS[para]}
+        </span>
+        <TextoHabilidade ability={ability} rank={para} cor={cor} />
+      </p>
+      {custos}
+      <p className="border-t border-white/20 pt-2 opacity-60">
+        <span className={rotulo}>Hoje: {RANK_LABELS[de]}</span>
+        <TextoHabilidade ability={ability} rank={de} />
+      </p>
     </div>
   );
 }
@@ -78,7 +85,7 @@ export function gruposPerfil(): Grupo[] {
                 <span className="block text-[10px] font-bold uppercase" style={{ color: PROFILES[id].color }}>
                   {core.name}
                 </span>
-                {core.base}
+                <TextoHabilidade ability={core} rank="base" />
               </p>
             </div>
           ),

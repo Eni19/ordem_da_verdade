@@ -37,7 +37,13 @@ import {
   impetoDiceOptions,
   impetoPerFailure,
   normalizeProfile,
-  spendAnalysis,
+  spendAnalysisOnTest,
+  analysisStep,
+  applyPericiaSteps,
+  markUsed,
+  retaliate,
+  startNewRound,
+  wasUsed,
   spendImpeto,
   startNewScene,
   swapCoreSkill,
@@ -752,6 +758,20 @@ export default function CharacterSheet() {
     return true;
   };
 
+  /** Recupera PD, até o máximo. */
+  const gainPD = (amount: number) =>
+    setCharacter((prev) => ({
+      ...prev,
+      sanity: { ...prev.sanity, current: Math.max(prev.sanity.current, Math.min(prev.sanity.max, prev.sanity.current + amount)) },
+    }));
+
+  /** Gasta PV como custo de habilidade (custo não é dano: não conta para Retaliação). */
+  const spendPV = (amount: number): boolean => {
+    if (character.hp.current < amount) return false;
+    updateVitality((s) => applyDamage(s, amount));
+    return true;
+  };
+
   const handleSelectProfile = (id: ProfileId | null) => {
     if (id === character.profile.id) return;
     setCharacter((prev) => ({
@@ -806,17 +826,27 @@ export default function CharacterSheet() {
     toast.info(`Nova cena: ${cenaNome(tipo).toLowerCase()}`, { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
   };
 
-  // Executor com Retaliação: perder PV (e PD, se aprimorada) preenche 1 espaço de ímpeto
-  const retaliationRank = (c: CharacterData) =>
-    c.profile.id === 'executor' ? getAbilityRank(c.skills, 'executor.retaliacao') : null;
-
   // Dados comprados com ímpeto e dados de relações invocadas entram no próximo teste
   const takePendingBonusDice = (): number[] => {
     const pending = character.profile.pendingBonusDice;
-    if (pending.length) updateProfile((p) => ({ ...p, pendingBonusDice: [] }));
+    const free = character.profile.freeDice;
+    if (pending.length || free.length) updateProfile((p) => ({ ...p, pendingBonusDice: [], freeDice: [] }));
     const relacaoDados = tomarDadosPendentes(character.relacoes).dados;
     if (relacaoDados.length) setCharacter((prev) => ({ ...prev, relacoes: tomarDadosPendentes(prev.relacoes).relacoes }));
-    return [...pending, ...relacaoDados];
+    return [...pending, ...free, ...relacaoDados];
+  };
+
+  /** Eclético: sobe o dado da perícia deste teste e devolve o PD dos passos que não couberam. */
+  const takePericiaSteps = (die: number): number => {
+    const { pendingSteps } = character.profile;
+    if (!pendingSteps) return die;
+    const { die: novo, sobra } = applyPericiaSteps(die, pendingSteps, patamar.dadoPericia);
+    updateProfile((p) => ({ ...p, pendingSteps: 0 }));
+    if (sobra) {
+      gainPD(sobra);
+      toast.info(`Eclético: a perícia já está no limite do patamar, ${sobra} PD de volta`);
+    }
+    return novo;
   };
 
   const updateRelacoes = (update: (relacoes: Relacao[]) => Relacao[]) =>
@@ -830,6 +860,7 @@ export default function CharacterSheet() {
           onFail: () => updateProfile((p, prev) => fillImpeto(p, impetoPerFailure(getCoreRank(p, prev.skills)), getCoreRank(p, prev.skills))),
           impeto: character.profile.impeto,
           postRollDice: getAbilityRank(character.skills, 'executor.impeto-controlado') ? impetoDiceOptions(coreRank) : null,
+          podeSomarNaRa: getAbilityRank(character.skills, 'executor.impeto-controlado') === 'aprimorado',
           onSpendImpeto: (cost) => {
             if (character.profile.impeto < cost) return false;
             updateProfile((p) => spendImpeto(p, cost) ?? p);
@@ -841,9 +872,10 @@ export default function CharacterSheet() {
         ? {
           analista: {
             markers: character.profile.analysisMarkers,
-            onSpendMarker: () => {
+            passo: (testeId) => analysisStep(character.profile, character.skills, testeId),
+            onSpendMarker: (testeId) => {
               if (character.profile.analysisMarkers < 1) return false;
-              updateProfile((p) => spendAnalysis(p) ?? p);
+              updateProfile((p) => spendAnalysisOnTest(p, testeId) ?? p);
               return true;
             },
           },
@@ -853,7 +885,13 @@ export default function CharacterSheet() {
             vigilante: {
               rank: coreRank ?? 'base',
               canPay: character.sanity.current >= PRONTIDAO_COST,
-              onPay: () => spendPD(PRONTIDAO_COST),
+              usada: wasUsed(character.profile, 'vigilante.prontidao'),
+              onNovaRodada: () => updateProfile(startNewRound),
+              onPay: () => {
+                if (!spendPD(PRONTIDAO_COST)) return false;
+                updateProfile((p) => markUsed(p, 'vigilante.prontidao', 'rodada'));
+                return true;
+              },
             },
           }
           : undefined;
@@ -1020,9 +1058,10 @@ export default function CharacterSheet() {
 
     const selectedAttributeKey = selectedAttribute as AttributeKey;
     const atributoBase = getEffectiveAttributeValue(selectedAttributeKey);
+    const dadoDaPericia = takePericiaSteps(pericia.training);
     const { atributo: normalizedAttribute, pericia: trainingDie } = comPassoExtra
-      ? subirPasso(atributoBase, pericia.training)
-      : { atributo: atributoBase, pericia: pericia.training };
+      ? subirPasso(atributoBase, dadoDaPericia)
+      : { atributo: atributoBase, pericia: dadoDaPericia };
 
     const trainingLabel = getTrainingLabelForDie(trainingDie);
 
@@ -1048,7 +1087,7 @@ export default function CharacterSheet() {
 
     // Dado de treino da perícia da arma (nomes antigos, como Ocultismo, também casam)
     const periciaId = matchPericiaName(weapon.skill);
-    const skillTrainingDie = getPericiaDie(pericias, periciaId ?? '');
+    const skillTrainingDie = takePericiaSteps(getPericiaDie(pericias, periciaId ?? ''));
 
     setPendingRoll({
       id: Date.now(),
@@ -1082,9 +1121,7 @@ export default function CharacterSheet() {
     setCharacter((prev) => {
       const nextChar = { ...prev };
       nextChar[type] = { ...prev[type], [field]: value };
-      if (field === 'current' && value < prev[type].current && retaliationRank(prev) === 'aprimorado') {
-        nextChar.profile = fillImpeto(prev.profile, 1, getCoreRank(prev.profile, prev.skills));
-      }
+      if (field === 'current' && value < prev[type].current) nextChar.profile = retaliate(prev.profile, prev.skills, 'pd');
       return nextChar;
     });
   };
@@ -1101,9 +1138,7 @@ export default function CharacterSheet() {
   const handleDamage = (amount: number) =>
     setCharacter((prev) => {
       const next = { ...prev, ...applyDamage(pickVitality(prev), amount) };
-      if (next.hp.current < prev.hp.current && retaliationRank(prev)) {
-        next.profile = fillImpeto(prev.profile, 1, getCoreRank(prev.profile, prev.skills));
-      }
+      if (next.hp.current < prev.hp.current) next.profile = retaliate(prev.profile, prev.skills, 'pv');
       return next;
     });
 
@@ -1618,14 +1653,18 @@ export default function CharacterSheet() {
     const loadedSkills: Skill[] = Array.isArray(data.skills)
       ? data.skills.map((skill) => {
         const s = skill as any;
+        // Habilidade de perfil: o texto vem sempre do catálogo (fichas antigas guardam o texto da época)
+        const ability = findProfileAbility(s.catalogId);
+        const rank = typeof s.rank === 'string' && s.rank in RANK_LABELS ? (s.rank as AbilityRank) : undefined;
+        if (ability) return { id: s.id, ...abilityToSkillFields(ability, rank ?? 'base') };
         return {
           id: s.id,
           name: s.name ?? 'Habilidade',
           origin: s.origin ?? s.source ?? '',
           cost: s.cost != null ? String(s.cost) : '',
           effect: s.effect ?? s.description ?? s.damage ?? '',
-          catalogId: typeof s.catalogId === 'string' && (findProfileAbility(s.catalogId) || vocacaoDaCarta(s.catalogId)) ? s.catalogId : undefined,
-          rank: typeof s.rank === 'string' && s.rank in RANK_LABELS ? (s.rank as AbilityRank) : undefined,
+          catalogId: typeof s.catalogId === 'string' && vocacaoDaCarta(s.catalogId) ? s.catalogId : undefined,
+          rank,
         };
       })
       : [];
@@ -1920,7 +1959,10 @@ export default function CharacterSheet() {
               skills={visivel.skills}
               pd={visivel.sanity.current}
               onChange={(next) => setCharacter((prev) => ({ ...prev, profile: next }))}
+              pv={visivel.hp.current}
               onSpendPD={spendPD}
+              onGainPD={gainPD}
+              onSpendPV={spendPV}
             />
           </div>
         </div>

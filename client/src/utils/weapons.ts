@@ -271,10 +271,12 @@ export function computeWeaponDamage(params: {
   damageBonus: number;
   explosive: boolean;
   burst?: boolean;
+  /** Dados somados à RA (Ímpeto controlado aprimorado). Não mexe na RB. */
+  raBonus?: number;
   rollDie: (sides: number) => number;
 }): DamageResult {
-  const { dice, damageBonus, explosive, burst = false, rollDie } = params;
-  const base = burst ? getRB(dice) : getRA(dice);
+  const { dice, damageBonus, explosive, burst = false, raBonus = 0, rollDie } = params;
+  const base = burst ? getRB(dice) : getRA(dice) + raBonus;
   const explosionSides = explosive ? getExplosionDice(dice) : [];
   const explosionRolls = explosionSides.map((s) => rollDie(s));
   const total = base + damageBonus + explosionRolls.reduce((a, b) => a + b, 0);

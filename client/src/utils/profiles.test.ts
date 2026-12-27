@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { PROFILES, PROFILE_IDS, describeAbility, availableRanks } from '@/data/profiles';
+import { PROFILES, PROFILE_IDS, abilityCost, availableRanks, describeAbility, trechosHabilidade } from '@/data/profiles';
 import {
   abilityToSkillFields,
   adjustDieResult,
+  analysisStep,
+  applyPericiaSteps,
+  markUsed,
+  retaliate,
+  spendAnalysisOnTest,
+  startNewRound,
+  wasUsed,
   analysisMax,
   analysisPerAction,
   boostAttributeForScene,
@@ -34,11 +41,28 @@ describe('catálogo', () => {
     }
   });
 
-  it('o efeito acumula os textos até o rank', () => {
-    const core = PROFILES.executor.core;
-    expect(describeAbility(core, 'base')).not.toContain('Aprimorado');
-    expect(describeAbility(core, 'maximo')).toContain('Aprimorado:');
-    expect(describeAbility(core, 'maximo')).toContain('Máximo:');
+  it('cada nível tem o texto completo, sem marcas, e mostra o que mudou', () => {
+    for (const id of PROFILE_IDS) {
+      for (const ability of [PROFILES[id].core, ...PROFILES[id].abilities]) {
+        const ranks = availableRanks(ability);
+        const textos = ranks.map((rank) => describeAbility(ability, rank));
+        expect(new Set(textos).size, ability.id).toBe(ranks.length);
+        for (const texto of textos) expect(texto, ability.id).not.toMatch(/\*|Aprimorado:|Máximo:/);
+        for (const rank of ranks) {
+          expect(trechosHabilidade(ability, rank).some((t) => t.novo), `${ability.id} ${rank}`).toBe(rank !== 'base');
+          // asteriscos sempre em pares
+          expect((ability[rank] ?? '').split('*').length % 2, ability.id).toBe(1);
+        }
+      }
+    }
+  });
+
+  it('o custo acompanha o nível', () => {
+    const carregar = PROFILES.executor.abilities[0];
+    expect(abilityCost(carregar, 'base')).toBe('2 PD');
+    expect(abilityCost(carregar, 'aprimorado')).toBe('2 ou 5 PD');
+    expect(abilityToSkillFields(carregar, 'aprimorado').cost).toBe('2 ou 5 PD');
+    expect(abilityCost(PROFILES.executor.core, 'maximo')).toBe('Espaços de ímpeto');
   });
 });
 
@@ -97,6 +121,52 @@ describe('Prontidão (Vigilante)', () => {
   });
 });
 
+describe('limites por rodada e cena', () => {
+  const retaliacao = (rank: 'base' | 'aprimorado') => [skill('executor.retaliacao', rank)];
+
+  it('Retaliação preenche uma vez por rodada', () => {
+    let s = retaliate(createProfileState('executor'), retaliacao('base'), 'pv');
+    expect(s.impeto).toBe(1);
+    s = retaliate(s, retaliacao('base'), 'pv');
+    expect(s.impeto).toBe(1);
+    expect(retaliate(startNewRound(s), retaliacao('base'), 'pv').impeto).toBe(2);
+  });
+
+  it('Retaliação: PD só com a aprimorada, e só para o Executor', () => {
+    expect(retaliate(createProfileState('executor'), retaliacao('base'), 'pd').impeto).toBe(0);
+    expect(retaliate(createProfileState('executor'), retaliacao('aprimorado'), 'pd').impeto).toBe(1);
+    expect(retaliate(createProfileState('analista'), retaliacao('base'), 'pv').impeto).toBe(0);
+    expect(retaliate(createProfileState('executor'), [], 'pv').impeto).toBe(0);
+  });
+
+  it('nova rodada não libera o que é uma vez por cena; nova cena libera tudo', () => {
+    const s = markUsed(markUsed(createProfileState('executor'), 'a', 'rodada'), 'b', 'cena');
+    const rodada = startNewRound(s);
+    expect([wasUsed(rodada, 'a'), wasUsed(rodada, 'b')]).toEqual([false, true]);
+    expect(wasUsed(startNewScene(s, []).state, 'b')).toBe(false);
+  });
+});
+
+describe('Análise instintiva aprimorada', () => {
+  it('marcador vale 2 só no primeiro teste da cena em que são gastos', () => {
+    const skills = [skill('analista.analise-instintiva', 'aprimorado')];
+    const s = gainAnalysis(createProfileState('analista'), 3, 'base');
+    expect(analysisStep(s, skills, 10)).toBe(2);
+    expect(analysisStep(s, [skill('analista.analise-instintiva')], 10)).toBe(1);
+    const gasto = spendAnalysisOnTest(s, 10)!;
+    expect(gasto.analysisMarkers).toBe(2);
+    expect([analysisStep(gasto, skills, 10), analysisStep(gasto, skills, 11)]).toEqual([2, 1]);
+  });
+});
+
+describe('Eclético (Vigilante)', () => {
+  it('sobe até o limite do patamar e devolve o que sobrou', () => {
+    expect(applyPericiaSteps(4, 1, 8)).toEqual({ die: 6, sobra: 0 });
+    expect(applyPericiaSteps(6, 3, 8)).toEqual({ die: 8, sobra: 2 });
+    expect(applyPericiaSteps(10, 1, 8)).toEqual({ die: 10, sobra: 1 });
+  });
+});
+
 describe('cena', () => {
   it('nova cena esvazia ímpeto, marcadores e aumentos', () => {
     const s = { ...createProfileState('executor'), impeto: 3, analysisMarkers: 2, sceneBoosts: { físico: 1 }, pendingBonusDice: [4] };
@@ -138,7 +208,7 @@ describe('cartões de habilidade', () => {
   it('normaliza dados salvos', () => {
     expect(normalizeProfile(undefined)).toEqual(createProfileState());
     expect(normalizeProfile({ id: 'executor', impeto: 2.7, sceneBoosts: { físico: 1, mental: -1 }, pendingBonusDice: [4, 'x'] })).toEqual({
-      id: 'executor', impeto: 2, analysisMarkers: 0, sceneBoosts: { físico: 1 }, pendingBonusDice: [4],
+      ...createProfileState('executor'), impeto: 2, sceneBoosts: { físico: 1 }, pendingBonusDice: [4],
     });
     expect(normalizeProfile({ id: 'mago' }).id).toBeNull();
   });

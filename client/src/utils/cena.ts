@@ -40,6 +40,8 @@ export interface ResultadoTeste {
   total: number;
   /** Valor do Dado de Pavor, se foi abraçado (soma ao teste e conta na RA). */
   pavorAbracado?: number;
+  /** Dados que somam só na RA (Ímpeto controlado aprimorado): ficam fora de `dados` e do total. */
+  bonusRa?: number;
   critico: boolean;
 }
 

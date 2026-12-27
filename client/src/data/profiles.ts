@@ -1,8 +1,12 @@
 // Perfis psicológicos e suas habilidades.
-// Fonte: "a engenharia reversa definitiva.md" (seção Perfis psicológicos).
+// Fonte: "a engenharia reversa definitiva.md" (seção Perfis psicológicos), com o texto simplificado.
 //
 // Cada perfil tem uma habilidade de perfil (núcleo, com Base/Aprimorado/Máximo)
 // e 8 habilidades que podem ser aprendidas com Treinamento (Base/Aprimorado).
+//
+// Cada nível traz o texto COMPLETO da habilidade naquele nível, nunca só o que ele acrescenta.
+// Entre *asteriscos* fica o que mudou em relação ao nível anterior: a interface pinta esses
+// trechos (components/TextoHabilidade) e `describeAbility` devolve o texto sem as marcas.
 // `automation` descreve o que a ficha faz sozinha com a habilidade.
 
 export type ProfileId = 'executor' | 'analista' | 'vigilante';
@@ -14,6 +18,8 @@ export interface ProfileAbility {
   name: string;
   core?: boolean; // habilidade de perfil (recebida ao escolher o perfil)
   cost: string;
+  /** Custo nos níveis em que ele muda. */
+  custos?: Partial<Record<AbilityRank, string>>;
   base: string;
   aprimorado: string;
   maximo?: string; // só a habilidade de perfil tem Máximo
@@ -37,10 +43,12 @@ const executorCore: ProfileAbility = {
   core: true,
   cost: 'Espaços de ímpeto',
   base:
-    'Você possui uma barra de ímpeto com 3 espaços. Sempre que falha em um teste, preenche 1 espaço. Apague espaços para: −1: +1d4 em um teste. −3: aumenta um atributo em um passo até o fim da cena. −3: em cenas de conflito, recebe uma ação extra. No fim da cena, a barra se esvazia.',
-  aprimorado: 'A barra passa a ter 5 espaços. Você pode apagar 2 espaços para adicionar +1d8 em um teste.',
-  maximo: 'A barra passa a ter 7 espaços. Você preenche 2 espaços ao falhar em um teste.',
-  automation: 'Barra de ímpeto no painel do perfil; botão "Falhou" no resultado dos testes; dados de ímpeto entram no próximo teste.',
+    'Você tem uma barra de ímpeto com 3 espaços. Sempre que falha em um teste, preenche 1 espaço. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n−3: +1 passo em um atributo até o fim da cena.\n−3: uma ação extra, em cenas de conflito.',
+  aprimorado:
+    'Você tem uma barra de ímpeto com *5 espaços*. Sempre que falha em um teste, preenche 1 espaço. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n*−2: +1d8 em um teste.*\n−3: +1 passo em um atributo até o fim da cena.\n−3: uma ação extra, em cenas de conflito.',
+  maximo:
+    'Você tem uma barra de ímpeto com *7 espaços*. Sempre que falha em um teste, preenche *2 espaços*. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n−2: +1d8 em um teste.\n−3: +1 passo em um atributo até o fim da cena.\n−3: uma ação extra, em cenas de conflito.',
+  automation: 'Os gastos ficam no cérebro; depois de um teste, toque em "Falhou" para preencher.',
 };
 
 const analistaCore: ProfileAbility = {
@@ -50,10 +58,12 @@ const analistaCore: ProfileAbility = {
   core: true,
   cost: '1 ação',
   base:
-    'Gaste uma ação para receber 2 marcadores de análise. Ao fazer um teste, após rolar, gaste quantos marcadores quiser: cada um muda o resultado de um dado em +1 ou −1 (até o máximo do dado). Acumula até 4 marcadores; no fim da cena, perde os não usados.',
-  aprimorado: 'Recebe 3 marcadores por ação e o máximo aumenta para 6.',
-  maximo: 'Recebe 4 marcadores por ação e o máximo aumenta para 8.',
-  automation: 'Marcadores no painel do perfil; botões −1/+1 nos dados do resultado gastam marcadores.',
+    'Gaste uma ação para receber 2 marcadores de análise. Você pode acumular até 4 e, no fim da cena, perde os que sobrarem.\n\nDepois de rolar um teste, gaste quantos marcadores quiser: cada um muda um dado em +1 ou −1, até o máximo do dado.',
+  aprimorado:
+    'Gaste uma ação para receber *3 marcadores* de análise. Você pode acumular até *6* e, no fim da cena, perde os que sobrarem.\n\nDepois de rolar um teste, gaste quantos marcadores quiser: cada um muda um dado em +1 ou −1, até o máximo do dado.',
+  maximo:
+    'Gaste uma ação para receber *4 marcadores* de análise. Você pode acumular até *8* e, no fim da cena, perde os que sobrarem.\n\nDepois de rolar um teste, gaste quantos marcadores quiser: cada um muda um dado em +1 ou −1, até o máximo do dado.',
+  automation: 'Receba marcadores no cérebro e gaste nos botões −1/+1 embaixo de cada dado do teste.',
 };
 
 const vigilanteCore: ProfileAbility = {
@@ -63,21 +73,31 @@ const vigilanteCore: ProfileAbility = {
   core: true,
   cost: '2 PD',
   base:
-    'Uma vez por rodada, quando você ou outro ser em alcance curto faz um teste, gaste 2 PD para rolar novamente (ou fazer o outro rolar novamente) um dos dados do teste cujo resultado não tenha sido 1. Em combates, pode agir na sua fase ou em fases posteriores, após qualquer ação daquela fase já ter sido rolada.',
-  aprimorado: 'Você pode escolher um ou mais dados para rolar novamente.',
-  maximo: 'Você pode rolar novamente dados com resultado 1.',
-  automation: 'Botão "Prontidão" no resultado dos testes: cobra 2 PD e re-rola os dados escolhidos.',
+    'Uma vez por rodada, quando você ou outro ser em alcance curto faz um teste, gaste 2 PD para que um dos dados seja rolado de novo. Não vale para dados que deram 1.\n\nEm combate, você pode agir na sua fase ou em uma fase posterior, mesmo depois de as ações daquela fase já terem sido roladas.',
+  aprimorado:
+    'Uma vez por rodada, quando você ou outro ser em alcance curto faz um teste, gaste 2 PD para que *um ou mais dados, à sua escolha,* sejam rolados de novo. Não vale para dados que deram 1.\n\nEm combate, você pode agir na sua fase ou em uma fase posterior, mesmo depois de as ações daquela fase já terem sido roladas.',
+  maximo:
+    'Uma vez por rodada, quando você ou outro ser em alcance curto faz um teste, gaste 2 PD para que um ou mais dados, à sua escolha, sejam rolados de novo, *até os que deram 1*.\n\nEm combate, você pode agir na sua fase ou em uma fase posterior, mesmo depois de as ações daquela fase já terem sido roladas.',
+  automation: 'No seu teste, use o botão "Prontidão" do resultado; no teste de outro, o do cérebro.',
 };
 
 const ability = (
   profile: ProfileId,
   slug: string,
   name: string,
-  cost: string,
+  cost: string | { base: string; aprimorado: string },
   base: string,
   aprimorado: string,
   automation?: string,
-): ProfileAbility => ({ id: `${profile}.${slug}`, profile, name, cost, base, aprimorado, automation });
+): ProfileAbility => ({
+  id: `${profile}.${slug}`,
+  profile,
+  name,
+  ...(typeof cost === 'string' ? { cost } : { cost: cost.base, custos: { aprimorado: cost.aprimorado } }),
+  base,
+  aprimorado,
+  automation,
+});
 
 export const PROFILES: Record<ProfileId, ProfileDefinition> = {
   executor: {
@@ -89,34 +109,37 @@ export const PROFILES: Record<ProfileId, ProfileDefinition> = {
     color: '#f97316',
     core: executorCore,
     abilities: [
-      ability('executor', 'carregar-impeto', 'Carregar ímpeto', '2 PD',
-        'Uma vez por rodada, gaste 2 PD para preencher um espaço de ímpeto.',
-        'Também pode gastar 5 PD para preencher dois espaços de uma vez.',
-        'Botões "Carregar" no painel do perfil (descontam PD).'),
+      ability('executor', 'carregar-impeto', 'Carregar ímpeto', { base: '2 PD', aprimorado: '2 ou 5 PD' },
+        'Uma vez por rodada, gaste 2 PD para preencher 1 espaço de ímpeto.',
+        'Uma vez por rodada, gaste 2 PD para preencher 1 espaço de ímpeto *ou 5 PD para preencher 2*.',
+        'Botões "Carregar" no cérebro.'),
       ability('executor', 'estoico', 'Estóico', '—',
-        'Recebe +1d4 em testes de trauma e, na primeira vez em cada cena que fizer um teste de trauma, recupera 6 PD.',
-        'O bônus aumenta para +1d6 e a recuperação para 9 PD.'),
-      ability('executor', 'forca-bruta', 'Força-bruta', '—',
-        'Quando falha num teste de examinar, você não perde PD.',
-        'Além do normal, em um desafio de acesso pode gastar 3 PD para tentar novamente na mesma ação.'),
+        'Você recebe +1d4 em testes de trauma. No primeiro teste de trauma de cada cena, recupera 6 PD.',
+        'Você recebe *+1d6* em testes de trauma. No primeiro teste de trauma de cada cena, recupera *9 PD*.',
+        'Antes do teste de trauma, toque em "Estóico" no cérebro: soma o dado e recupera os PD.'),
+      ability('executor', 'forca-bruta', 'Força-bruta', { base: '—', aprimorado: '3 PD' },
+        'Quando falha em um teste de examinar, você não perde PD.',
+        'Quando falha em um teste de examinar, você não perde PD. *Em um desafio de acesso, pode gastar 3 PD para tentar de novo na mesma ação.*'),
       ability('executor', 'impeto-controlado', 'Ímpeto controlado', 'Espaços de ímpeto',
-        'Pode apagar espaços de ímpeto para adicionar dados bônus depois de já ter rolado os dados de um teste.',
-        'Se fizer isso, pode somar o bônus na RA do teste em vez do total.',
-        'Botões de ímpeto aparecem também no resultado do teste, depois da rolagem.'),
+        'Você pode apagar espaços de ímpeto para somar dados bônus a um teste mesmo depois de rolar.',
+        'Você pode apagar espaços de ímpeto para somar dados bônus a um teste mesmo depois de rolar. *Ao fazer isso, escolha se o bônus soma no total ou na RA do teste.*',
+        'Os dados de ímpeto aparecem também no resultado do teste.'),
       ability('executor', 'impeto-fervilhante', 'Ímpeto fervilhante', '—',
-        'No início de cada cena, preenche um espaço da barra de ímpeto.',
-        'Preenche dois espaços no início da cena.',
-        'Aplicado sozinho no botão "Nova cena".'),
+        'No início de cada cena, você preenche 1 espaço de ímpeto.',
+        'No início de cada cena, você preenche *2 espaços* de ímpeto.',
+        'Aplicado sozinho ao começar uma nova cena.'),
       ability('executor', 'incansavel', 'Incansável', '5 PV',
         'Uma vez por cena de conflito, gaste 5 PV para receber uma ação extra.',
-        'Pode usar uma vez por rodada.'),
+        '*Uma vez por rodada*, em cenas de conflito, gaste 5 PV para receber uma ação extra.',
+        'Botão "Incansável" no cérebro.'),
       ability('executor', 'retaliacao', 'Retaliação', '—',
-        'Uma vez por rodada, quando perder PV, preenche um espaço de ímpeto.',
-        'Também preenche um espaço quando perde PD.',
-        'Preenche o ímpeto sozinho ao receber dano (e ao perder PD, se aprimorada). O limite de uma vez por rodada fica com você.'),
+        'Uma vez por rodada, quando perde PV, você preenche 1 espaço de ímpeto.',
+        'Uma vez por rodada, quando perde PV *ou PD*, você preenche 1 espaço de ímpeto.',
+        'Preenche sozinho na primeira perda da rodada. Toque em "Nova rodada" para valer de novo.'),
       ability('executor', 'tenacidade', 'Tenacidade', '—',
-        'Recebe +1d4 em testes de lesão e não fica inconsciente enquanto estiver morrendo.',
-        'O bônus aumenta para +1d6 e também vale ao rolar na tabela de lesões.'),
+        'Você recebe +1d4 em testes de lesão. Enquanto estiver morrendo, não fica inconsciente.',
+        'Você recebe *+1d6* em testes de lesão *e ao rolar na tabela de lesões*. Enquanto estiver morrendo, não fica inconsciente.',
+        'Antes do teste de lesão, toque em "Tenacidade" no cérebro para somar o dado.'),
     ],
   },
   analista: {
@@ -128,32 +151,35 @@ export const PROFILES: Record<ProfileId, ProfileDefinition> = {
     core: analistaCore,
     abilities: [
       ability('analista', 'amor-pela-descoberta', 'Amor pela descoberta', '—',
-        'Quando examina um ponto de interesse e recebe uma nova informação, recupera 1 PD.',
-        'Recupera 2 PD por informação.'),
+        'Quando examina um ponto de interesse e recebe uma informação nova, você recupera 1 PD.',
+        'Quando examina um ponto de interesse e recebe informações novas, você recupera *2 PD por informação*.',
+        'Botão "Descoberta" no cérebro: um toque por informação.'),
       ability('analista', 'analise-instintiva', 'Análise instintiva', '—',
-        'No início de cada cena, recebe 2 marcadores de análise.',
-        'Na primeira vez em cada cena em que gastar marcadores, cada marcador muda o dado em até 2 pontos.',
-        'Os 2 marcadores entram sozinhos no botão "Nova cena".'),
-      ability('analista', 'analise-rapida', 'Análise rápida', '1 PD',
-        'Uma vez por rodada, gaste 1 PD para receber um marcador de análise como ação livre.',
-        'Também pode gastar 3 PD para receber dois marcadores de uma vez.',
-        'Botões no painel do perfil (descontam PD).'),
+        'No início de cada cena, você recebe 2 marcadores de análise.',
+        'No início de cada cena, você recebe 2 marcadores de análise. *Na primeira vez em cada cena que gastar marcadores, cada um muda o dado em até 2 pontos.*',
+        'Os marcadores entram sozinhos ao começar uma nova cena.'),
+      ability('analista', 'analise-rapida', 'Análise rápida', { base: '1 PD', aprimorado: '1 ou 3 PD' },
+        'Uma vez por rodada, como ação livre, gaste 1 PD para receber 1 marcador de análise.',
+        'Uma vez por rodada, como ação livre, gaste 1 PD para receber 1 marcador de análise *ou 3 PD para receber 2*.',
+        'Botões "Rápida" no cérebro.'),
       ability('analista', 'leitura-de-combate', 'Leitura de combate', '—',
-        'Em combate, sempre que gastar uma ação para se defender, recebe um marcador de análise.',
-        'Recebe dois marcadores ao usar a ação defender-se.'),
-      ability('analista', 'olhar-infalivel', 'Olhar infalível', '2 PD',
-        'Quando faz um teste para examinar, pode gastar 2 PD para rolar novamente um dos dados do teste.',
-        'Pode rolar novamente um dado sem custo, mas apenas uma vez por teste.'),
+        'Em combate, sempre que gasta uma ação para se defender, você recebe 1 marcador de análise.',
+        'Em combate, sempre que gasta uma ação para se defender, você recebe *2 marcadores* de análise.',
+        'Botão "Defender-se" no cérebro.'),
+      ability('analista', 'olhar-infalivel', 'Olhar infalível', { base: '2 PD', aprimorado: '—' },
+        'Quando faz um teste para examinar, você pode gastar 2 PD para rolar de novo um dos dados.',
+        'Quando faz um teste para examinar, você pode rolar de novo um dos dados *sem custo, uma vez por teste*.',
+        'Depois do teste, toque no dado para rolar de novo. O custo do nível Base está no cérebro.'),
       ability('analista', 'ponto-fraco', 'Ponto fraco', '—',
-        'Quando faz um ataque, recebe um marcador de análise.',
-        'Recebe 2 marcadores quando faz um ataque.',
-        'Marcadores entram sozinhos ao rolar um ataque com arma.'),
+        'Quando faz um ataque, você recebe 1 marcador de análise.',
+        'Quando faz um ataque, você recebe *2 marcadores* de análise.',
+        'Os marcadores entram sozinhos ao rolar o ataque de uma arma.'),
       ability('analista', 'prever-ataque', 'Prever ataque', 'Marcadores',
-        'Sempre que sofrer um ataque, pode gastar marcadores para reduzir o valor dos dados do atacante. Pode diminuir a RA e cancelar acertos críticos.',
-        'Cada marcador gasto assim reduz o dado de ataque em até 2 pontos.'),
-      ability('analista', 'racionalidade-inflexivel', 'Racionalidade inflexível', '—',
-        'Pode usar Mente em vez de Emoção para calcular seus PD e como atributo base de Disciplina.',
-        'Sempre que fizer um teste, pode gastar 2 PD para substituir o atributo usado por Mente.'),
+        'Quando sofre um ataque, você pode gastar marcadores de análise: cada um diminui um dado do atacante em 1 ponto. Isso pode baixar a RA e cancelar um acerto crítico.',
+        'Quando sofre um ataque, você pode gastar marcadores de análise: cada um diminui um dado do atacante em *até 2 pontos*. Isso pode baixar a RA e cancelar um acerto crítico.'),
+      ability('analista', 'racionalidade-inflexivel', 'Racionalidade inflexível', { base: '—', aprimorado: '2 PD' },
+        'Você pode usar Mente no lugar de Emoção para calcular seus PD e como atributo base de Disciplina.',
+        'Você pode usar Mente no lugar de Emoção para calcular seus PD e como atributo base de Disciplina. *Em qualquer teste, pode gastar 2 PD para trocar o atributo usado por Mente.*'),
     ],
   },
   vigilante: {
@@ -164,30 +190,37 @@ export const PROFILES: Record<ProfileId, ProfileDefinition> = {
     color: '#a3e635',
     core: vigilanteCore,
     abilities: [
-      ability('vigilante', 'antecipacao-tatica', 'Antecipação tática', '2 PD',
-        'No início de qualquer combate, pode gastar 2 PD para ganhar uma rodada em que age antes dos demais personagens e NPCs.',
-        'Recebe a rodada extra automaticamente, sem gastar PD.'),
+      ability('vigilante', 'antecipacao-tatica', 'Antecipação tática', { base: '2 PD', aprimorado: '—' },
+        'No início de um combate, gaste 2 PD para ganhar uma rodada em que age antes de todos os outros.',
+        'No início de um combate, você ganha, *sem gastar PD*, uma rodada em que age antes de todos os outros.',
+        'O custo do nível Base está no cérebro.'),
       ability('vigilante', 'aproveitar-brecha', 'Aproveitar brecha', '—',
-        'Quando um ser errar um ataque contra você, ou se você vencer um teste oposto de ataque, recebe +1d6 em qualquer teste contra esse ser na próxima rodada.',
-        'O dado de bônus se torna um d10.'),
-      ability('vigilante', 'ecletico', 'Eclético', '1 PD',
-        'Ao fazer um teste de perícia, pode gastar 1 PD para aumentar um passo do dado, sem superar o limite do seu patamar.',
-        'Pode aprimorar uma perícia múltiplas vezes de uma vez só.'),
+        'Quando um ser erra um ataque contra você, ou quando você vence um teste oposto de ataque, recebe +1d6 nos testes contra esse ser na próxima rodada.',
+        'Quando um ser erra um ataque contra você, ou quando você vence um teste oposto de ataque, recebe *+1d10* nos testes contra esse ser na próxima rodada.',
+        'Botão "Brecha" no cérebro: soma o dado ao próximo teste.'),
+      ability('vigilante', 'ecletico', 'Eclético', { base: '1 PD', aprimorado: '1 PD cada' },
+        'Ao fazer um teste de perícia, gaste 1 PD para aumentar o dado da perícia em 1 passo, até o limite do seu patamar.',
+        'Ao fazer um teste de perícia, gaste *quantos PD quiser: cada um aumenta* o dado da perícia em 1 passo, até o limite do seu patamar.',
+        'Toque em "Eclético" no cérebro antes de rolar. PD que passar do limite volta.'),
       ability('vigilante', 'esquiva', 'Esquiva', 'Ação livre',
-        'Uma vez por rodada, quando sofre um ataque, pode fazer um teste de Acrobacia oposto ao ataque como ação livre. Se vencer, evita o ataque.',
-        'Recebe +1d6 nesse teste, como se tivesse usado uma ação para defender-se.'),
+        'Uma vez por rodada, quando sofre um ataque, você pode fazer um teste de Acrobacia oposto ao ataque como ação livre. Se vencer, evita o ataque.',
+        'Uma vez por rodada, quando sofre um ataque, você pode fazer um teste de Acrobacia oposto ao ataque como ação livre. *Nesse teste, recebe +1d6, como se tivesse gastado uma ação para se defender.* Se vencer, evita o ataque.',
+        'O +1d6 do Aprimorado está no botão "Esquiva" do cérebro.'),
       ability('vigilante', 'guardiao', 'Guardião', '2 PD',
-        'Recebe +1 PV por patamar e, uma vez por rodada, quando um aliado em alcance curto sofre um ataque, pode gastar 2 PD para se tornar o alvo.',
-        'O bônus de PV aumenta para 3 por patamar.'),
+        'Você recebe +1 PV por patamar.\n\nUma vez por rodada, quando um aliado em alcance curto sofre um ataque, gaste 2 PD para se tornar o alvo.',
+        'Você recebe *+3 PV* por patamar.\n\nUma vez por rodada, quando um aliado em alcance curto sofre um ataque, gaste 2 PD para se tornar o alvo.',
+        'Botão "Guardião" no cérebro. Some os PV ao máximo à mão.'),
       ability('vigilante', 'interrupcao-estrategica', 'Interrupção estratégica', '2 PD',
-        'Uma vez por cena, gaste 2 PD para agir durante a ação de um inimigo, antes dela ser efetuada. Se a interrupção impedir a ação, o alvo perde a ação na rodada.',
-        'Pode usar uma vez por rodada.'),
+        'Uma vez por cena, gaste 2 PD para agir durante a ação de um inimigo, antes que ela aconteça. Se você tornar a ação impossível, o inimigo a perde nesta rodada.',
+        '*Uma vez por rodada*, gaste 2 PD para agir durante a ação de um inimigo, antes que ela aconteça. Se você tornar a ação impossível, o inimigo a perde nesta rodada.',
+        'Botão "Interrupção" no cérebro.'),
       ability('vigilante', 'planejamento-defensivo', 'Planejamento defensivo', '—',
-        'Você e seus aliados recebem +1d6 no primeiro teste de Vigor e de Disciplina de qualquer cena de conflito.',
-        'Além disso, recebem +1d6 no primeiro teste de qualquer cena de conflito.'),
+        'Em cada cena de conflito, você e seus aliados recebem +1d6 no primeiro teste de Vigor e no primeiro teste de Disciplina.',
+        'Em cada cena de conflito, você e seus aliados recebem +1d6 no primeiro teste de Vigor, no primeiro teste de Disciplina *e no primeiro teste que fizerem, seja qual for*.',
+        'Botão "Planejamento" no cérebro: soma o dado ao seu próximo teste.'),
       ability('vigilante', 'varredura-ampla', 'Varredura ampla', '—',
-        'Quando investiga um ponto de interesse, escolha duas perícias e receba as informações de ambas.',
-        'Escolha 3 perícias e receba as informações das 3.'),
+        'Quando investiga um ponto de interesse, escolha 2 perícias e receba as informações de todas elas.',
+        'Quando investiga um ponto de interesse, escolha *3 perícias* e receba as informações de todas elas.'),
     ],
   },
 };
@@ -215,10 +248,25 @@ export function availableRanks(ability: ProfileAbility): AbilityRank[] {
   return ability.maximo ? ['base', 'aprimorado', 'maximo'] : ['base', 'aprimorado'];
 }
 
-/** Texto do efeito acumulado até o rank atual (Base + Aprimorado + Máximo). */
-export function describeAbility(ability: ProfileAbility, rank: AbilityRank): string {
-  const parts = [ability.base];
-  if (rank !== 'base') parts.push(`Aprimorado: ${ability.aprimorado}`);
-  if (rank === 'maximo' && ability.maximo) parts.push(`Máximo: ${ability.maximo}`);
-  return parts.join('\n\n');
+/** Custo da habilidade no nível. */
+export const abilityCost = (ability: ProfileAbility, rank: AbilityRank): string => ability.custos?.[rank] ?? ability.cost;
+
+export interface TrechoHabilidade {
+  texto: string;
+  /** Mudou em relação ao nível anterior. */
+  novo: boolean;
 }
+
+/** Texto completo da habilidade no nível, em trechos, com o que mudou marcado. */
+export function trechosHabilidade(ability: ProfileAbility, rank: AbilityRank): TrechoHabilidade[] {
+  return (ability[rank] ?? ability.aprimorado)
+    .split('*')
+    .map((texto, i) => ({ texto, novo: i % 2 === 1 }))
+    .filter((t) => t.texto);
+}
+
+/** Texto completo da habilidade no nível, sem marcas. */
+export const describeAbility = (ability: ProfileAbility, rank: AbilityRank): string =>
+  trechosHabilidade(ability, rank)
+    .map((t) => t.texto)
+    .join('');

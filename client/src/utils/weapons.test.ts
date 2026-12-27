@@ -62,6 +62,9 @@ describe('RA, RB e dano', () => {
     const roll = () => 1;
     expect(computeWeaponDamage({ dice, damageBonus: 3, explosive: false, rollDie: roll }).total).toBe(8);
     expect(computeWeaponDamage({ dice, damageBonus: 3, explosive: false, burst: true, rollDie: roll }).total).toBe(3);
+    // Ímpeto controlado aprimorado: soma na RA e não mexe na RB
+    expect(computeWeaponDamage({ dice, damageBonus: 3, raBonus: 4, explosive: false, rollDie: roll }).total).toBe(12);
+    expect(computeWeaponDamage({ dice, damageBonus: 3, raBonus: 4, explosive: false, burst: true, rollDie: roll }).total).toBe(3);
   });
 
   it('Explosivo rola um dado do mesmo tamanho por dado no máximo', () => {

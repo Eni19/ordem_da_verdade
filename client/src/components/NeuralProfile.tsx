@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Clapperboard } from 'lucide-react';
 import { PROFILES, RANK_LABELS, type AbilityRank } from '@/data/profiles';
-import { PRONTIDAO_COST, type ProfileSkillLike, type ProfileState } from '@/utils/profiles';
+import { type ProfileSkillLike, type ProfileState } from '@/utils/profiles';
 import { BRAIN_HUES, BRAIN_IMAGE, BRAIN_VIEW_ASPECT, createBrainGlitch, type BrainGlitch } from '@/components/brainGlitch';
 import { ATTRIBUTE_OPTIONS, useProfileActions } from '@/components/useProfileActions';
 
@@ -24,8 +24,11 @@ interface NeuralProfileProps {
   coreRank: AbilityRank | null;
   skills: ProfileSkillLike[];
   pd: number;
+  pv: number;
   onChange: (next: ProfileState) => void;
   onSpendPD: (amount: number) => boolean;
+  onGainPD: (amount: number) => void;
+  onSpendPV: (amount: number) => boolean;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -35,8 +38,11 @@ export default function NeuralProfile({
   coreRank,
   skills,
   pd,
+  pv,
   onChange,
   onSpendPD,
+  onGainPD,
+  onSpendPV,
 }: NeuralProfileProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -46,15 +52,19 @@ export default function NeuralProfile({
   const [boostOpen, setBoostOpen] = useState(false);
 
   const definition = profile.id ? PROFILES[profile.id] : null;
-  const { actions, boost, refundDie, value, max, setValue } = useProfileActions({
+  const { actions, boost, refundDie, dropFreeDie, refundStep, newRound, value, max, setValue } = useProfileActions({
     profile,
     coreRank,
     skills,
     pd,
+    pv,
     onChange,
     onSpendPD,
+    onGainPD,
+    onSpendPV,
   });
   const boosts = Object.entries(profile.sceneBoosts).filter(([, steps]) => (steps ?? 0) > 0);
+  const roundUsed = profile.usedRound.length > 0;
   const hue = BRAIN_HUES[profile.id ?? 'neutro'];
   const activity = value !== null && max ? value / max : profile.id === 'vigilante' ? VIGILANT_ACTIVITY : 0;
 
@@ -177,7 +187,7 @@ export default function NeuralProfile({
       )}
 
       {/* Embaixo à direita: dados comprados e aumentos da cena */}
-      {(profile.pendingBonusDice.length > 0 || boosts.length > 0) && (
+      {(profile.pendingBonusDice.length > 0 || profile.freeDice.length > 0 || profile.pendingSteps > 0 || boosts.length > 0 || roundUsed) && (
         <div className="neural-micro absolute right-0 bottom-0 text-right" style={{ ...microFade, pointerEvents: trayOpen ? 'none' : undefined }}>
           {profile.pendingBonusDice.map((sides, i) => (
             <button
@@ -190,11 +200,42 @@ export default function NeuralProfile({
               +1d{sides} próx. teste
             </button>
           ))}
+          {profile.freeDice.map((sides, i) => (
+            <button
+              key={`h${i}`}
+              type="button"
+              onClick={() => dropFreeDie(i)}
+              className="block ml-auto text-white hover:line-through"
+              title="Dado de habilidade somado ao próximo teste. Toque para tirar"
+            >
+              +1d{sides} próx. teste
+            </button>
+          ))}
+          {profile.pendingSteps > 0 && (
+            <button
+              type="button"
+              onClick={refundStep}
+              className="block ml-auto text-white hover:line-through"
+              title="Eclético: passos no dado da perícia do próximo teste. Toque para desistir de um (devolve 1 PD)"
+            >
+              perícia +{profile.pendingSteps} próx. teste
+            </button>
+          )}
           {boosts.map(([attribute, steps]) => (
             <div key={attribute} title="Aumento até o fim da cena">
               {ATTRIBUTE_OPTIONS.find((a) => a.key === attribute)?.short} +{steps} cena
             </div>
           ))}
+          {roundUsed && (
+            <button
+              type="button"
+              onClick={newRound}
+              className="block ml-auto mt-0.5 border border-primary px-1.5 py-1 text-primary hover:bg-primary hover:text-black transition-colors"
+              title="Libera de novo as habilidades de uma vez por rodada"
+            >
+              nova rodada
+            </button>
+          )}
         </div>
       )}
 
@@ -263,9 +304,10 @@ export default function NeuralProfile({
                       }}
                     />
                   ))}
+                  {roundUsed && <ActionButton label="Nova rodada" quiet onClick={newRound} />}
                   {profile.id === 'vigilante' && (
                     <motion.p variants={itemVariants} className="text-[10px] font-mono text-primary/80 leading-snug">
-                      Prontidão: no resultado de um teste, gaste {PRONTIDAO_COST} PD para re-rolar dados.
+                      Para o seu próprio teste, use a Prontidão no resultado dele.
                     </motion.p>
                   )}
                 </>
