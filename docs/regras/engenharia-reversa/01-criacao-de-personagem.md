@@ -14,9 +14,10 @@ Passos: conceito → perfil → vocação → atributos → perícias → PV/PD 
 ## Na ficha hoje
 
 - Atributos em dado: **sim** (`utils/dice.ts`), mas o atributo se chama `mental` no código (o livro diz "Mente").
-- Determinação = campo `sanity`. PV/PD máximos são digitados à mão; não há cálculo por nível/distribuição.
+- Determinação = campo `sanity`. PV/PD máximos são calculados na criação e no level up (`utils/levelUp.ts`), e ainda podem ser corrigidos à mão.
 - PV: dano/cura e Teste de Lesão pendente ao chegar a 0. Não há Ferimentos (mecânica retirada em 2026-12-10).
-- Não há campos de nível, NEX, vocação, distribuição de PV/PD nem contagem de aumentos de atributo.
+- **Criação guiada** (botão "Criar" na ficha nova): perfil e vocação, 2 aumentos de atributo, perícias, distribuição de PV/PD. Como o Iniciante vai até d6, os 2 pontos do nível 1 viram 2 perícias treinadas a mais (valor de Mente + 2). Quem preferir preenche à mão.
+- Não há campo de NEX. A regra de Racionalidade inflexível (PD pela Mente) não entra na conta: ajuste à mão.
 
 ---
 

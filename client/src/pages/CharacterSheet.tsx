@@ -15,6 +15,11 @@ import ConjurationOverlay from '@/components/ConjurationOverlay';
 import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
 import IdentityHeader from '@/components/IdentityHeader';
+import CartasEscolha, { gruposPerfil, gruposTreino, gruposVocacao } from '@/components/levelup/CartasEscolha';
+import LevelUpDock from '@/components/levelup/LevelUpDock';
+import MomentoNivel, { type Momento } from '@/components/levelup/MomentoNivel';
+import { AnimatePresence } from 'framer-motion';
+import { useLevelUp, type Secao } from '@/components/levelup/useLevelUp';
 import { PERICIA_IDS, findPericiaDefinition } from '@/data/pericias';
 import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
 import SkillCardPicker from '@/components/SkillCardPicker';
@@ -23,14 +28,12 @@ import { PROFILES, RANK_LABELS, findProfileAbility, type AbilityRank, type Profi
 import {
   PRONTIDAO_COST,
   abilityToSkillFields,
-  analysisMax,
   boostedAttributeDie,
   createProfileState,
   fillImpeto,
   gainAnalysis,
   getAbilityRank,
   getCoreRank,
-  impetoCapacity,
   impetoDiceOptions,
   impetoPerFailure,
   normalizeProfile,
@@ -82,7 +85,14 @@ import {
   vocacaoDaCarta,
   vocacaoToSkillFields,
 } from '@/utils/vocacoes';
-import { NIVEL_MIN } from '@/data/patamares';
+import {
+  createProgressao,
+  limitarRecursos,
+  normalizeProgressao,
+  sincronizarBonusVocacao,
+  type Progressao,
+} from '@/utils/levelUp';
+import { NIVEL_MAX, NIVEL_MIN } from '@/data/patamares';
 import type { VocacaoId } from '@/data/vocacoes';
 import { CATEGORIA_INICIAL, type Preco } from '@/data/riqueza';
 import { subirPasso } from '@/utils/perseguicao';
@@ -263,6 +273,8 @@ interface CharacterData {
   name: string;
   /** Nível, 1 a 10; o patamar sai dele (utils/nivel). */
   nivel: number;
+  /** Escolhas da criação e de cada level up, para desfazer (utils/levelUp). */
+  progressao: Progressao;
   /** Id da vocação ('' = nenhuma); a carta dela fica em `skills` (utils/vocacoes). */
   vocation: VocacaoId | '';
   /** Atributo do Focado ou perícia do Perito. */
@@ -352,6 +364,7 @@ const getTrainingLabelForDie = (trainingDie: number): string => `1d${trainingDie
 const createDefaultCharacter = (): CharacterData => ({
   name: 'Novo Personagem',
   nivel: NIVEL_MIN,
+  progressao: createProgressao(),
   vocation: '',
   vocacaoEscolha: '',
   ocupacao: '',
@@ -665,12 +678,69 @@ export default function CharacterSheet() {
   const bonusPerito = (periciaId: string | undefined) => (perito && perito.periciaId === periciaId ? perito.bonus : 0);
 
   const handleVocacaoChange = (vocation: VocacaoId | '', vocacaoEscolha: string) =>
-    setCharacter((prev) => ({
-      ...prev,
-      vocation,
-      vocacaoEscolha,
-      skills: syncCartaVocacao(prev.skills, vocation, makeVocacaoSkill),
-    }));
+    setCharacter((prev) =>
+      sincronizarBonusVocacao({
+        ...prev,
+        vocation,
+        vocacaoEscolha,
+        skills: syncCartaVocacao(prev.skills, vocation, makeVocacaoSkill),
+      })
+    );
+
+  // ---------- Criação e level up: acontecem na própria ficha ----------
+  const [momento, setMomento] = useState<Momento | null>(null);
+  const levelUp = useLevelUp<CharacterData>(character, (mudar) => setCharacter(mudar));
+  /** O que a ficha mostra: a prévia das escolhas durante o level up. */
+  const visivel = levelUp.previa ?? character;
+  const patamarVisivel = levelUp.ativo ? levelUp.patamar : patamar;
+  const peritoVisivel = levelUp.ativo ? efeitoPerito(visivel.vocation, visivel.vocacaoEscolha, patamarVisivel.id) : perito;
+  const periciasVisiveis = levelUp.ativo ? comPerito(visivel.pericias, peritoVisivel) : pericias;
+
+  const abrirLevelUp = () => {
+    setOpenSidebar(null);
+    setShowSettings(false);
+    levelUp.iniciar(!character.progressao.criada ? 'criar' : character.nivel >= NIVEL_MAX ? 'mestre' : 'subir');
+  };
+  const confirmarLevelUp = () => {
+    const { modo } = levelUp;
+    if (modo === 'subir')
+      setMomento({ de: character.nivel, para: levelUp.nivel, patamar: levelUp.patamarNovo ? levelUp.patamar.nome : undefined });
+    if (modo === 'criar') setMomento({ de: 0, para: 1, patamar: levelUp.patamar.nome });
+    if (modo === 'desfazer') toast.info(`De volta ao nível ${levelUp.previa?.nivel}`);
+    if (modo === 'mestre') toast.success(`Treinamento: ${findProfileAbility(levelUp.cartaEscolhida ?? undefined)?.name}`);
+    levelUp.confirmar(makeProfileSkill);
+  };
+
+  /** Etapas em que a área de habilidades vira a mesa de cartas para escolher. */
+  const escolhaDeCartas =
+    levelUp.etapa === 'treinamento' && levelUp.ativo
+      ? gruposTreino(levelUp.treinos)
+      : levelUp.etapa === 'perfil' && levelUp.ativo
+        ? gruposPerfil()
+        : levelUp.etapa === 'vocacao' && levelUp.ativo
+          ? gruposVocacao(levelUp.patamar)
+          : null;
+
+  /** Seção da ficha: acesa ou apagada conforme a etapa; só a da vez recebe toques. */
+  const secao = (id: Secao) => ({
+    'data-secao': id,
+    'data-apagada': levelUp.ativo && !levelUp.foco?.includes(id),
+    inert: levelUp.ativo && (levelUp.etapa === 'resumo' || levelUp.foco?.[0] !== id),
+  });
+
+  // cada etapa traz a sua seção para a tela
+  const alvoDaEtapa = levelUp.foco?.[0];
+  useEffect(() => {
+    if (!alvoDaEtapa) return;
+    const quadro = requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-secao="${alvoDaEtapa}"]`);
+      if (!el) return;
+      const cabe = el.offsetHeight < window.innerHeight - 160;
+      const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: cabe ? 'center' : 'start', behavior: suave ? 'smooth' : 'auto' });
+    });
+    return () => cancelAnimationFrame(quadro);
+  }, [alvoDaEtapa, levelUp.etapa]);
 
   const updateProfile = (update: (profile: ProfileState, prev: CharacterData) => ProfileState) =>
     setCharacter((prev) => ({ ...prev, profile: update(prev.profile, prev) }));
@@ -708,13 +778,7 @@ export default function CharacterSheet() {
         return ability ? { ...skill, ...abilityToSkillFields(ability, rank) } : skill;
       });
       // Rebaixar a habilidade de perfil reduz a barra/marcadores ao novo limite
-      const nextRank = getCoreRank(prev.profile, skills);
-      const profile = {
-        ...prev.profile,
-        impeto: Math.min(prev.profile.impeto, impetoCapacity(nextRank)),
-        analysisMarkers: Math.min(prev.profile.analysisMarkers, analysisMax(nextRank)),
-      };
-      return { ...prev, skills, profile };
+      return { ...prev, skills, profile: limitarRecursos(prev.profile, skills) };
     });
   };
 
@@ -1548,6 +1612,7 @@ export default function CharacterSheet() {
     cloudId?: string | null,
     cloudMeta?: Pick<CloudCharacter, 'revision' | 'updated_at'>
   ) => {
+    levelUp.cancelar(); // outra ficha: as escolhas em andamento não valem para ela
     // Sempre parte da ficha em branco: nada da ficha anterior "vaza" para a carregada
     const base = createDefaultCharacter();
     const loadedSkills: Skill[] = Array.isArray(data.skills)
@@ -1636,6 +1701,7 @@ export default function CharacterSheet() {
       ...base,
       name: typeof data.name === 'string' ? data.name : base.name,
       nivel: normalizeNivel(data.nivel),
+      progressao: normalizeProgressao(data.progressao, vocacaoSalva.vocation, normalizeNivel(data.nivel)),
       // fichas antigas: `vocation` era texto livre; o que não é nome de vocação vira ocupação
       ...vocacaoSalva,
       // fichas antigas: o dado de sanidade (d4–d20) vira o Grau de Insanidade
@@ -1791,18 +1857,20 @@ export default function CharacterSheet() {
             </div>
           )}
         </div>
-        <div className="w-full md:pr-4">
+        <div className="w-full md:pr-4" {...secao('topo')}>
           <IdentityHeader
             name={character.name}
             onNameChange={(name) => setCharacter((prev) => ({ ...prev, name }))}
-            nivel={character.nivel}
-            onNivelChange={(nivel) => setCharacter((prev) => ({ ...prev, nivel }))}
-            vocation={character.vocation}
-            vocacaoEscolha={character.vocacaoEscolha}
+            nivel={levelUp.modo === 'desfazer' ? visivel.nivel : character.nivel}
+            onNivelChange={(nivel) => setCharacter((prev) => sincronizarBonusVocacao({ ...prev, nivel }))}
+            porCriar={!character.progressao.criada}
+            onLevelUp={abrirLevelUp}
+            vocation={visivel.vocation}
+            vocacaoEscolha={visivel.vocacaoEscolha}
             onVocacaoChange={handleVocacaoChange}
             ocupacao={character.ocupacao}
             onOcupacaoChange={(ocupacao) => setCharacter((prev) => ({ ...prev, ocupacao }))}
-            profileId={character.profile.id}
+            profileId={visivel.profile.id}
             onSelectProfile={handleSelectProfile}
           />
 
@@ -1823,11 +1891,20 @@ export default function CharacterSheet() {
 
         {/* Vitalidade + cérebro do perfil - empilha no celular */}
         <div className="flex flex-col md:flex-row gap-2 md:gap-4 mt-4">
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0" {...secao('vida')}>
             <VitalStats
-              vitality={pickVitality(character)}
+              nivel={
+                levelUp.vida && {
+                  ...levelUp.vida,
+                  atual:
+                    levelUp.modo === 'criar'
+                      ? levelUp.vida.antes
+                      : { pv: character.hp.current, pd: character.sanity.current },
+                }
+              }
+              vitality={pickVitality(visivel)}
               vitalityHandlers={vitalityHandlers}
-              sanity={character.sanity}
+              sanity={visivel.sanity}
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
               cenaAtual={character.cena?.tipo ?? null}
               onNovaCena={handleNewScene}
@@ -1836,12 +1913,12 @@ export default function CharacterSheet() {
           </div>
           {/* Perfil: o cérebro acende com o recurso. No desktop ocupa a altura da
               caixa de vitalidade ao lado (textos dos cantos alinhados com ela). */}
-          <div className="w-full md:w-72 md:pr-4 flex-shrink-0 flex">
+          <div className="w-full md:w-72 md:pr-4 flex-shrink-0 flex" {...secao('cerebro')}>
             <NeuralProfile
-              profile={character.profile}
-              coreRank={coreRank}
-              skills={character.skills}
-              pd={character.sanity.current}
+              profile={visivel.profile}
+              coreRank={levelUp.ativo ? getCoreRank(visivel.profile, visivel.skills) : coreRank}
+              skills={visivel.skills}
+              pd={visivel.sanity.current}
               onChange={(next) => setCharacter((prev) => ({ ...prev, profile: next }))}
               onSpendPD={spendPD}
             />
@@ -1852,15 +1929,17 @@ export default function CharacterSheet() {
       {/* Main Content */}
       <div className="flex flex-col md:flex-row flex-1 gap-2 md:gap-4 p-2 md:p-4 overflow-hidden pr-0">
         {/* Left Column - Attributes */}
-        <div className="flex-shrink-0 w-full md:w-40 overflow-y-auto pb-8 relative [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex-shrink-0 w-full md:w-40 overflow-y-auto pb-8 relative [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden" {...secao('atributos')}>
           <h2 className="font-display text-2xl leading-[0.75] text-primary uppercase text-center mb-6 md:mb-7">Atributos</h2>
           <div className="grid grid-cols-3 md:grid-cols-1 gap-2 md:gap-4">
             {ATTRIBUTE_KEYS.map((attr) => (
               <AttributeHexagon
                 key={attr}
                 attribute={attr}
-                value={character.attributes[attr]}
-                dadoMax={patamar.dadoAtributo}
+                value={visivel.attributes[attr]}
+                nivel={levelUp.atributo(attr)}
+                onNivel={(sentido) => levelUp.tocarAtributo(attr, sentido)}
+                dadoMax={patamarVisivel.dadoAtributo}
                 dieColor={pavorDie ? PAVOR_THEME_COLOR : '#ff1744'}
                 onChange={(val) => handleAttributeChange(attr, val)}
               />
@@ -1871,11 +1950,16 @@ export default function CharacterSheet() {
         {/* Center Column - Skills & Pericias */}
         <div className="flex-1 flex flex-col min-w-0 gap-2 md:gap-4 md:ml-3">
           {/* Pericias Section */}
-          <div className="flex flex-col flex-shrink-0">
+          <div className="flex flex-col flex-shrink-0" {...secao('pericias')}>
             <Pericias
-              pericias={pericias}
-              dadoMax={patamar.dadoPericia}
-              perito={perito}
+              nivel={
+                levelUp.foco?.[0] === 'pericias'
+                  ? { info: levelUp.pericia, tocar: levelUp.tocarPericia, soMarcar: levelUp.etapa === 'escolhaVocacao' }
+                  : null
+              }
+              pericias={periciasVisiveis}
+              dadoMax={patamarVisivel.dadoPericia}
+              perito={peritoVisivel}
               onSetTraining={handleSetPericiaTraining}
               onSetField={handleSetPericiaField}
               onRollPericia={handleRollPericia}
@@ -1899,25 +1983,37 @@ export default function CharacterSheet() {
           </div>
 
           {/* Skills Section - Fixed Height with Scroll */}
-          <div className="flex-1 flex flex-col min-h-0">
+          <div className="flex-1 flex flex-col min-h-0" {...secao('habilidades')}>
             <div className="flex items-center justify-between mb-2 flex-shrink-0">
               <h2 className="font-display text-2xl leading-[0.75] text-primary uppercase">HABILIDADES</h2>
-              <button
-                onClick={() => setIsAbilityPickerOpen(true)}
-                className="btn-occult text-xs px-2 py-1"
-                title="Escolher uma carta de habilidade (do perfil ou em branco)"
-              >
-                + HABILIDADE
-              </button>
+              {!escolhaDeCartas && (
+                <button
+                  onClick={() => setIsAbilityPickerOpen(true)}
+                  className="btn-occult text-xs px-2 py-1"
+                  title="Escolher uma carta de habilidade (do perfil ou em branco)"
+                >
+                  + HABILIDADE
+                </button>
+              )}
             </div>
-            <SkillsList
-              vocacaoNaFicha={vocacaoNaFicha}
-              skills={character.skills}
-              onUpdateSkill={handleUpdateSkill}
-              onDeleteSkill={handleDeleteSkill}
-              onReorderSkills={handleReorderSkills}
-              onSetSkillRank={handleSetSkillRank}
-            />
+            {escolhaDeCartas ? (
+              <CartasEscolha
+                key={levelUp.etapa}
+                grupos={escolhaDeCartas}
+                escolhida={levelUp.cartaEscolhida}
+                onEscolher={levelUp.escolherCarta}
+                vazio={character.profile.id ? 'Tudo do seu perfil já está no máximo.' : 'Escolha um perfil no topo da ficha para treinar.'}
+              />
+            ) : (
+              <SkillsList
+                vocacaoNaFicha={{ patamar: patamarVisivel, escolha: visivel.vocacaoEscolha }}
+                skills={visivel.skills}
+                onUpdateSkill={handleUpdateSkill}
+                onDeleteSkill={handleDeleteSkill}
+                onReorderSkills={handleReorderSkills}
+                onSetSkillRank={handleSetSkillRank}
+              />
+            )}
             <SkillCardPicker
               open={isAbilityPickerOpen}
               onOpenChange={setIsAbilityPickerOpen}
@@ -1931,7 +2027,7 @@ export default function CharacterSheet() {
 
         {/* Right Column - Dice */}
         {/* No desktop a coluna não dita a altura da linha: rola por dentro */}
-        <div ref={diceRollerRef} className="flex-shrink-0 w-full md:w-56 md:relative">
+        <div ref={diceRollerRef} className="flex-shrink-0 w-full md:w-56 md:relative" {...secao('dados')}>
           <div className="md:absolute md:inset-0 md:pr-4 md:overflow-y-auto scrollbar-hide">
           <DiceRoller
             rollRequest={delayedRoll}
@@ -1946,6 +2042,25 @@ export default function CharacterSheet() {
         </div>
       </div>
 
+      {levelUp.ativo && (
+        <>
+          {/* folga para a faixa não cobrir o fim da ficha */}
+          <div className="h-40 md:h-28 flex-shrink-0" aria-hidden />
+          <LevelUpDock
+            lv={levelUp}
+            ficha={character}
+            onConfirmar={confirmarLevelUp}
+            onPularCriacao={() => {
+              setCharacter((prev) => ({ ...prev, progressao: { ...prev.progressao, criada: true } }));
+              levelUp.cancelar();
+            }}
+          />
+        </>
+      )}
+      <AnimatePresence>
+        {momento && <MomentoNivel key={momento.para} momento={momento} onFim={() => setMomento(null)} />}
+      </AnimatePresence>
+
       {/* Character Manager Modal */}
       <CharacterManager
         isOpen={isManagerOpen}
@@ -1958,7 +2073,7 @@ export default function CharacterSheet() {
       {/* Inventory Panel - Retractable Sidebar */}
       <InventoryPanel
         isOpen={openSidebar === 'inventory'}
-        showToggle={openSidebar !== 'insanity' && openSidebar !== 'rituals'}
+        showToggle={!levelUp.ativo && openSidebar !== 'insanity' && openSidebar !== 'rituals'}
         onToggle={() => setOpenSidebar(prev => prev === 'inventory' ? null : 'inventory')}
         inventory={character.inventory}
         mainContainer={character.mainContainer || 'mochila_simples'}
@@ -1994,7 +2109,7 @@ export default function CharacterSheet() {
       {/* Insanity Panel - Second Retractable Sidebar */}
       <InsanityPanel
         isOpen={openSidebar === 'insanity'}
-        showToggle={openSidebar !== 'inventory' && openSidebar !== 'rituals'}
+        showToggle={!levelUp.ativo && openSidebar !== 'inventory' && openSidebar !== 'rituals'}
         onToggle={toggleInsanityPanel}
         insanities={character.insanities}
         onInsanityAdd={handleAddInsanity}
@@ -2023,7 +2138,7 @@ export default function CharacterSheet() {
 
       <RitualsPanel
         isOpen={openSidebar === 'rituals'}
-        showToggle={openSidebar !== 'inventory' && openSidebar !== 'insanity'}
+        showToggle={!levelUp.ativo && openSidebar !== 'inventory' && openSidebar !== 'insanity'}
         onToggle={toggleRitualsPanel}
         rituals={character.rituals}
         onAddRitual={handleAddRitual}

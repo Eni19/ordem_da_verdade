@@ -6,6 +6,7 @@ import { cardFromSkill, type VocacaoNaFicha } from '@/utils/skillCards';
 import { vocacaoDaCarta } from '@/utils/vocacoes';
 import VocacaoPatamares from '@/components/VocacaoPatamares';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
+import FrenteCarta from '@/components/FrenteCarta';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -143,8 +144,6 @@ function DraggableSkillCard({
     el.classList.remove('is-tilting');
   }
 
-  const nameLen = (skill.name || '').length;
-  const frontName = nameLen > 16 ? 'text-[1.35rem]' : nameLen > 11 ? 'text-[1.6rem]' : 'text-[1.95rem]';
   const fieldClass = 'w-full bg-transparent font-mono text-[13px] focus:outline-none border-b border-[#e0245e]/30 focus:border-[#e0245e] placeholder:text-white/30';
 
   return (
@@ -189,33 +188,7 @@ function DraggableSkillCard({
           style={{ '--card-accent': accent } as React.CSSProperties}
         >
           {/* Frente: a arte é a carta */}
-          <div className="skill-card-face" style={{ backgroundImage: `url(${art})` }} aria-hidden={flipped}>
-            <div className="absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-b from-transparent via-[#080409]/75 to-[#080409]" />
-            <span className="absolute top-2 left-2 w-7 h-7 rounded-full border-2 border-[#e0245e] bg-[#080409] flex items-center justify-center" aria-hidden>
-              <span className="w-[18px] h-[18px] rounded-full flex items-center justify-center font-display text-xs text-black leading-none" style={{ backgroundColor: accent }}>
-                {card.core ? '★' : card.profile ? card.profile[0].toUpperCase() : '✦'}
-              </span>
-            </span>
-            {card.number && (
-              <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-[5px] bg-[#080409]/75 border border-[#e0245e]/60 font-mono text-[10px] font-bold">
-                {card.number}
-              </span>
-            )}
-            <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5">
-              <span className="inline-block px-1.5 py-px rounded-[4px] text-[9px] font-mono font-bold uppercase text-black mb-1" style={{ backgroundColor: accent }}>
-                {card.tag}
-              </span>
-              <h3 className={`font-display ${frontName} leading-[0.92] uppercase drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]`} title={skill.name}>
-                {skill.name || 'Habilidade'}
-              </h3>
-              <div className="mt-1 flex items-baseline gap-2 font-display text-base leading-none">
-                <span>{card.stats[0].value}</span>
-                <span className="text-[#e0245e]">·</span>
-                <span>{card.stats[1].value}</span>
-              </div>
-            </div>
-            <div className="skill-card-glare" aria-hidden />
-          </div>
+          <FrenteCarta card={{ ...card, name: skill.name || 'Habilidade' }} arte={art} oculta={flipped} />
 
           {/* Verso: detalhes e edição */}
           <div className="skill-card-face is-back flex flex-col gap-1.5 p-2.5" aria-hidden={!flipped}>

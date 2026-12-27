@@ -6,7 +6,7 @@
 
 import { VOCACOES, type VocacaoDefinition, type VocacaoId } from '@/data/vocacoes';
 import { PERICIA_CATALOG } from '@/data/pericias';
-import type { Patamar } from '@/data/patamares';
+import { PATAMARES, type Patamar } from '@/data/patamares';
 
 const PREFIXO = 'vocacao.';
 
@@ -97,4 +97,12 @@ export function comPerito<T extends { id: string; training: number }>(pericias: 
   return pericias.map((p) =>
     p.id === perito.periciaId ? { ...p, training: Math.max(p.training, perito.dado) } : p,
   );
+}
+
+// ---------- Robusto e Resoluto ----------
+
+/** PV e PD máximos que a vocação dá no patamar (Robusto: +3 PV cada; Resoluto: +3 PD cada). */
+export function bonusRecursos(vocation: VocacaoId | '', patamar: Patamar): { pv: number; pd: number } {
+  const total = 3 * (PATAMARES.findIndex((p) => p.id === patamar) + 1);
+  return { pv: vocation === 'robusto' ? total : 0, pd: vocation === 'resoluto' ? total : 0 };
 }

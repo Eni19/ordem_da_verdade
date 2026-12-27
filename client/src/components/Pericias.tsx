@@ -13,6 +13,8 @@ import StealthPanel from './StealthPanel';
 import ChasePanel from './ChasePanel';
 import { useAvanco, type RolarOpcoes } from './useAvanco';
 import { periciaGasta } from '@/utils/perseguicao';
+import { Minus, Plus } from 'lucide-react';
+import type { PericiaNoLevel } from '@/components/levelup/useLevelUp';
 
 type AttributeKey = PericiaAttribute;
 
@@ -24,6 +26,13 @@ interface Pericia {
 }
 
 interface PericiasProps {
+  /** Criação e level up: as linhas trocam o Rolar pelos pontos a distribuir. */
+  nivel?: {
+    info: (id: string) => PericiaNoLevel | null;
+    tocar: (id: string, sentido: 1 | -1) => void;
+    /** Escolha da perícia do Perito: sem dado, só a marca. */
+    soMarcar: boolean;
+  } | null;
   /** Já com o dado do Perito aplicado. */
   pericias: Pericia[];
   dadoMax: number; // limite do patamar
@@ -63,6 +72,67 @@ interface PendingPericiaRoll {
 
 const BONUS_DICE = [4, 6, 8, 10, 12] as const;
 const MAX_BONUS_DICE = 4;
+
+/** Linha durante a criação e o level up: tocar põe um ponto; o menos tira. */
+function PericiaNivelRow({
+  pericia,
+  info,
+  soMarcar,
+  onTocar,
+}: {
+  pericia: Pericia;
+  info: PericiaNoLevel;
+  soMarcar: boolean;
+  onTocar: (sentido: 1 | -1) => void;
+}) {
+  const nome = findPericiaDefinition(pericia.id)?.name ?? pericia.name;
+  const marcada = info.pontos > 0;
+  return (
+    <div
+      data-pericia-id={pericia.id}
+      className={`flex h-8 items-center gap-2 px-1 transition-colors ${marcada ? 'lvl-mudou bg-primary/20' : ''} ${
+        marcada || info.cabe ? '' : 'opacity-35'
+      }`}
+    >
+      <button
+        type="button"
+        disabled={!info.cabe}
+        onClick={() => onTocar(1)}
+        aria-label={soMarcar ? `Escolher ${nome}` : `Aumentar ${nome}, d${pericia.training}`}
+        className={`group flex h-full min-w-0 flex-1 items-center gap-2 px-1 text-left ${marcada ? 'text-white' : 'text-primary enabled:hover:text-white'}`}
+      >
+        <span className="min-w-0 flex-1 truncate font-display text-base uppercase">{nome}</span>
+        <span className="shrink-0 font-mono text-sm font-bold">
+          {soMarcar ? (
+            marcada && 'perito'
+          ) : marcada ? (
+            <>
+              <span className="opacity-60">d{info.antes}</span> → d{pericia.training}
+            </>
+          ) : (
+            `d${pericia.training}`
+          )}
+        </span>
+        <span
+          className={`flex h-6 w-6 shrink-0 items-center justify-center border border-primary transition-colors ${
+            info.cabe ? 'text-primary group-hover:bg-primary group-hover:text-black' : 'invisible'
+          }`}
+          aria-hidden
+        >
+          <Plus size={14} />
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onTocar(-1)}
+        aria-label={`Tirar ponto de ${nome}`}
+        className={`flex h-6 w-6 shrink-0 items-center justify-center bg-primary text-black hover:bg-white transition-colors ${marcada ? '' : 'invisible'}`}
+      >
+        <Minus size={14} />
+      </button>
+    </div>
+  );
+}
 
 function PericiaRow({
   pericia,
@@ -268,6 +338,7 @@ function PericiaRow({
 }
 
 export default function Pericias({
+  nivel,
   pericias,
   dadoMax,
   perito,
@@ -296,6 +367,14 @@ export default function Pericias({
     const card = containerRef.current;
     if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
+  // distribuindo pontos: a lista precisa estar à vista, sem menu de rolagem aberto
+  const distribuindo = !!nivel;
+  useEffect(() => {
+    if (!distribuindo) return;
+    setPendingRoll(null);
+    setVista('pericias');
+  }, [distribuindo]);
+
   const half = Math.ceil(pericias.length / 2);
   const columns = [pericias.slice(0, half), pericias.slice(half)];
   const containerRef = useRef<HTMLDivElement>(null);
@@ -446,7 +525,19 @@ export default function Pericias({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-0.5 items-start">
             {columns.map((column, index) => (
               <div key={index} className="space-y-0.5 min-w-0">
-                {column.map((pericia, linha) => (
+                {column.map((pericia, linha) => {
+                  const info = nivel?.info(pericia.id);
+                  if (nivel && info)
+                    return (
+                      <PericiaNivelRow
+                        key={pericia.id}
+                        pericia={pericia}
+                        info={info}
+                        soMarcar={nivel.soMarcar}
+                        onTocar={(sentido) => nivel.tocar(pericia.id, sentido)}
+                      />
+                    );
+                  return (
                   <PericiaRow
                     key={pericia.id}
                     pericia={pericia}
@@ -462,9 +553,10 @@ export default function Pericias({
                     onSetField={onSetField}
                     onRollPericia={onRollPericia}
                   />
-                ))}
+                  );
+                })}
                 {/* A 2ª coluna tem uma perícia a menos: o espaço que sobra leva às relações */}
-                {index === columns.length - 1 && (
+                {index === columns.length - 1 && !nivel && (
                   <div className="px-1 py-0.5">
                     {/* Entrada das relações: a faixa das mãos se apontando (a mesma arte do menu do laço) */}
                     <button

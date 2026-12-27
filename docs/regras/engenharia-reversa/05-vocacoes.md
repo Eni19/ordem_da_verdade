@@ -26,6 +26,7 @@ Cada personagem tem **uma** vocação (escolhida ou sorteada no d10). A habilida
 - No topo, só o **nome da vocação**; tocar abre a lista das 10 (`components/VocacaoDialog.tsx`) com regra, valores por patamar, sorteio no d10 e a escolha do Focado (atributo) e do Perito (perícia).
 - A habilidade é uma **carta** na área de habilidades (`skills`, `catalogId: "vocacao.<id>"`). O verso mostra os quatro patamares com o atual aceso. A carta troca ou sai pelo topo, não pela lixeira.
 - **Perito** é automático (`utils/vocacoes.ts`): o dado da perícia vem do patamar e entra nos testes, nas armas e nos rituais; na lenda, +1 no teste. O treino salvo não muda: sem a vocação, volta o dado de antes.
+- **Robusto e Resoluto** são automáticos: o +3 por patamar entra nos máximos ao escolher a vocação ou mudar de patamar, e sai ao trocar (`sincronizarBonusVocacao`). Fichas salvas antes do level up ficam com os valores que tinham.
 - As outras são aplicadas **à mão** pelo jogador. Cativante, Marcial e Talentoso ficam assim por decisão do autor (2026-12-26), talvez com automação depois.
 - **Ocupação**: campo de texto no topo até o autor mandar a lista. Fichas antigas tinham um texto livre em `vocation`: se é nome de vocação, vira a vocação; senão, vira ocupação.
 

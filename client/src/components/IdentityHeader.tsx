@@ -2,6 +2,7 @@
 // Só os nomes aparecem; os detalhes da vocação ficam no diálogo e na carta de habilidade.
 
 import { useState } from 'react';
+import { ChevronsUp } from 'lucide-react';
 import { ProfileSelect } from '@/components/ProfilePanel';
 import VocacaoDialog from '@/components/VocacaoDialog';
 import type { ProfileId } from '@/data/profiles';
@@ -17,7 +18,11 @@ interface IdentityHeaderProps {
   name: string;
   onNameChange: (name: string) => void;
   nivel: number;
+  /** Corrige o número à mão, sem os ganhos do level up. */
   onNivelChange: (nivel: number) => void;
+  /** Ficha nova, ainda sem as escolhas do nível 1: o botão cria em vez de subir. */
+  porCriar: boolean;
+  onLevelUp: () => void;
   vocation: VocacaoId | '';
   vocacaoEscolha: string;
   onVocacaoChange: (vocation: VocacaoId | '', escolha: string) => void;
@@ -32,6 +37,8 @@ export default function IdentityHeader({
   onNameChange,
   nivel,
   onNivelChange,
+  porCriar,
+  onLevelUp,
   vocation,
   vocacaoEscolha,
   onVocacaoChange,
@@ -69,7 +76,7 @@ export default function IdentityHeader({
           <select
             value={nivel}
             onChange={(e) => onNivelChange(Number(e.target.value))}
-            aria-label={`Nível (patamar ${patamar.nome})`}
+            aria-label={`Corrigir nível à mão (patamar ${patamar.nome})`}
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           >
             {PATAMARES.map((p) => (
@@ -83,6 +90,16 @@ export default function IdentityHeader({
             ))}
           </select>
         </div>
+        <button
+          type="button"
+          onClick={onLevelUp}
+          className="btn-occult shrink-0 flex items-center gap-1.5 px-2.5! py-0! text-xs uppercase"
+          title={porCriar ? 'Fazer as escolhas do nível 1' : 'Subir de nível, treinar ou desfazer o último nível'}
+          aria-label={porCriar ? 'Criar personagem' : 'Level up'}
+        >
+          <ChevronsUp size={18} />
+          <span className={porCriar ? '' : 'hidden sm:inline'}>{porCriar ? 'Criar' : 'Level up'}</span>
+        </button>
       </div>
 
       <div className="grid grid-cols-3 gap-2 min-w-0 lg:flex-[6]">

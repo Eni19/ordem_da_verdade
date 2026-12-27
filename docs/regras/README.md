@@ -21,9 +21,9 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 | [00-introducao](engenharia-reversa/00-introducao.md) | engenharia reversa | Apresentação do livro | — |
 | [01-criacao-de-personagem](engenharia-reversa/01-criacao-de-personagem.md) | engenharia reversa | Passos de criação, atributos, PV/PD iniciais | Parcial (atributos em dado) |
 | [02-pericias](engenharia-reversa/02-pericias.md) | **autor** | As 21 perícias com atributo-base; Aptidão/Ofício com um campo (substitui a lista da engenharia reversa) | **Sim** (lista fixa) |
-| [03-niveis-e-progressao](engenharia-reversa/03-niveis-e-progressao.md) | **autor** (patamares) e engenharia reversa (resto) | Nível 1–10, patamares, treinamento | Nível, patamar e limites de dado **sim**; o resto não |
+| [03-niveis-e-progressao](engenharia-reversa/03-niveis-e-progressao.md) | **autor** (patamares) e engenharia reversa (resto) | Nível 1–10, patamares, treinamento | **Sim** (criação guiada, level up, treinamento, desfazer) |
 | [04-perfis-psicologicos](engenharia-reversa/04-perfis-psicologicos.md) | engenharia reversa | Executor, Analista, Vigilante | **Sim** |
-| [05-vocacoes](engenharia-reversa/05-vocacoes.md) | **autor** | As 10 vocações (talento inato) com valores por patamar; não confundir com ocupação (substitui as 30 da engenharia reversa) | **Sim** (só o Perito é automático; as outras, à mão) |
+| [05-vocacoes](engenharia-reversa/05-vocacoes.md) | **autor** | As 10 vocações (talento inato) com valores por patamar; não confundir com ocupação (substitui as 30 da engenharia reversa) | **Sim** (Perito, Robusto e Resoluto automáticos; as outras, à mão) |
 | [06-equipamento-e-riqueza](engenharia-reversa/06-equipamento-e-riqueza.md) | engenharia reversa | Riqueza (regra do **autor**), compra, armas, armaduras, itens | Armas e riqueza **sim** (preço dos itens preenchido pelo jogador); grid sem sobrecarga; faltam armaduras e itens gerais |
 | [07-tracos-de-equipamento](engenharia-reversa/07-tracos-de-equipamento.md) | engenharia reversa | Traços normais e especiais | Traços de arma **sim**; de armadura não |
 | [08-regras-adicionais](engenharia-reversa/08-regras-adicionais.md) | engenharia reversa | Duas armas, interlúdios | Não |

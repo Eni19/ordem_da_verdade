@@ -5,8 +5,13 @@ import VitalityTracker, { type VitalityHandlers } from './VitalityTracker';
 import type { VitalityState } from '@/utils/vitality';
 import type { CenaTipo } from '@/utils/cena';
 import { SceneButton, ScenePicker } from './SceneButton';
+import BarraLevel, { useContagem } from './levelup/BarraLevel';
+import type { VidaNoLevel } from './levelup/useLevelUp';
+import { DISTRIBUICOES } from '@/utils/levelUp';
 
 interface VitalStatsProps {
+  /** Criação e level up: `vitality` e `sanity` já vêm com o ganho; aqui, de onde partiram. */
+  nivel?: (VidaNoLevel & { atual: { pv: number; pd: number } }) | null;
   vitality: VitalityState;
   vitalityHandlers: VitalityHandlers;
   sanity: { current: number; max: number };
@@ -17,14 +22,28 @@ interface VitalStatsProps {
 }
 
 export default function VitalStats({
-  vitality,
+  nivel,
+  vitality: vitalidade,
   vitalityHandlers,
-  sanity,
+  sanity: determinacao,
   onSanityChange,
   cenaAtual,
   onNovaCena,
   onEncerrarCena,
 }: VitalStatsProps) {
+  // no level up os números contam até o novo valor
+  const contando = !!nivel;
+  const vitality = {
+    ...vitalidade,
+    hp: {
+      current: useContagem(vitalidade.hp.current, contando),
+      max: useContagem(vitalidade.hp.max, contando),
+    },
+  };
+  const sanity = {
+    current: useContagem(determinacao.current, contando),
+    max: useContagem(determinacao.max, contando),
+  };
   const [escolhendoCena, setEscolhendoCena] = useState(false);
   const sanityPercent = sanity.max > 0 ? (sanity.current / sanity.max) * 100 : 0;
 
@@ -54,11 +73,17 @@ export default function VitalStats({
 
   return (
     <div className="card-occult relative space-y-3">
+      <div className="space-y-3" inert={contando}>
       {/* Vitalidade: PV */}
       <VitalityTracker
         vitality={vitality}
         {...vitalityHandlers}
-        aside={<SceneButton atual={cenaAtual} onAbrir={() => setEscolhendoCena(true)} />}
+        aside={contando ? undefined : <SceneButton atual={cenaAtual} onAbrir={() => setEscolhendoCena(true)} />}
+        barra={
+          nivel && (
+            <BarraLevel atual={nivel.atual.pv} antes={nivel.antes.pv} depois={vitalidade.hp.max} escala={nivel.escala.pv} cor="var(--primary)" brilho="#ff8fa6" />
+          )
+        }
       />
       <ScenePicker
         open={escolhendoCena}
@@ -118,14 +143,44 @@ export default function VitalStats({
 
         </div>
 
-        <div className="w-full bg-black border border-primary h-3 overflow-hidden">
-          <div
-            ref={sanityBarRef}
-            className="h-full transition-all duration-300 bg-[#1E3A8A]"
-            style={{ width: `${sanityPercent}%` }}
-          />
-        </div>
+        {nivel ? (
+          <div className="pt-4">
+            <BarraLevel atual={nivel.atual.pd} antes={nivel.antes.pd} depois={determinacao.max} escala={nivel.escala.pd} cor="#1E3A8A" brilho="#7fb0ff" />
+          </div>
+        ) : (
+          <div className="w-full bg-black border border-primary h-3 overflow-hidden">
+            <div
+              ref={sanityBarRef}
+              className="h-full transition-all duration-300 bg-[#1E3A8A]"
+              style={{ width: `${sanityPercent}%` }}
+            />
+          </div>
+        )}
       </div>
+      </div>
+
+      {nivel?.escolher && (
+        <div className="grid grid-cols-3 gap-2 pt-1" role="radiogroup" aria-label="Distribuição de PV e PD">
+          {DISTRIBUICOES.map((d) => {
+            const marcada = nivel.distribuicao === d.id;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                role="radio"
+                aria-checked={marcada}
+                onClick={() => nivel.escolher?.(d.id)}
+                className={`border-2 border-primary px-1 py-2.5 text-center transition-colors ${marcada ? 'bg-primary text-black' : 'bg-black text-white hover:bg-primary/25'}`}
+              >
+                <span className="block font-display text-xl md:text-2xl uppercase leading-none">{d.nome}</span>
+                <span className="mt-1.5 block font-mono text-xs font-bold leading-tight">
+                  +{d.pv} PV <span className="inline-block">+{d.pd} PD</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

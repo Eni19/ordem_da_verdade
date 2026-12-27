@@ -14,20 +14,25 @@
 | Elite | 6–8 | d12 | d10 | +2 |
 | Lenda | 9–10 | d12 | d12 | +3 |
 
-O resto vem da engenharia reversa e não foi confirmado pelo autor:
+A progressão abaixo também vale (o autor reenviou as regras em 2026-12-26). Só as **faixas de patamar** da tabela original não valem: o autor confirmou as de cima.
 
 
 - Nível 1: habilidade de perfil + habilidade de vocação.
 - **Treinamento** nos níveis 3, 5, 7, 9 (e quando o mestre conceder): aprende uma habilidade nova ou aprimora uma que já conhece.
 - **Aumento de atributo** nos níveis 4 e 8: +1 passo, até d12.
-- Todo nível: PV/PD pela distribuição (ver `01`) + 2 pontos de perícia.
+- Todo nível: PV/PD pela distribuição (ver `01`), **escolhida de novo a cada nível** (decisão do autor), + 2 pontos de perícia.
 
 ## Na ficha hoje
 
 - **Nível** (1–10) no topo da ficha, com o **patamar** calculado ao lado (`data/patamares.ts`, `utils/nivel.ts`). O patamar não é salvo.
 - O patamar limita os dados oferecidos em atributos e perícias. Um valor que já estava acima do limite fica como está, só não dá para escolher outro acima. Exceção da regra: Perito (ver `05`).
 - O bônus em testes de ferimento e trauma só aparece na dica do nível: a ficha não rola esses testes.
-- Não há: PV/PD por nível, pontos de perícia, aumentos de atributo. O nível das habilidades de perfil (Base/Aprimorado/Máximo) já existe no cartão (`skill.rank`), mas não há contagem de Treinamentos.
+- **Criar** e **Level up** (botão ao lado do nível, `components/levelup/`, regras em `utils/levelUp.ts`): acontecem na própria ficha, uma seção acesa por vez (barras, dados, lista de perícias, cartas), com prévia ao vivo. A ficha só muda ao confirmar. O level up dá só o que o nível alcançado prevê.
+- Os PV/PD atuais sobem junto com o máximo. Aumentar Físico ou Emoção também soma a diferença do dado em PV ou PD.
+- O aumento de atributo respeita o patamar: no nível 4, até d10; no 8, até d12.
+- **Treinamento**: habilidades do próprio perfil, inclusive a principal (até o Máximo). O Treinamento dado pelo mestre fica na mesma faixa do level up, sem subir de nível.
+- **Desfazer** o último level up, um por vez. Mudar o nível tocando no número só corrige o número, sem ganhos.
+- O nível das habilidades de perfil (Base/Aprimorado/Máximo) também pode ser mudado à mão no cartão (`skill.rank`).
 
 ---
 

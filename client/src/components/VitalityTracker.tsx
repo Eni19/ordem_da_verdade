@@ -13,6 +13,7 @@ export interface VitalityHandlers {
 interface VitalityTrackerProps extends VitalityHandlers {
   vitality: VitalityState;
   aside?: ReactNode; // à direita dos quadrados de PV, acima da barra
+  barra?: ReactNode; // troca a barra de PV (level up)
 }
 
 const numberStyle = { fontWeight: 700, fontFamily: "'Roboto Mono', monospace" };
@@ -25,6 +26,7 @@ export default function VitalityTracker({
   onSetMax,
   onResolveInjuryTest,
   aside,
+  barra,
 }: VitalityTrackerProps) {
   const { hp, injuryTestPending } = vitality;
 
@@ -101,9 +103,11 @@ export default function VitalityTracker({
 
       {/* Barra de PV */}
       <div className="pt-4">
-        <div className="relative w-full bg-black border border-primary h-3">
-          <div className="bg-primary h-full transition-all duration-300" style={{ width: `${percent(hp.current)}%` }} />
-        </div>
+        {barra ?? (
+          <div className="relative w-full bg-black border border-primary h-3">
+            <div className="bg-primary h-full transition-all duration-300" style={{ width: `${percent(hp.current)}%` }} />
+          </div>
+        )}
       </div>
     </div>
   );

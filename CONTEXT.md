@@ -84,6 +84,7 @@ Regra do autor em `docs/regras/engenharia-reversa/14-relacoes.md`. "Aba" do quad
 
 ### Nível, patamar, vocação e ocupação
 - **Nível** (`nivel`, 1–10) no topo; o **patamar** (iniciante 1–2, veterano 3–5, elite 6–8, lenda 9–10) sai dele e nunca é salvo (`data/patamares.ts`, `utils/nivel.ts`). Limita os dados oferecidos em atributos e perícias; valor já acima do limite é mantido.
+- **Criação e level up** (`utils/levelUp.ts`, `components/levelup/`): `useLevelUp` guarda as escolhas e calcula a `previa`, que a página mostra no lugar da ficha enquanto o level up está aberto; `secao(id)` acende só a parte da etapa. `progressao` guarda se a ficha foi criada, o histórico de cada nível (para desfazer) e quanto dos máximos veio de Robusto/Resoluto. PV e PD máximos são números salvos: cada nível soma o ganho. Ao mudar `nivel` ou `vocation`, passe por `sincronizarBonusVocacao`. Ficha sem `progressao` conta como criada e não muda de valor.
 - **Vocação**: talento inato, uma por personagem (`vocation` = id; `vocacaoEscolha` = atributo do Focado ou perícia do Perito). A habilidade é uma carta em `skills` com `catalogId` "vocacao.<id>", mantida por `syncCartaVocacao`; o texto sai do catálogo (`data/vocacoes.ts`) e do patamar. Só o **Perito** é automático: use as perícias já com `comPerito` (a constante `pericias` em `CharacterSheet`), não `character.pericias`, para testes.
 - **Ocupação** (`ocupacao`): outro sistema, que também dará uma habilidade; texto livre até existir a lista.
 
