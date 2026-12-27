@@ -5,12 +5,17 @@
 
 ## Resumo para implementação
 
-| Patamar | Níveis | Perícia máx. | Bônus lesão/trauma | Riqueza (ver `06`) |
+**Patamares: fonte autor** (vigente, 2026-12-26; substitui as faixas de nível da engenharia reversa). O nível vai de 1 a 10 e define o patamar:
+
+| Patamar | Níveis | Atributo máx. | Perícia máx. | Bônus em testes de ferimento e trauma |
 |---|---|---|---|---|
-| Iniciante | 1 | d6 | +0 | 1 |
-| Veterano | 2–4 | d8 | +1 | 2 |
-| Elite | 5–7 | d10 | +2 | 3 |
-| Lenda | 8–10 | d12 | +3 | 4 |
+| Iniciante | 1–2 | d10 | d6 | +0 |
+| Veterano | 3–5 | d10 | d8 | +1 |
+| Elite | 6–8 | d12 | d10 | +2 |
+| Lenda | 9–10 | d12 | d12 | +3 |
+
+O resto vem da engenharia reversa e não foi confirmado pelo autor:
+
 
 - Nível 1: habilidade de perfil + habilidade de vocação.
 - **Treinamento** nos níveis 3, 5, 7, 9 (e quando o mestre conceder): aprende uma habilidade nova ou aprimora uma que já conhece.
@@ -19,9 +24,27 @@
 
 ## Na ficha hoje
 
-- Nada disso existe na ficha ainda (sem nível/patamar). O nível das habilidades de perfil (Base/Aprimorado/Máximo) já existe no cartão (`skill.rank`), mas não há contagem de Treinamentos.
+- **Nível** (1–10) no topo da ficha, com o **patamar** calculado ao lado (`data/patamares.ts`, `utils/nivel.ts`). O patamar não é salvo.
+- O patamar limita os dados oferecidos em atributos e perícias. Um valor que já estava acima do limite fica como está, só não dá para escolher outro acima. Exceção da regra: Perito (ver `05`).
+- O bônus em testes de ferimento e trauma só aparece na dica do nível: a ficha não rola esses testes.
+- Não há: PV/PD por nível, pontos de perícia, aumentos de atributo. O nível das habilidades de perfil (Base/Aprimorado/Máximo) já existe no cartão (`skill.rank`), mas não há contagem de Treinamentos.
 
 ---
+
+## Texto do autor (patamares)
+
+Os níveis são agrupados em quatro patamares. Em termos narrativos, os patamares definem o tipo de história para a qual cada nível é adequado. Em termos de jogo, definem o dado máximo que você pode ter em atributos e perícias.
+
+- **Iniciante.** Pessoas comuns. Se virem uma criatura do Outro Lado, devem correr. Do nível 1 ao 2. Dado máximo em perícias: d6.
+- **Veterano.** Pessoas treinadas e calejadas. Se virem uma criatura do Outro Lado, podem tentar enfrentá-la. Do nível 3 ao nível 5. Dado máximo em perícias: d8.
+- **Elite.** Mestres em suas áreas, com grande experiência e capacidade. Caçam criaturas do Outro Lado. Do nível 6 ao nível 8. Dado máximo em perícias: d10.
+- **Lenda.** Campeões da humanidade, são a última linha de defesa contra o paranormal. Existem poucas lendas vivas e, quando uma cai, o mundo sofre um golpe terrível. Do nível 9 ao 10. Dado máximo em perícias: d12.
+
+| Patamar | Iniciante | Veterano | Elite | Lenda |
+|---|---|---|---|---|
+| Dado máx. em atributos | d10 | d10 | d12 | d12 |
+| Dado máx. em perícias | d6 | d8 | d10 | d12 |
+| Bônus em testes de ferimento e trauma | +0 | +1 | +2 | +3 |
 
 ## Texto original
 

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Reorder, motion, useDragControls } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Trash2, Zap } from 'lucide-react';
 import { RANK_LABELS, availableRanks, findProfileAbility, type AbilityRank } from '@/data/profiles';
-import { cardFromSkill } from '@/utils/skillCards';
+import { cardFromSkill, type VocacaoNaFicha } from '@/utils/skillCards';
+import { vocacaoDaCarta } from '@/utils/vocacoes';
+import VocacaoPatamares from '@/components/VocacaoPatamares';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
 import {
   AlertDialog,
@@ -21,11 +23,12 @@ interface Skill {
   origin: string;
   cost: string;
   effect: string;
-  catalogId?: string; // habilidade de perfil (catálogo em data/profiles.ts)
+  catalogId?: string; // habilidade de perfil (data/profiles.ts) ou vocação ("vocacao.<id>")
   rank?: AbilityRank;
 }
 
 interface SkillsListProps {
+  vocacaoNaFicha: VocacaoNaFicha;
   onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skills: Skill[];
   onUpdateSkill: (id: string, field: keyof Skill, value: string | number | boolean) => void;
@@ -40,7 +43,9 @@ function DraggableSkillCard({
   setPendingDeleteSkill,
   onSetSkillRank,
   onDragDone,
+  vocacaoNaFicha,
 }: {
+  vocacaoNaFicha: VocacaoNaFicha;
   onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skill: Skill;
   exitingSkillId: string | null;
@@ -50,10 +55,12 @@ function DraggableSkillCard({
 }) {
   // Habilidade do catálogo de perfis: nome/origem/custo/efeito vêm do catálogo
   const catalog = findProfileAbility(skill.catalogId);
+  // Carta da vocação: tudo sai do catálogo e do patamar; ela troca ou sai pelo topo da ficha
+  const vocacao = vocacaoDaCarta(skill.catalogId);
   const rank = skill.rank ?? 'base';
   // frente = arte; verso = nível, efeito e campos editáveis.
   // Habilidade livre ainda vazia começa virada, para preencher.
-  const [flipped, setFlipped] = useState(() => !catalog && !skill.effect);
+  const [flipped, setFlipped] = useState(() => !catalog && !vocacao && !skill.effect);
   // durante o giro a rolagem do verso fica desligada: uma área rolável é desenhada à parte
   // pelo navegador e surgia de repente no primeiro giro
   const [turning, setTurning] = useState(false);
@@ -108,7 +115,7 @@ function DraggableSkillCard({
   };
 
   const isExiting = exitingSkillId === skill.id;
-  const card = cardFromSkill(skill);
+  const card = cardFromSkill(skill, vocacaoNaFicha);
   const art = cardArtDataUrl(card);
   const accent = card.color;
   // figurinhas levemente tortas, sempre do mesmo jeito para a mesma carta
@@ -213,7 +220,7 @@ function DraggableSkillCard({
           {/* Verso: detalhes e edição */}
           <div className="skill-card-face is-back flex flex-col gap-1.5 p-2.5" aria-hidden={!flipped}>
             <div className="flex items-start gap-1">
-              {catalog ? (
+              {catalog || vocacao ? (
                 <h3 className="flex-1 font-display text-xl leading-none uppercase truncate" title={skill.name}>
                   {skill.name}
                 </h3>
@@ -227,16 +234,28 @@ function DraggableSkillCard({
                   aria-label="Nome da habilidade"
                 />
               )}
-              <button
-                onClick={() => setPendingDeleteSkill(skill)}
-                className="w-6 h-6 shrink-0 rounded-full border border-white/20 text-white/60 hover:text-white hover:bg-primary hover:border-primary flex items-center justify-center transition-colors"
-                aria-label={`Excluir ${skill.name || 'habilidade'}`}
-              >
-                <Trash2 size={12} />
-              </button>
+              {!vocacao && (
+                <button
+                  onClick={() => setPendingDeleteSkill(skill)}
+                  className="w-6 h-6 shrink-0 rounded-full border border-white/20 text-white/60 hover:text-white hover:bg-primary hover:border-primary flex items-center justify-center transition-colors"
+                  aria-label={`Excluir ${skill.name || 'habilidade'}`}
+                >
+                  <Trash2 size={12} />
+                </button>
+              )}
             </div>
 
-            {catalog ? (
+            {vocacao ? (
+              <>
+                <span className="text-[10px] font-mono font-bold uppercase" style={{ color: accent }}>{card.tag}</span>
+                <div data-no-drag className={`flex-1 min-h-0 ${flipped && !turning ? 'overflow-y-auto' : 'overflow-hidden'} pr-1 text-[12px] font-mono leading-snug [scrollbar-width:thin] [scrollbar-color:#e0245e_transparent]`} style={{ touchAction: 'pan-y' }}>
+                  <div className="mb-2 -mx-0.5">
+                    <VocacaoPatamares vocacao={vocacao} patamar={vocacaoNaFicha.patamar.id} cor={accent} />
+                  </div>
+                  {vocacao.regra}
+                </div>
+              </>
+            ) : catalog ? (
               <>
                 <div className="skill-rank flex gap-1" role="radiogroup" aria-label="Nível da habilidade">
                   {availableRanks(catalog).map((option) => (
@@ -291,7 +310,7 @@ function DraggableSkillCard({
   );
 }
 
-export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills, onSetSkillRank }: SkillsListProps) {
+export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills, onSetSkillRank, vocacaoNaFicha }: SkillsListProps) {
   const carouselRef = useRef<HTMLDivElement>(null);
   // ordem local durante o arraste (as cartas abrem espaço ao vivo); ao soltar, vai para a ficha
   const [order, setOrder] = useState<string[]>(() => skills.map((s) => s.id));
@@ -361,6 +380,7 @@ export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReo
                   setPendingDeleteSkill={setPendingDeleteSkill}
                   onSetSkillRank={onSetSkillRank}
                   onDragDone={handleDragDone}
+                  vocacaoNaFicha={vocacaoNaFicha}
                 />
               );
             })}

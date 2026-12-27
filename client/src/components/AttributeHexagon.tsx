@@ -1,11 +1,13 @@
 import { useState, useRef } from 'react';
 import { ATTRIBUTE_DICE } from '@/utils/dice';
+import { dadosPermitidos } from '@/utils/nivel';
 import HoloDie from '@/components/HoloDie';
 
 interface AttributeHexagonProps {
   attribute: string;
   value: number; // faces do dado (4, 6, 8, 10, 12 ou 20)
   onChange: (value: number) => void;
+  dadoMax: number; // limite do patamar
   dieColor?: string; // cor do holograma do atributo
 }
 
@@ -19,6 +21,7 @@ export default function AttributeHexagon({
   attribute,
   value,
   onChange,
+  dadoMax,
   dieColor = '#ff1744',
 }: AttributeHexagonProps) {
   const [isEditing, setIsEditing] = useState(false);
@@ -54,7 +57,7 @@ export default function AttributeHexagon({
             style={{ fontWeight: 700, fontFamily: "'Roboto Mono', monospace" }}
             className="absolute bottom-1 w-[85%] bg-black/90 text-center text-base border border-primary outline-none text-primary z-10"
           >
-            {ATTRIBUTE_DICE.map((die) => (
+            {dadosPermitidos(ATTRIBUTE_DICE, dadoMax, value).map((die) => (
               <option key={die} value={die} className="bg-black text-primary">
                 d{die}
               </option>

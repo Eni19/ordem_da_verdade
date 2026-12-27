@@ -17,7 +17,7 @@ export function ProfileSelect({
       onChange={(e) => onSelectProfile((e.target.value || null) as ProfileId | null)}
       aria-label="Perfil psicológico"
       title={profileId ? PROFILES[profileId].motto : 'Escolha o perfil psicológico'}
-      className="input-occult text-lg md:text-2xl font-display uppercase bg-black border-b-2 border-primary focus:border-primary min-w-0 px-2 py-1 cursor-pointer"
+      className={`input-occult text-lg md:text-2xl font-display uppercase bg-black border-b-2 border-primary focus:border-primary min-w-0 px-2 py-1 cursor-pointer ${profileId ? '' : 'text-primary'}`}
       style={color ? { color, borderColor: color } : undefined}
     >
       <option value="" className="text-primary">Perfil</option>

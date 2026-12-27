@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROFILES, findProfileAbility } from '@/data/profiles';
+import { patamarDoNivel } from './nivel';
 import { BLANK_CARD, cardFromAbility, cardFromSkill, hashSeed, pickerCards, seededRandom, shortCost } from './skillCards';
 
 describe('cartas de habilidade', () => {
@@ -32,6 +33,13 @@ describe('cartas de habilidade', () => {
     expect(free.seed).toBe(cardFromSkill({ id: '17', name: 'Outro nome', origin: '', cost: '' }).seed);
     const catalog = cardFromSkill({ id: 'x', name: '', origin: '', cost: '', catalogId: 'analista.analise', rank: 'maximo' });
     expect(catalog.stats[1].value).toBe('Máximo');
+  });
+
+  it('carta da vocação mostra a escolha, o patamar e o custo do patamar', () => {
+    const skill = { id: 'v', name: 'Focado', origin: 'Vocação', cost: '', catalogId: 'vocacao.focado' };
+    const card = cardFromSkill(skill, { patamar: patamarDoNivel(4), escolha: 'mental' });
+    expect(card).toMatchObject({ name: 'Focado', tag: 'Vocação · Mente' });
+    expect(card.stats.map((s) => s.value)).toEqual(['3 PD', 'Veterano', 'Vocação']);
   });
 
   it('vitrine: perfil primeiro, carta em branco por último, marca as já aprendidas', () => {

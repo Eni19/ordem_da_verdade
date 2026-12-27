@@ -11,6 +11,9 @@ import {
   type ProfileId,
 } from '@/data/profiles';
 import { SKILL_ART } from '@/data/skillArt';
+import type { VocacaoDefinition } from '@/data/vocacoes';
+import type { PatamarInfo } from '@/data/patamares';
+import { opcoesDeEscolha, vocacaoDaCarta } from '@/utils/vocacoes';
 
 export interface SkillCardModel {
   key: string; // id da habilidade do catálogo, ou "blank" / id da habilidade livre
@@ -27,6 +30,8 @@ export interface SkillCardModel {
 }
 
 export const THEME_RED = '#ff1744';
+/** Osso: separa a carta da vocação das cartas de perfil (laranja, azul, verde) e das livres (vermelho). */
+export const VOCACAO_COLOR = '#ead7a8';
 
 /** Hash FNV-1a de 32 bits: semente estável a partir de um texto. */
 export function hashSeed(text: string): number {
@@ -82,6 +87,30 @@ export function cardFromAbility(ability: ProfileAbility, rank: AbilityRank = 'ba
   };
 }
 
+/** O que a carta da vocação lê da ficha: o patamar e a escolha (atributo do Focado, perícia do Perito). */
+export interface VocacaoNaFicha {
+  patamar: PatamarInfo;
+  escolha: string;
+}
+
+export function cardFromVocacao(vocacao: VocacaoDefinition, { patamar, escolha }: VocacaoNaFicha): SkillCardModel {
+  const escolhido = opcoesDeEscolha(vocacao).find((o) => o.id === escolha)?.nome;
+  return {
+    key: `vocacao.${vocacao.id}`,
+    profile: null,
+    name: vocacao.nome,
+    tag: escolhido ? `Vocação · ${escolhido}` : 'Vocação',
+    stats: [
+      { label: 'Custo', value: shortCost(vocacao.custos?.[patamar.id] ?? '') },
+      { label: 'Patamar', value: patamar.nome },
+      { label: 'Origem', value: 'Vocação' },
+    ],
+    color: VOCACAO_COLOR,
+    seed: hashSeed(`vocacao.${vocacao.id}`),
+    core: true,
+  };
+}
+
 /** Carta em branco: cria uma habilidade livre (nome, custo e efeito editáveis). */
 export const BLANK_CARD: SkillCardModel = {
   key: 'blank',
@@ -108,7 +137,9 @@ interface SkillLike {
 }
 
 /** Carta de uma habilidade já na ficha (do catálogo ou livre). */
-export function cardFromSkill(skill: SkillLike): SkillCardModel {
+export function cardFromSkill(skill: SkillLike, naFicha?: VocacaoNaFicha): SkillCardModel {
+  const vocacao = vocacaoDaCarta(skill.catalogId);
+  if (vocacao && naFicha) return cardFromVocacao(vocacao, naFicha);
   const ability = findProfileAbility(skill.catalogId);
   if (ability) return cardFromAbility(ability, skill.rank ?? 'base');
   return {

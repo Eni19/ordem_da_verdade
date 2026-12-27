@@ -14,7 +14,7 @@ import RitualsPanel from '@/components/RitualsPanel';
 import ConjurationOverlay from '@/components/ConjurationOverlay';
 import SaveLoad from '@/components/SaveLoad';
 import CharacterManager from '@/components/CharacterManager';
-import { ProfileSelect } from '@/components/ProfilePanel';
+import IdentityHeader from '@/components/IdentityHeader';
 import { PERICIA_IDS, findPericiaDefinition } from '@/data/pericias';
 import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
 import SkillCardPicker from '@/components/SkillCardPicker';
@@ -72,6 +72,17 @@ import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
 import { normalizeNotebook } from '@/utils/notebook';
+import { normalizeNivel, patamarDoNivel } from '@/utils/nivel';
+import {
+  comPerito,
+  efeitoPerito,
+  normalizeVocacao,
+  syncCartaVocacao,
+  vocacaoDaCarta,
+  vocacaoToSkillFields,
+} from '@/utils/vocacoes';
+import { NIVEL_MIN } from '@/data/patamares';
+import type { VocacaoId } from '@/data/vocacoes';
 import { subirPasso } from '@/utils/perseguicao';
 import { cenaNome, criarCena, normalizeCena, type Cena, type CenaTipo, type ResultadoTeste } from '@/utils/cena';
 import { normalizeRelacoes, tomarDadosPendentes, type Relacao } from '@/utils/relacoes';
@@ -246,7 +257,14 @@ interface LoadedRitual extends Partial<Omit<Ritual, 'versions'>> {
 
 interface CharacterData {
   name: string;
-  vocation: string;
+  /** Nível, 1 a 10; o patamar sai dele (utils/nivel). */
+  nivel: number;
+  /** Id da vocação ('' = nenhuma); a carta dela fica em `skills` (utils/vocacoes). */
+  vocation: VocacaoId | '';
+  /** Atributo do Focado ou perícia do Perito. */
+  vocacaoEscolha: string;
+  /** Texto livre até existir a lista de ocupações. */
+  ocupacao: string;
   attributes: {
     físico: number;
     mental: number;
@@ -327,7 +345,10 @@ const getTrainingLabelForDie = (trainingDie: number): string => `1d${trainingDie
 // Ficha em branco: estado inicial, "Nova ficha" e base para carregar fichas salvas
 const createDefaultCharacter = (): CharacterData => ({
   name: 'Novo Personagem',
+  nivel: NIVEL_MIN,
   vocation: '',
+  vocacaoEscolha: '',
+  ocupacao: '',
   attributes: { físico: 6, mental: 6, emoção: 6 },
   skills: [],
   pericias: createDefaultPericias(),
@@ -346,6 +367,11 @@ const createDefaultCharacter = (): CharacterData => ({
   pavor: { active: false, source: 'insanidade' },
   injuryTestPending: false,
   profile: createProfileState(),
+});
+
+const makeVocacaoSkill = (fields: ReturnType<typeof vocacaoToSkillFields>): Skill => ({
+  id: `${Date.now()}-${fields.catalogId}`,
+  ...fields,
 });
 
 const CURRENT_CHARACTER_KEY = 'odv_current_character_id';
@@ -623,6 +649,22 @@ export default function CharacterSheet() {
     ...fields,
   });
 
+  // ---------- Nível e vocação ----------
+  const patamar = patamarDoNivel(character.nivel);
+  const vocacaoNaFicha = { patamar, escolha: character.vocacaoEscolha };
+  const perito = efeitoPerito(character.vocation, character.vocacaoEscolha, patamar.id);
+  /** Perícias como valem nos testes: treino da ficha + dado do Perito. */
+  const pericias = comPerito(character.pericias, perito);
+  const bonusPerito = (periciaId: string | undefined) => (perito && perito.periciaId === periciaId ? perito.bonus : 0);
+
+  const handleVocacaoChange = (vocation: VocacaoId | '', vocacaoEscolha: string) =>
+    setCharacter((prev) => ({
+      ...prev,
+      vocation,
+      vocacaoEscolha,
+      skills: syncCartaVocacao(prev.skills, vocation, makeVocacaoSkill),
+    }));
+
   const updateProfile = (update: (profile: ProfileState, prev: CharacterData) => ProfileState) =>
     setCharacter((prev) => ({ ...prev, profile: update(prev.profile, prev) }));
 
@@ -822,14 +864,6 @@ export default function CharacterSheet() {
     setCharacter((prev) => ({ ...prev, pavor: { ...prev.pavor, active: false, sceneUsed: false } }));
   };
 
-  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setCharacter({ ...character, name: e.target.value });
-  };
-
-  const handleVocationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setCharacter({ ...character, vocation: e.target.value });
-  };
-
   const handleSanityGradeChange = (steps: number) => updateSanity((s) => setGrade(s, s.grade + steps));
 
   const handleAttributeChange = (attr: keyof typeof character.attributes, value: number) => {
@@ -909,7 +943,7 @@ export default function CharacterSheet() {
     bonusDiceSides: number[] = [],
     comPassoExtra = false, // Esforço extra da perseguição
   ): number => {
-    const pericia = character.pericias.find((p) => p.id === id);
+    const pericia = pericias.find((p) => p.id === id);
     if (!pericia) return 0;
     const rollId = Date.now();
 
@@ -928,7 +962,7 @@ export default function CharacterSheet() {
       trainingLabel,
       attributeValue: normalizedAttribute,
       trainingDie,
-      modifier: 0,
+      modifier: bonusPerito(id),
       pavorDie,
       bonusDiceSides: [...bonusDiceSides, ...takePendingBonusDice()],
     });
@@ -942,7 +976,8 @@ export default function CharacterSheet() {
     const normalizedAttribute = getEffectiveAttributeValue(attributeKey);
 
     // Dado de treino da perícia da arma (nomes antigos, como Ocultismo, também casam)
-    const skillTrainingDie = getPericiaDie(character.pericias, matchPericiaName(weapon.skill) ?? '');
+    const periciaId = matchPericiaName(weapon.skill);
+    const skillTrainingDie = getPericiaDie(pericias, periciaId ?? '');
 
     setPendingRoll({
       id: Date.now(),
@@ -955,7 +990,7 @@ export default function CharacterSheet() {
       // Ameaçadora: crítico também no 19 do presságio; Certeira/Precisa: +1/+2 no ataque
       criticalThreshold: getCriticalThreshold(weapon),
       weaponAttack: getWeaponAttackInfo(weapon),
-      modifier: getAttackModifier(weapon),
+      modifier: getAttackModifier(weapon) + bonusPerito(periciaId),
       pavorDie,
       bonusDiceSides: takePendingBonusDice(),
     });
@@ -1260,7 +1295,7 @@ export default function CharacterSheet() {
     // Retained rituals can now be conjured (and they will be suspended at turn 3).
 
     // Transe ritualístico exige Ocultismo treinado (acima de d4)
-    if (!isPericiaTrained(getPericiaDie(character.pericias, PERICIA_IDS.rituais))) {
+    if (!isPericiaTrained(getPericiaDie(pericias, PERICIA_IDS.rituais))) {
       alert("Apenas personagens com treinamento em Ocultismo podem iniciar um Transe Ritualístico.");
       return;
     }
@@ -1383,7 +1418,7 @@ export default function CharacterSheet() {
 
     const attributeKey = (ritualResolveState.selectedAttribute ?? 'físico') as AttributeKey;
     const attributeValue = getEffectiveAttributeValue(attributeKey);
-    const pericia = character.pericias.find((p) => p.id === ritualResolveState.selectedPericiaId) ?? character.pericias[0];
+    const pericia = pericias.find((p) => p.id === ritualResolveState.selectedPericiaId) ?? pericias[0];
     const trainingDie = pericia?.training ?? 4;
 
     setRitualResolveState((prev) => (prev ? { ...prev, isRolling: true, difficulty } : prev));
@@ -1413,7 +1448,7 @@ export default function CharacterSheet() {
       // final rolls
       const attrRoll = rollDie(attributeValue);
       const trainRoll = Math.floor(Math.random() * trainingDie) + 1;
-      const total = attrRoll + trainRoll;
+      const total = attrRoll + trainRoll + bonusPerito(pericia?.id);
       const passed = total >= difficulty;
 
       setRitualResolveState((prev) =>
@@ -1517,7 +1552,7 @@ export default function CharacterSheet() {
           origin: s.origin ?? s.source ?? '',
           cost: s.cost != null ? String(s.cost) : '',
           effect: s.effect ?? s.description ?? s.damage ?? '',
-          catalogId: typeof s.catalogId === 'string' && findProfileAbility(s.catalogId) ? s.catalogId : undefined,
+          catalogId: typeof s.catalogId === 'string' && (findProfileAbility(s.catalogId) || vocacaoDaCarta(s.catalogId)) ? s.catalogId : undefined,
           rank: typeof s.rank === 'string' && s.rank in RANK_LABELS ? (s.rank as AbilityRank) : undefined,
         };
       })
@@ -1589,10 +1624,13 @@ export default function CharacterSheet() {
       return isDiceScale ? Number(raw) : legacyAttributeValueToDie(Number(raw));
     };
 
+    const vocacaoSalva = normalizeVocacao(data);
     const next: CharacterData = {
       ...base,
       name: typeof data.name === 'string' ? data.name : base.name,
-      vocation: typeof data.vocation === 'string' ? data.vocation : '',
+      nivel: normalizeNivel(data.nivel),
+      // fichas antigas: `vocation` era texto livre; o que não é nome de vocação vira ocupação
+      ...vocacaoSalva,
       // fichas antigas: o dado de sanidade (d4–d20) vira o Grau de Insanidade
       sanityReserve: normalizeSanity((data as any).sanityReserve, (data as any).sanityDie),
       sanity: data.sanity ? {
@@ -1618,7 +1656,7 @@ export default function CharacterSheet() {
         emoção: resolveAttributeDie('emoção') ?? base.attributes.emoção,
       },
       // Lista presente (mesmo vazia) substitui a padrão; ausente usa a padrão
-      skills: Array.isArray(data.skills) ? loadedSkills : base.skills,
+      skills: syncCartaVocacao(Array.isArray(data.skills) ? loadedSkills : base.skills, vocacaoSalva.vocation, makeVocacaoSkill),
       pericias: loadedPericias.pericias,
       legacyPericias,
       rituals: Array.isArray(data.rituals) ? loadedRituals : base.rituals,
@@ -1746,24 +1784,19 @@ export default function CharacterSheet() {
           )}
         </div>
         <div className="w-full md:pr-4">
-          {/* Nome, vocação e perfil psicológico (no celular o nome ocupa a linha toda) */}
-          <div className="grid grid-cols-2 md:grid-cols-[3fr_2fr_2fr] gap-2 mb-2">
-            <input
-              type="text"
-              value={character.name}
-              onChange={handleNameChange}
-              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary col-span-2 md:col-span-1 min-w-0 px-3 py-1"
-              placeholder="Nome do Personagem"
-            />
-            <input
-              type="text"
-              value={character.vocation}
-              onChange={handleVocationChange}
-              className="input-occult text-lg md:text-2xl font-display bg-black border-b-2 border-primary focus:border-primary min-w-0 px-3 py-1"
-              placeholder="Vocação"
-            />
-            <ProfileSelect profileId={character.profile.id} onSelectProfile={handleSelectProfile} />
-          </div>
+          <IdentityHeader
+            name={character.name}
+            onNameChange={(name) => setCharacter((prev) => ({ ...prev, name }))}
+            nivel={character.nivel}
+            onNivelChange={(nivel) => setCharacter((prev) => ({ ...prev, nivel }))}
+            vocation={character.vocation}
+            vocacaoEscolha={character.vocacaoEscolha}
+            onVocacaoChange={handleVocacaoChange}
+            ocupacao={character.ocupacao}
+            onOcupacaoChange={(ocupacao) => setCharacter((prev) => ({ ...prev, ocupacao }))}
+            profileId={character.profile.id}
+            onSelectProfile={handleSelectProfile}
+          />
 
           {/* Save/Load Buttons (Cloud Only) */}
           <SaveLoad
@@ -1819,6 +1852,7 @@ export default function CharacterSheet() {
                 key={attr}
                 attribute={attr}
                 value={character.attributes[attr]}
+                dadoMax={patamar.dadoAtributo}
                 dieColor={pavorDie ? PAVOR_THEME_COLOR : '#ff1744'}
                 onChange={(val) => handleAttributeChange(attr, val)}
               />
@@ -1831,7 +1865,9 @@ export default function CharacterSheet() {
           {/* Pericias Section */}
           <div className="flex flex-col flex-shrink-0">
             <Pericias
-              pericias={character.pericias}
+              pericias={pericias}
+              dadoMax={patamar.dadoPericia}
+              perito={perito}
               onSetTraining={handleSetPericiaTraining}
               onSetField={handleSetPericiaField}
               onRollPericia={handleRollPericia}
@@ -1867,6 +1903,7 @@ export default function CharacterSheet() {
               </button>
             </div>
             <SkillsList
+              vocacaoNaFicha={vocacaoNaFicha}
               skills={character.skills}
               onUpdateSkill={handleUpdateSkill}
               onDeleteSkill={handleDeleteSkill}
@@ -2014,12 +2051,12 @@ export default function CharacterSheet() {
             character.rituals.find(r => r.id === pokerConjureState.ritualId)
               ?.versions[character.rituals.find(r => r.id === pokerConjureState.ritualId)?.activeVersion || 0]?.retained || false
           }
-          ocultismoDie={getPericiaDie(character.pericias, PERICIA_IDS.rituais)}
+          ocultismoDie={getPericiaDie(pericias, PERICIA_IDS.rituais)}
           mental={getAttributeStep(character.attributes.mental)}
           emocao={getAttributeStep(character.attributes.emoção)}
           getRollConfig={(attr) => {
             const attributeValue = getEffectiveAttributeValue(attr);
-            const trainingDie = getPericiaDie(character.pericias, PERICIA_IDS.rituais);
+            const trainingDie = getPericiaDie(pericias, PERICIA_IDS.rituais);
             return {
               attributeValue,
               trainingDie,

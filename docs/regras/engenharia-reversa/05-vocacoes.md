@@ -1,122 +1,101 @@
 # Vocações
 
-> **Fonte: engenharia reversa.** Parte do livro "A engenharia reversa definitiva do Ordem 2" (linhas 303–399 do arquivo original na raiz do repositório).
-> O texto em "Texto original" é cópia literal. Os resumos e a situação na ficha foram escritos para orientar a implementação; se divergirem do texto original, **vale o texto original** — e se divergirem do código, pergunte ao autor (ver `../README.md`).
+> **Fonte: autor** (vigente), fornecida em 2026-12-26 na conversa com o autor. Substitui a lista de 30 vocações da engenharia reversa, que continua inteira em `a engenharia reversa definitiva.md` (linhas 303–399), na raiz.
 
 ## Resumo para implementação
 
-- Cada personagem tem 1 vocação que dá 1 habilidade (com versão Aprimorada via Treinamento). Com Treinamento, pode aprender a habilidade de **qualquer** vocação.
-- Padrões recorrentes (bons candidatos a automação genérica):
-  - **Gastar PD por dado bônus num tipo de teste**: Artista/Atleta/Cientista (2 PD → +1d4 em testes de Emoção/Físico/Mente; Aprim. 4 PD → +1d8), Hacker (3 PD → +1d8), Infiltrador (3 PD → +1d8 em Crime/Furtividade), Operário e Policial (2 PD → +1d6; Aprim. 4 PD → +1d10).
-  - **Bônus fixo em recurso máximo**: Desgarrado (+6/+12 PV), Resoluto (+6/+12 PD), Magnata (+1/+2 riqueza).
-  - **Aumento de passo**: Dedicado (perícia começa d10/d12), Estudante (1 PD: +1 passo de atributo num teste), Explorador (+1/+2 passos abaixo da metade dos PV).
-  - **Bônus em lesão/trauma**: Inquebrável (+1d8/+1d12).
-  - **Dano**: Guerreiro, Militar (+2 dano e proficiência), Lutador (desarmado RA+1/RA+3).
-- Talentoso troca a vocação por uma habilidade de perfil; Ocultista começa com habilidade paranormal ou ritual.
-- Lista com 30 vocações. Possível erro de digitação no original: o Aprimorado de **Guerreiro** fala em "armas de fogo" (igual ao Militar), mas a habilidade base é de armas corpo a corpo — confirmar com o autor.
+**Vocação não é ocupação.** Vocação é o talento inato do personagem; ocupação é outro sistema, que também dará uma habilidade e cuja lista o autor ainda vai enviar.
+
+Cada personagem tem **uma** vocação (escolhida ou sorteada no d10). A habilidade cresce sozinha com o **patamar**, sem Treinamento nem versão Aprimorada. Os valores são o total em cada patamar:
+
+| d10 | Vocação | Iniciante | Veterano | Elite | Lenda | Escolha |
+|---|---|---|---|---|---|---|
+| 1 | Cativante (pontos de relação) | +1 | +2 | +3 | +4 | — |
+| 2 | Curandeiro (cura de PV ou PD) | +2 | +3 | +4 | +5 | — |
+| 3 | Focado (teste do atributo) | 2 PD: +d4 | 3 PD: +d6 | 4 PD: +d8 | 5 PD: +d10 | atributo |
+| 4 | Marcial (teste de ataque) | 2 PD: +d6 | 3 PD: +d8 | 4 PD: +d10 | 5 PD: +d12 | armas históricas ou táticas |
+| 5 | Mentor (PD ao ajudar) | — | 1 PD | 2 PD | 3 PD | — |
+| 6 | Observador (examinar) | +d4 | +d6 | +d8 | +d10 | — |
+| 7 | Perito (dado da perícia) | d8 | d10 | d12 | d12, +1 | perícia |
+| 8 | Resoluto | +3 PD | +6 PD | +9 PD | +12 PD | — |
+| 9 | Robusto | +3 PV | +6 PV | +9 PV | +12 PV | — |
+| 10 | Talentoso (poderes gerais) | 1 | 1 | 2 | 2 | poder geral |
 
 ## Na ficha hoje
 
-- Não implementado: a ficha não tem campo de vocação. As habilidades podem ser cadastradas à mão na aba Habilidades.
+- No topo, só o **nome da vocação**; tocar abre a lista das 10 (`components/VocacaoDialog.tsx`) com regra, valores por patamar, sorteio no d10 e a escolha do Focado (atributo) e do Perito (perícia).
+- A habilidade é uma **carta** na área de habilidades (`skills`, `catalogId: "vocacao.<id>"`). O verso mostra os quatro patamares com o atual aceso. A carta troca ou sai pelo topo, não pela lixeira.
+- **Perito** é automático (`utils/vocacoes.ts`): o dado da perícia vem do patamar e entra nos testes, nas armas e nos rituais; na lenda, +1 no teste. O treino salvo não muda: sem a vocação, volta o dado de antes.
+- As outras são aplicadas **à mão** pelo jogador. Cativante, Marcial e Talentoso ficam assim por decisão do autor (2026-12-26), talvez com automação depois.
+- **Ocupação**: campo de texto no topo até o autor mandar a lista. Fichas antigas tinham um texto livre em `vocation`: se é nome de vocação, vira a vocação; senão, vira ocupação.
 
 ---
 
 ## Texto original
 
-# Vocações
+Alguns chamam de dom. Outros, acreditam que seja consequência de um interesse pessoal. Fato é que todo mundo possui algum tipo de inclinação inata — um talento, aptidão ou habilidade em que se sobressai. Essa é a vocação.
 
-Todo personagem tem uma Vocação: uma coisa que o personagem costuma fazer bem. As vocações podem ir desde Professor e Atleta até Teórico da Conspiração e Ocultista. Todo perfil fornece ao personagem uma habilidade única, que assim como outras habilidades, pode ser aprimorada por meio de Treinamento. Além disso, sempre que um personagem recebe Treinamento, pode escolher aprender a habilidade de qualquer Vocação. 
+A vocação costuma ser percebida desde cedo: quando uma criança demonstra capacidade musical, os pais logo colocam na aula de música. Quando tem muita desenvoltura física, direcionam para algum esporte. Mas pode também ser descoberta na vida adulta. Há quem se destaque por estar sempre cercado de amigos, enquanto há quem prefira se concentrar em uma tarefa em completo silêncio. Há quem suporte jornadas físicas extenuantes e há quem demonstre uma capacidade superior de regular as próprias emoções.
 
-**LISTA DE VOCAÇÕES:**   
-**Adestrador**: Parceiro animal:  
-Você possui um parceiro animal que fornece \+d6 em testes de uma perícia à sua escolha. Porém, se o dado do seu parceiro rolar 1, ele terá se machucado e não poderá mais ajudá-lo pelo resto da cena. **Aprimorado**: o dado do parceiro se torna um d10.
+Existem 10 vocações, descritas a seguir. Escolha uma (ou role d10). Assim como seu perfil, sua ocupação fornece uma habilidade.
 
-**Artista**: Foco emocional:  
-Quando faz um teste de Emoção, você pode gastar 2 PD pra somar \+1d4 nesse teste. **Aprimorado**: Além do normal, você pode gastar 4 PD pra receber \+1d8 no teste.
+| d10 | Vocação | Habilidade |
+|---|---|---|
+| 1 | Cativante | +1 ponto de relação por patamar. |
+| 2 | Curandeiro | Bônus em cura. |
+| 3 | Focado | Bônus em testes de um atributo. |
+| 4 | Marcial | Proficiência com armas e bônus em ataques. |
+| 5 | Mentor | Bônus em ajuda. |
+| 6 | Observador | Bônus em ações de investigação. |
+| 7 | Perito | Aumento de passo em uma perícia. |
+| 8 | Resoluto | +3 PD por patamar. |
+| 9 | Robusto | +3 PV por patamar. |
+| 10 | Talentoso | Recebe um poder geral. |
 
-**Atleta**: Foco físico:  
-Quando faz um teste de Físico, você pode gastar 2 PD pra somar \+1d4 nesse teste. **Aprimorado**:Além do normal, você pode gastar 4 PD pra receber \+1d8 no teste.
+**CATIVANTE**
+Você tem uma personalidade magnética e faz amigos com facilidade.
+Você recebe +1 ponto de relação por patamar. Ou seja, +1 ponto de relação no patamar iniciante, +2 no veterano, +3 no elite e +4 pontos de relação no patamar lenda. Além disso, pode começar o jogo com +1 ponto de relação gasto.
 
-**Cientista**: Foco mental:  
-Quando faz um teste de Mente, você pode gastar 2 PD pra somar \+1d4 nesse teste. **Aprimorado**: Além do normal, você pode gastar 4 PD pra receber \+1d8 no teste.
+**CURANDEIRO**
+Seu cuidado e atenção ajudam a curar feridas físicas ou mentais.
+Sempre que você usa um efeito que cura pontos de vida ou pontos de determinação, seu efeito cura +2 PV ou +2 PD. Este bônus aumenta em +1 por patamar (+3 no patamar veterano, +4 no elite e +5 no patamar lenda).
 
-**Criminoso**: Mestre em invasões:  
-Sempre que realizar um desafio de acesso pra destravar uma tranca, você imediatamente sabe o valor de 1 dos dados. **Aprimorado**: Você sabe dois dados.
+**FOCADO**
+Você se aprimorou muito em um aspecto de seu ser — corpo, mente ou alma.
+Escolha um atributo (Físico, Mente ou Emoção). Quando faz um teste do atributo escolhido, você pode gastar 2 PD para receber +d4 no teste. O custo e o bônus desta habilidade aumentam em um passo por patamar (3 PD e +d6 no patamar veterano, 4d PD e +d8 no elite e 5 PD +d10 no patamar lenda).
 
-**Dedicado**: Dedicação:   
-Escolha uma perícia. O valor dessa perícia começa em 1d10 pra você. **Aprimorado**: A perícia se torna um d12.
+**MARCIAL**
+Você possui sangue quente e espírito guerreiro.
+Quando faz um teste de ataque, você pode gastar 2 PD para receber +d6 no teste. O custo e o bônus desta habilidade aumentam em um passo por patamar (3 PD e +d8 no patamar veterano, 4 PD e +d10 no elite e 5 PD +D12 no patamar lenda). Além disso, você recebe proficiência com armas históricas ou táticas, à sua escolha.
 
-**Desgarrado**: Calejado:  
-Você recebe \+6 PV máximos adicionais. **Aprimorado**: O bônus se torna \+12.
+**MENTOR**
+Seus conselhos são úteis. Suas críticas, construtivas.
+Quando ajuda outro personagem, você pode fazer um teste da perícia que usou para ajudar contra DT 7. Se passar, o personagem ajudado pode substituir um dos dados rolados por ele pela sua rolagem alta. Além disso, a partir do patamar veterano, sempre que ajuda um personagem e ele passa em um teste relevante, você recupera 1 PD. Essa recuperação aumenta para 2 PD por teste no patamar elite e 3 PD por teste no patamar lenda.
 
-**Engenheiro**: Obra prima:  
-Você recebe um item especial de custo até 3 sem ter que gastar espaços de compra. **Aprimorado**: O seu item especial não tem mais limite de custo.  
-**Estrategista**: Plano estratégico:  
-Você pode gastar uma ação e 3 PD para elaborar um plano de ação. Faça um teste de Aptidão (Guerra) contra DT 7\. Se passar, você e os seus aliados recebem d6, \+d6 para cada 3 pontos pelos quais o resultado do teste exceder a DT, que podem gastar em quaisquer testes até o fim da cena. **Aprimorado**: os dados se tornam um d8.
+**OBSERVADOR**
+Nenhum detalhe escapa à sua atenção minuciosa.
+Sempre que você faz a ação investigar, pode escolher duas perícias da lista do ponto de interesse. Além disso, se escolher a opção examinar, você recebe +d4 no teste. Esse bônus aumenta em um passo por patamar (+d6 no patamar veterano, +d8 no elite e +d10 no patamar lenda).
 
-**Estudante**: Empenho:  
-Você pode gastar 1 PD pra aumentar um atributo em um passo pra um único teste. **Aprimorado**: Você pode gastar 3 PD pra aumentar tanto o seu dado de atributo quanto o de perícia em um passo por um único teste.
+**PERITO**
+Você é o melhor em uma função específica.
+Escolha uma perícia. Essa perícia aumenta para d8 (essa é uma exceção ao limite de passos de perícia por patamar). No patamar veterano, a perícia aumenta para d10 e, no elite, para D12. Por fim, no patamar lenda, você recebe um bônus de +1 nessa perícia, que não conta para o limite de bônus numérico (ou seja, com essa perícia, você pode ter um bônus máximo de +3).
 
-**Explorador**: Instinto de sobrevivência:  
-Você recebe um aumento de passo em todos os seus testes caso esteja com menos da metade da sua vida. **Aprimorado**: Você passa a receber dois aumentos de passo sob essas condições.
+**RESOLUTO**
+Você é o último a se dobrar em situações de desespero.
+Você recebe +3 pontos de determinação por patamar. Ou seja, +3 PD no patamar iniciante, +6 PD no veterano, +9 PD no elite e +12 PD no patamar lenda.
 
-**Ferreiro**: O segredo do aço:  
-Você sabe usar equipamentos marciais. Além disso, se estiver usando um item que forneça pontos de armadura, o item fornece um ponto de armadura adicional. **Aprimorado**: o bônus de PA se torna \+2.
+**ROBUSTO**
+Seu corpo resiste a ferimentos que matariam outras pessoas.
+Você recebe +3 pontos de vida por patamar. Ou seja, +3 PV no patamar iniciante, +6 PV no veterano, +9 PV no elite e +12 PV no patamar lenda.
 
-**Guerreiro**: Golpe pesado:  
-Você tem uma aptidão nata pra porradaria. Você recebe proficiência e \+2 em dano com armas corpo-a-corpo marciais. **Aprimorado**: Você recebe \+4 de dano com armas de fogo.
+**TALENTOSO**
+As pessoas se admiram com sua desenvoltura em uma atividade específica.
+Você recebe um poder geral à sua escolha. Veja o Capítulo 2. No patamar elite, você recebe um segundo poder geral à sua escolha.
 
-**Hacker**: Quebrar códigos:  
-Você pode gastar 3 PD pra receber \+1d8 em qualquer teste que envolva tecnologia ou sistemas. Além disso, sempre que fizer um hack técnico, você considera o seu resultado como sendo uma categoria de dificuldade abaixo do normal. **Aprimorado**: O bônus aumenta pra 1d12.
+### Perfil e vocação
 
-**Herborista**: Arsenal de herborista:  
-Você possui uma pequena bolsa contendo preparados medicinais feitos com ervas, óleos e mel. Para usar o item, escolha um alvo e gaste uma ação. Cada item é de uso único.  
-**– Tônico de urtiga-feroz:** Uma mistura viscosa de sabor amargo, capaz de fortalecer quem a consome. O alvo recebe aumento de passo no atributo Físico por uma cena.  
-**– Bálsamo de confrei:** Uma pasta grossa e mal-cheirosa feita para passar nos ferimentos. O alvo recupera 2d4 PV (se for outro ser, ele precisa ficar parado nesta rodada).  
-**– Pote de vespas:** Um pote quebradiço contendo vespas furiosas. Faça um teste de Sobrevivência para fazer um ataque à distância, com dano RA+1. Se o alvo sobreviver, perde sua próxima ação espantando as vespas.  
-**Aprimorado**: aumenta um passo de dado do bônus do tônico e dos dados de cura do bálsamo. O dano do pote de vespas se torna RA+3.
+Seu perfil define como você age. A vocação, aquilo no que é melhor. Juntos, indicam como você lidará com os desafios que surgem.
 
-**Infiltrador**: Sorrateiro:  
-Quando faz um teste de crime ou furtividade, você pode gastar 3 PD pra receber \+1d8 nesse teste. **Aprimorado**: o dado bônus se torna 1d12.
+Diferentes combinações geram diferentes abordagens. Por exemplo, todos perfis marciais são bons em combate, mas como cada um luta varia. O executor golpeia o inimigo de diversas formas, até encontrar a mais eficaz; o analista, observa o inimigo a procura de um ponto fraco, para então dar um golpe certeiro; por fim, o vigilante está sempre atento a brechas no combate para transformar erros em acertos. De forma similar, na vocação mentor, um executor dá palpites ininterruptamente, até acertar; um analista pondera, para então dar um conselho preciso; e um vigilante está sempre pronto para corrigir erros no último instante e evitar um acidente.
 
-**Inquebrável**: Eu sempre volto:  
-Você recebe \+1d8 em testes de lesão e trauma. **Aprimorado**: o bônus se torna \+1d12.
-
-**Lutador**: Mão pesada:  
-Seus ataques desarmados causam RA+1 de dano. **Aprimorado**: Seus ataques desarmados causam RA+3 de dano.
-
-**Magnata**/Aristocrata: Herança:  
-Sua categoria de riqueza aumenta em 1\. **Aprimorado**: Sua categoria de riqueza passa a ser aumentada em 2\.
-
-**Médico**: Técnica medicinal:  
-Sempre que usa um efeito de cura, você cura \+3 de vida. **Aprimorado**: Você aprende a improvisar tratamentos médicos com poucos recursos. Você pode gastar uma ação e 2 PD para curar um aliado. Faça um teste de Medicina (DT 7). Se passar, você cura PV do aliado iguais à RA do teste. Você só pode usar este poder em um mesmo alvo uma vez por cena.
-
-**Militar**: Para bellum:  
-Você recebe proficiência e \+2 em dano com armas de fogo. **Aprimorado**: Você recebe \+4 de dano com armas de fogo.
-
-**Ocultista**: Escolhido pelo outro lado:  
-Você começa com uma habilidade paranormal ou ritual à sua escolha. **Aprimorado**: Você recebe a versão de Afinidade da habilidade que escolheu, mesmo que não tenha afinidade com o elemento da habilidade.
-
-**Operário**: Ferramentas do trabalho:  
-Com toda a sua experiência com ferramentas de trabalho, você aprendeu a como desferir impactos poderosos em pontos específicos de objetos. Talvez, com certo treinamento, você possa fazer o mesmo com as criaturas do outro lado. Você recebe proficiência com armas corpo-a-corpo marciais e quando ataca com uma dessas armas pode gastar 2 PD pra receber \+1d6 no teste. **Aprimorado**: Além do normal, você pode gastar 4 PD pra receber \+1d10 no teste.
-
-**Policial**: Linha de tiro:  
-Você recebe proficiência com armas de fogo e pode gastar 2 PD pra receber \+1d6 no teste. **Aprimorado**:Além do normal, você pode gastar 4 PD pra receber \+1d10 no teste.
-
-**Professor**: Mentoria:  
-Quando você ajuda um personagem, você pode fazer um teste da perícia que escolheu com dt 7\. Se passar, o personagem que você ajudou pode substituir o valor de um dos dados que rolou pela sua RA. **Aprimorado**: Você não precisa passar na DT pro seu aliado poder substituir o valor do dado.
-
-**Religioso**: Palavras de fé:  
-Sua fé  fervilhante tem o poder de inspirar qualquer um que esteja do seu lado, mesmo aqueles descrentes. Você pode gastar uma ação e 3 PD pra realizar um discurso inspirador. Faça um teste de Aptidão (religião) (DT 7). Se passar, todos os seus aliados que possam te ouvir em alcance curto recebem PD temporários igual à RA do teste até o fim da cena. **Aprimorado**: Sempre que você usar um efeito que cure PD ou que fornece PD temporários, você adiciona \+3 ao valor da cura. 
-
-**Resoluto**: Resolução implacável:  
-Você é firme em seus propósitos e recebe \+6 PD máximos adicionais. **Aprimorado**: O bônus aumenta pra \+12.
-
-**Talentoso**: Talento:  
-Ao invés de receber uma habilidade de vocação, você começa com uma habilidade de perfil. **Aprimorado**: você expande seus horizontes e recebe uma habilidade de um perfil que não é o seu.
-
-**Teórico da conspiração**: Eu já sabia\!:  
-Você já estudou todos esses fenômenos paranormais\! Sempre que sofrer dano emocional de um efeito paranormal, você diminui um passo do dado de dano. **Aprimorado**: Você considera o seu NEX como sendo 20% maior para calcular imunidade à presença perturbadora. 
-
-**Trambiqueiro**: Impostor:  
-Você pode até não saber o que tá fazendo, mas sabe muito bem fingir que sabe, e é isso que importa. Você pode gastar 2 PD pra substituir a perícia de qualquer teste por Enganação, sem trocar o atributo base. **Aprimorado**: Além do normal, quando usar essa habilidade, você também pode trocar o atributo base do teste por Emoção.
+Você não é obrigado a agir conforme seu perfil e vocação, Contudo, a combinação qual comportamento é o mais confortável para você.

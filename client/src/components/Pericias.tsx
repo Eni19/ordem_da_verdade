@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import anime from 'animejs';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PERICIA_DICE } from '@/utils/dice';
+import { dadosPermitidos } from '@/utils/nivel';
+import type { PeritoEfeito } from '@/utils/vocacoes';
 import { findPericiaDefinition, findPericiaField, type PericiaAttribute } from '@/data/pericias';
 import RelationsSection from './RelationsSection';
 import { ARTE_RELACOES, mascara } from './RelationsArt';
@@ -22,7 +24,10 @@ interface Pericia {
 }
 
 interface PericiasProps {
+  /** Já com o dado do Perito aplicado. */
   pericias: Pericia[];
+  dadoMax: number; // limite do patamar
+  perito: PeritoEfeito | null;
   onSetTraining: (id: string, training: number) => void;
   onSetField: (id: string, field: string | undefined) => void;
   onRollPericia: (id: string, attribute: AttributeKey, bonusDiceSides?: number[]) => void;
@@ -59,13 +64,10 @@ interface PendingPericiaRoll {
 const BONUS_DICE = [4, 6, 8, 10, 12] as const;
 const MAX_BONUS_DICE = 4;
 
-const TRAINING_OPTIONS: Array<{ value: number; label: string }> = PERICIA_DICE.map((die) => ({
-  value: die,
-  label: `1d${die}`, // d4 = sem treino (o nome da perícia fica apagado)
-}));
-
 function PericiaRow({
   pericia,
+  dadoMax,
+  perito,
   pendingRoll,
   setPendingRoll,
   isAffected,
@@ -77,6 +79,9 @@ function PericiaRow({
   onRollPericia,
 }: {
   pericia: Pericia;
+  dadoMax: number;
+  /** Esta é a perícia do Perito: o dado vem da vocação e não se escolhe aqui. */
+  perito: PeritoEfeito | null;
   pendingRoll: PendingPericiaRoll | null;
   setPendingRoll: React.Dispatch<React.SetStateAction<PendingPericiaRoll | null>>;
   isAffected: boolean;
@@ -159,12 +164,15 @@ function PericiaRow({
           <select
             value={pericia.training}
             onChange={(e) => onSetTraining(pericia.id, Number(e.target.value))}
+            disabled={!!perito}
+            title={perito ? 'Dado da vocação Perito, conforme o patamar' : undefined}
             aria-label={`Treino de ${pericia.name}`}
-            className="w-full bg-transparent h-full outline-none"
+            className={`w-full bg-transparent h-full outline-none ${perito ? 'appearance-none font-bold' : ''}`}
           >
-            {TRAINING_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value} className="bg-black text-primary">
-                {option.label}
+            {/* d4 = sem treino (o nome da perícia fica apagado) */}
+            {dadosPermitidos(PERICIA_DICE, dadoMax, pericia.training).map((die) => (
+              <option key={die} value={die} className="bg-black text-primary">
+                {`1d${die}${perito?.bonus ? `+${perito.bonus}` : ''}`}
               </option>
             ))}
           </select>
@@ -261,6 +269,8 @@ function PericiaRow({
 
 export default function Pericias({
   pericias,
+  dadoMax,
+  perito,
   onSetTraining,
   onSetField,
   onRollPericia,
@@ -440,6 +450,8 @@ export default function Pericias({
                   <PericiaRow
                     key={pericia.id}
                     pericia={pericia}
+                    dadoMax={dadoMax}
+                    perito={perito?.periciaId === pericia.id ? perito : null}
                     pendingRoll={pendingRoll}
                     setPendingRoll={setPendingRoll}
                     isAffected={false}
