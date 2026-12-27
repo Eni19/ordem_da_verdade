@@ -72,6 +72,7 @@ import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
 import { normalizeNotebook } from '@/utils/notebook';
+import { normalizeRiqueza } from '@/utils/riqueza';
 import { normalizeNivel, patamarDoNivel } from '@/utils/nivel';
 import {
   comPerito,
@@ -83,6 +84,7 @@ import {
 } from '@/utils/vocacoes';
 import { NIVEL_MIN } from '@/data/patamares';
 import type { VocacaoId } from '@/data/vocacoes';
+import { CATEGORIA_INICIAL, type Preco } from '@/data/riqueza';
 import { subirPasso } from '@/utils/perseguicao';
 import { cenaNome, criarCena, normalizeCena, type Cena, type CenaTipo, type ResultadoTeste } from '@/utils/cena';
 import { normalizeRelacoes, tomarDadosPendentes, type Relacao } from '@/utils/relacoes';
@@ -170,6 +172,8 @@ interface InventoryItem {
   freePosition?: { x: number; y: number; angle: number };
   /** Deixado fora da mochila (zona "Fora da mochila" da mochila livre). */
   outsideBag?: boolean;
+  /** Preço preenchido pelo jogador (0 = nulo, 1–6 = I a VI); ausente = não preenchido. */
+  preco?: Preco;
 }
 
 interface DamageRollRequest {
@@ -282,6 +286,8 @@ interface CharacterData {
   inventoryMode?: 'livre' | 'grid';
   /** Caderno do investigador: anotações livres (até NOTEBOOK_MAX caracteres). */
   caderno: string;
+  /** Categoria de riqueza, 1 a 7 (utils/riqueza). */
+  riqueza: number;
   weapons: Weapon[];
   insanities: Insanity[];
   /** Relações com outras pessoas (utils/relacoes): grau, uso na missão e dado pendente. */
@@ -358,6 +364,7 @@ const createDefaultCharacter = (): CharacterData => ({
   sanityReserve: normalizeSanity(undefined),
   inventory: [],
   caderno: '',
+  riqueza: CATEGORIA_INICIAL,
   weapons: [],
   insanities: [],
   relacoes: [],
@@ -1640,6 +1647,7 @@ export default function CharacterSheet() {
       // os bolsos viraram o caderno: o que estava neles volta para a mochila
       inventory: Array.isArray(data.inventory) ? data.inventory.map((item: InventoryItem) => legacyVestToClothing(pocketItemToBag(dropLegacyItemArt(item)))) : base.inventory,
       caderno: normalizeNotebook(data.caderno),
+      riqueza: normalizeRiqueza(data.riqueza),
       mainContainer: normalizeMainContainer(data.mainContainer),
       inventoryMode: data.inventoryMode === 'grid' ? 'grid' : 'livre',
       weapons: Array.isArray(data.weapons)
@@ -1959,6 +1967,8 @@ export default function CharacterSheet() {
         onUpdateItem={handleUpdateInventoryItem}
         onUpdateMainContainer={(container) => setCharacter(prev => ({ ...prev, mainContainer: container }))}
         inventoryMode={character.inventoryMode ?? 'livre'}
+        riqueza={character.riqueza}
+        onChangeRiqueza={(nivel) => setCharacter((prev) => ({ ...prev, riqueza: nivel }))}
         notebook={character.caderno}
         onChangeNotebook={(text) => setCharacter((prev) => ({ ...prev, caderno: text }))}
         onChangeInventoryMode={(mode) => setCharacter(prev => ({ ...prev, inventoryMode: mode }))}

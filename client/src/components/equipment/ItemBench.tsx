@@ -5,6 +5,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import type { Weapon } from '@/utils/weapons';
 import type { WeaponSpecialTraitId } from '@/data/weapons';
+import { PRECOS, type Preco } from '@/data/riqueza';
 import WeaponForge, { type BenchStat } from './WeaponForge';
 
 export interface BenchItem {
@@ -15,6 +16,7 @@ export interface BenchItem {
   type: string;
   defenseBonus?: number;
   protectionType?: 'light' | 'heavy';
+  preco?: Preco;
 }
 
 interface Props {
@@ -25,6 +27,8 @@ interface Props {
   kicker: string;
   onRename: (name: string) => void;
   onDescribe: (description: string) => void;
+  /** Preço do item (undefined = deixar em branco). */
+  onPrice: (preco: Preco | undefined) => void;
   onChangeTraits: (specialTraits: WeaponSpecialTraitId[]) => void;
   onMoreOptions: () => void;
   /** Pede para excluir o item (a confirmação é do painel). */
@@ -32,7 +36,7 @@ interface Props {
   onClose: () => void;
 }
 
-export default function ItemBench({ item, weapon, art, kicker, onRename, onDescribe, onChangeTraits, onMoreOptions, onDelete, onClose }: Props) {
+export default function ItemBench({ item, weapon, art, kicker, onRename, onDescribe, onPrice, onChangeTraits, onMoreOptions, onDelete, onClose }: Props) {
   const stats: BenchStat[] | undefined =
     item?.type === 'protection'
       ? [
@@ -64,6 +68,28 @@ export default function ItemBench({ item, weapon, art, kicker, onRename, onDescr
             onChange={onChangeTraits}
             onBack={onClose}
             actions={
+              <>
+              <div className="flex items-center gap-3 border-b border-primary/30 px-3 py-2">
+                <span className="w-24 shrink-0 font-mono text-[10px] font-bold uppercase leading-tight tracking-wider text-white/60">
+                  Preço
+                  <span className="block text-primary">{PRECOS.find((p) => p.valor === item.preco)?.nome ?? 'em branco'}</span>
+                </span>
+                <div className="grid flex-1 grid-cols-7 border border-primary/40" role="group" aria-label="Preço do item">
+                  {PRECOS.map((p, i) => (
+                    <button
+                      key={p.valor}
+                      type="button"
+                      title={`${p.nome}: ${p.guia}`}
+                      aria-label={`Preço ${p.rotulo}, ${p.nome}`}
+                      aria-pressed={item.preco === p.valor}
+                      onClick={() => onPrice(item.preco === p.valor ? undefined : p.valor)}
+                      className={`eq-cmd min-h-0 py-2 ${item.preco === p.valor ? 'eq-cmd-hot' : ''} ${i ? 'border-l border-primary/30' : ''}`}
+                    >
+                      {p.rotulo}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid grid-cols-[1fr_1fr_auto]">
                 <button type="button" className="eq-cmd eq-cmd-hot" onClick={onClose}>
                   Pronto
@@ -78,6 +104,7 @@ export default function ItemBench({ item, weapon, art, kicker, onRename, onDescr
                   <small>item</small>
                 </button>
               </div>
+              </>
             }
           />
         )}

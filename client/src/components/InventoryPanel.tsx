@@ -13,6 +13,7 @@ import ItemCatalog from './equipment/ItemCatalog';
 import { toast } from 'sonner';
 import { catalogToInventoryItem, catalogToWeaponData, findFreeSpot } from '@/utils/items';
 import FreeBag from './equipment/FreeBag';
+import WealthPanel from './equipment/WealthPanel';
 import NotebookPanel from './equipment/NotebookPanel';
 import type { WeaponSpecialTraitId } from '@/data/weapons';
 import { OUTSIDE_BAG_BLOCK, WORN_SLOTS, slotDropBlocker, weaponsInHands, type BodySlot, type WornSlot } from '@/utils/equipment';
@@ -44,6 +45,9 @@ interface InventoryPanelProps {
   onUpdateMainContainer?: (container: MainContainer) => void;
   inventoryMode?: 'livre' | 'grid';
   onChangeInventoryMode?: (mode: 'livre' | 'grid') => void;
+  /** Categoria de riqueza (1 a 7), ajustada à mão. */
+  riqueza: number;
+  onChangeRiqueza: (nivel: number) => void;
   /** Caderno do investigador (substitui os bolsos): texto livre da ficha. */
   notebook: string;
   onChangeNotebook: (text: string) => void;
@@ -133,6 +137,8 @@ export default function InventoryPanel({
   onUpdateMainContainer,
   inventoryMode = 'livre',
   onChangeInventoryMode,
+  riqueza,
+  onChangeRiqueza,
   notebook,
   onChangeNotebook,
   onDeleteItem,
@@ -572,6 +578,8 @@ export default function InventoryPanel({
                   <NotebookPanel ref={notebookRef} value={notebook} onChange={onChangeNotebook} />
                 )}
               </section>
+
+              <WealthPanel riqueza={riqueza} onChange={onChangeRiqueza} items={inventory} />
             </div>
           </ScrollArea>
         )}
@@ -611,6 +619,7 @@ export default function InventoryPanel({
                 if (weapon) onUpdateWeapon(benchItemId, 'name', name);
                 onUpdateItem(benchItemId, 'name', name);
               }}
+              onPrice={(preco) => benchItemId && onUpdateItem(benchItemId, 'preco', preco)}
               onDescribe={(d) => benchItemId && onUpdateItem(benchItemId, 'description', d)}
               onChangeTraits={(traits) => benchItemId && onUpdateWeapon(benchItemId, 'specialTraits', traits)}
               onMoreOptions={() => {

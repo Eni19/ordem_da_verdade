@@ -5,7 +5,25 @@
 
 ## Resumo para implementação
 
-- **Riqueza**: categoria 1 + 1 por patamar acima de Iniciante. **Espaços de compra = 2 × riqueza.** Itens comuns custam 0; equipamento 1–3; cada traço especial +1.
+- **Riqueza e espaços de compra**: vale a **regra do autor** abaixo, não a do texto original (categoria 1 + patamar, 2 × riqueza pontos).
+
+### Riqueza (fonte: autor, 2026-12-26, vigente)
+
+Sete categorias; o personagem começa na 2. Cada uma dá espaços separados por preço:
+
+| Categoria | I | II | III | IV | V | VI |
+|---|---|---|---|---|---|---|
+| 1. Pé-rapado | 2 | — | — | — | — | — |
+| 2. Humilde (inicial) | 4 | 2 | — | — | — | — |
+| 3. Classe média | 6 | 3 | 1 | — | — | — |
+| 4. Confortável | 8 | 3 | 2 | 1 | — | — |
+| 5. Abastado | 10 | 3 | 3 | 2 | 1 | — |
+| 6. Rico | ∞ | 3 | 3 | 3 | 2 | 1 |
+| 7. Magnata | ∞ | 3 | 3 | 3 | 3 | 2 |
+
+- **Preços**: 0 nulo (sem limite, não ocupa espaço), I acessível, II elevado, III luxo, IV prestígio, V ultraexclusivo, VI inestimável.
+- Um espaço serve para um item de preço **igual ou menor**.
+- Os espaços valem por missão: a seleção pode ser trocada no início, e o que sobrar pode ser gasto durante o jogo. O que dá para carregar também limita.
 - **Inventário**: carrega itens = valor de Físico; acima disso sobrecarregado (−1 passo em Físico); máximo absoluto = 2 × Físico. Arma Grande conta como 2 itens.
 - **Armas**: simples/marciais × corpo a corpo/distância; cada uma tem custo, **bônus de dano (somado à RA)** e traços. Tabelas abaixo.
 - **Armaduras**: dão **pontos de armadura (PA)**; gastar 1 PA (ação livre) reduz um dano em 10. Consertar no interlúdio recupera os PA.
@@ -15,7 +33,8 @@
 
 - **Armas: implementadas** (2026-12-11, `utils/weapons.ts` + `data/weapons.ts`): catálogo das quatro tabelas, dano = RA + bônus, custo base + traços especiais, alcance e Dado de Munição por arma (−/+, fim de cena, novo pacote). O crítico continua no d20 de presságio e não muda o dano (decisão do autor).
 - O inventário continua o grid estilo Tetris (decisão do autor), agora **sem sobrecarga**. O limite de itens por Físico não foi implementado.
-- Faltam: riqueza e espaços de compra (o custo da arma aparece, mas não é descontado de nada), armaduras com pontos de armadura (a proteção continua leve/pesada com bônus na Evasão), utensílios/vestimentas, kit médico e granadas.
+- **Riqueza: implementada como guia** (2026-12-26, `utils/riqueza.ts` + `data/riqueza.ts`): categoria ajustada à mão, espaços por preço e preço de cada item **preenchido pelo jogador** (`preco`, na bancada do item). Passar dos espaços só gera aviso. Os itens do catálogo não têm preço (virá com o catálogo completo) e não há controle de missão (a mesa cuida). O custo antigo das armas (base + aprimoramentos) continua na bancada, separado do preço.
+- Faltam: armaduras com pontos de armadura (a proteção continua leve/pesada com bônus na Evasão), utensílios/vestimentas, kit médico e granadas.
 
 ---
 

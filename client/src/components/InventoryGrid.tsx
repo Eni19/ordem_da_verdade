@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import anime from 'animejs';
 import { clearSlotMarks, equipSlotAt, markSlots, useEdgeAutoScroll } from './equipment/dragToSlot';
+import type { Preco } from '@/data/riqueza';
 
 export interface InventoryItem {
   id: string;
@@ -27,6 +28,8 @@ export interface InventoryItem {
   freePosition?: { x: number; y: number; angle: number };
   /** Deixado fora da mochila (zona "Fora da mochila" da mochila livre). */
   outsideBag?: boolean;
+  /** Preço preenchido pelo jogador (0 = nulo, 1–6 = I a VI); ausente = não preenchido. */
+  preco?: Preco;
 }
 
 interface InventoryGridProps {

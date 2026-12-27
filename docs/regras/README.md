@@ -24,7 +24,7 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 | [03-niveis-e-progressao](engenharia-reversa/03-niveis-e-progressao.md) | **autor** (patamares) e engenharia reversa (resto) | Nível 1–10, patamares, treinamento | Nível, patamar e limites de dado **sim**; o resto não |
 | [04-perfis-psicologicos](engenharia-reversa/04-perfis-psicologicos.md) | engenharia reversa | Executor, Analista, Vigilante | **Sim** |
 | [05-vocacoes](engenharia-reversa/05-vocacoes.md) | **autor** | As 10 vocações (talento inato) com valores por patamar; não confundir com ocupação (substitui as 30 da engenharia reversa) | **Sim** (só o Perito é automático; as outras, à mão) |
-| [06-equipamento-e-riqueza](engenharia-reversa/06-equipamento-e-riqueza.md) | engenharia reversa | Riqueza, compra, armas, armaduras, itens | Armas **sim**; grid sem sobrecarga; faltam riqueza, armaduras e itens gerais |
+| [06-equipamento-e-riqueza](engenharia-reversa/06-equipamento-e-riqueza.md) | engenharia reversa | Riqueza (regra do **autor**), compra, armas, armaduras, itens | Armas e riqueza **sim** (preço dos itens preenchido pelo jogador); grid sem sobrecarga; faltam armaduras e itens gerais |
 | [07-tracos-de-equipamento](engenharia-reversa/07-tracos-de-equipamento.md) | engenharia reversa | Traços normais e especiais | Traços de arma **sim**; de armadura não |
 | [08-regras-adicionais](engenharia-reversa/08-regras-adicionais.md) | engenharia reversa | Duas armas, interlúdios | Não |
 | [09-paranormal-e-nex](engenharia-reversa/09-paranormal-e-nex.md) | engenharia reversa | NEX e o que ele concede | Não |
@@ -69,6 +69,7 @@ Não "corrija" nenhuma delas por conta própria (regra do `AGENTS.md`): pergunte
 | Dano de arma | RA + bônus fixo da arma | **Resolvido (2026-12-11):** RA + bônus. RA = maior dado do teste (sem o d20); crítico pelo d20 de presságio, sem efeito no dano |
 | Armadura | Pontos de armadura (−10 de dano por ponto) | Proteção leve/pesada que entra na Evasão |
 | Inventário | Nº de itens = valor de Físico; sobrecarga = −1 passo em Físico | Grid estilo Tetris (mantido pelo autor); sobrecarga retirada em 2026-12-11 |
+| Riqueza | Categoria 1 + patamar; 2 × riqueza pontos de compra | **Resolvido (2026-12-26):** regra do autor, 7 categorias com espaços por preço (I a VI) |
 | Rituais | Pontuação alvo, teste de Ocultismo por fase | Mão de poker, círculo |
 | Ferimentos | "Testes de lesão/trauma" e tabelas de lesões (não descritas no livro) | Só Teste de Lesão ao chegar a 0 PV. Ferimentos (marcos, Dado de Ferimento, Marca 4) retirados em 2026-12-10 |
 | Insanidade (`13-insanidade`, autor) | Reserva de dados apostados, 6 graus (d4 → d20), Trauma ao zerar PD, Forçar o Limite, Ruptura | Reserva, graus, teste de sanidade (comparação de cabeça), um Pavor por cena, Forçar o Limite, Ruptura, descanso e fim da investigação. Falta: teste de Trauma e Tabela de Traumas |

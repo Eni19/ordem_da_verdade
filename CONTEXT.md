@@ -107,6 +107,12 @@ Retirada da ficha em 2026-12-10 (pedido do autor): sem contador, sem tabela de u
 - **Perseguição** (`utils/perseguicao.ts`, `cena.fuga`): **dados de fôlego** (d6) pelo atributo Físico (d4 = 2 … d12 = 6, d20 = 7), gastos como bônus ao avançar. O jogador diz se deu certo e soma a RA (ou a RB, se falhou) aos **pontos de avanço (PA)**. Esforço extra: +1 passo e −1d4 PV, um d4 a mais a cada uso. Perícia que não seja Atletismo vale uma vez por cena.
 - O `DiceRoller` avisa os dados do teste parado na tela por `onTestResult` (de novo, com o mesmo id, se um dado for rerrolado).
 
+### Riqueza
+Regra do autor em `docs/regras/engenharia-reversa/06-equipamento-e-riqueza.md`; código em `utils/riqueza.ts` + `data/riqueza.ts`, tela em `equipment/WealthPanel.tsx` (abaixo do inventário).
+- **Categoria de riqueza** (campo `riqueza`, 1 a 7, começa em 2): ajuste manual. Define os **espaços de compra** de cada preço (I a VI).
+- **Preço** (campo `preco` do item: 0 = nulo, 1–6 = I a VI, ausente = em branco): o jogador preenche na bancada do item. Cada item ocupa o menor espaço livre de preço igual ou maior (`distribuirEspacos`).
+- É só um **guia**: passar dos espaços avisa, não impede. Sem preços no catálogo e sem "nova missão" (decisão do autor).
+
 ### Inventário (grid estilo Tetris)
 Itens têm `shape` (matriz booleana até 5×5), `rotation`, `containerId` (`main`, `unassigned` ou id de mochila; `pocket` é legado e vira `main` ao carregar) e `position`. O contêiner principal (`mainContainer`) define as linhas (bolsos 2 … mala cargueira 8); o degrau de Físico define as colunas (4–8). **Sem sobrecarga** desde 2026-12-11 (pedido do autor): o grid tem só as colunas do Físico; item de ficha antiga que estava na antiga zona de sobrecarga alarga o grid até ele, sem penalidade. Tipos: `common`, `dead_weight`, `backpack`, `quick_draw`, `weapon`, `protection`. Armas do inventário são espelhadas em `weapons`.
 
@@ -183,6 +189,7 @@ CharacterData {
   sanityReserve: { grade, dice: {lados: qtd}, forcedLimitThisScene, ruptured };  // (sanityDie: legado, vira o grau)
   inventory: InventoryItem[];  mainContainer?: 'bolsos'|'mochila_simples'|'mochila_tatica'|'mala';  // 'mochila_militar' antiga vira 'mala' ao carregar
   caderno: string;                                                    // caderno do investigador: anotações livres, até 4000 caracteres e 100 linhas (sem o campo: '')
+  riqueza: number;                                                    // categoria de riqueza, 1–7 (sem o campo: 2)
   weapons: Weapon[];
   insanities: { id, name, description, type, compulsoes? }[];
   relacoes: { id, nome, grau /* 1–4 */, dadoPendente? /* faces */ }[];  // normalizeRelacoes ao carregar (sem o campo: []; `usada` antigo sai)
