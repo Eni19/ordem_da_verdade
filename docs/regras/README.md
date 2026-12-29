@@ -70,6 +70,7 @@ Não "corrija" nenhuma delas por conta própria (regra do `AGENTS.md`): pergunte
 | Armadura | Pontos de armadura (−10 de dano por ponto) | **Resolvido (2026-12-29):** pontos de armadura, com coletes, roupas e escudos táticos; Evasão removida |
 | Inventário | Nº de itens = valor de Físico; sobrecarga = −1 passo em Físico | Grid estilo Tetris (mantido pelo autor); sobrecarga retirada em 2026-12-11 |
 | Riqueza | Categoria 1 + patamar; 2 × riqueza pontos de compra | **Resolvido (2026-12-26):** regra do autor, 7 categorias com espaços por preço (I a VI) |
+| Ímpeto (Executor) | −3 espaços também dão uma ação extra | **Resolvido (2026-12-29):** sem a ação extra (forte demais, pedido do autor) |
 | Rituais | Pontuação alvo, teste de Ocultismo por fase | Mão de poker, círculo |
 | Ferimentos | "Testes de lesão/trauma" e tabelas de lesões (não descritas no livro) | Só Teste de Lesão ao chegar a 0 PV. Ferimentos (marcos, Dado de Ferimento, Marca 4) retirados em 2026-12-10 |
 | Insanidade (`13-insanidade`, autor) | Reserva de dados apostados, 6 graus (d4 → d20), Trauma ao zerar PD, Forçar o Limite, Ruptura | Reserva, graus, teste de sanidade (comparação de cabeça), um Pavor por cena, Forçar o Limite, Ruptura, descanso e fim da investigação. Falta: teste de Trauma e Tabela de Traumas |

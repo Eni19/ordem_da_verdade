@@ -176,7 +176,7 @@ export function impetoDiceOptions(rank: AbilityRank | null): Array<{ cost: numbe
     : [{ cost: 1, sides: 4 }];
 }
 
-export const IMPETO_BIG_COST = 3; // aumento de atributo / ação extra
+export const IMPETO_BIG_COST = 3; // aumento de atributo
 
 /** −3 ímpeto: +1 passo em um atributo até o fim da cena. */
 export function boostAttributeForScene(state: ProfileState, attribute: ProfileAttribute): ProfileState | null {

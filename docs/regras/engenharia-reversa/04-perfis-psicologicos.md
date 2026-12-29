@@ -5,7 +5,7 @@
 
 ## Resumo para implementação
 
-- **Executor — Ímpeto**: barra 3/5/7; falha preenche 1 (2 no Máximo); −1 → +1d4, −2 → +1d8 (Aprimorado), −3 → +1 passo de atributo na cena, −3 → ação extra; esvazia no fim da cena.
+- **Executor — Ímpeto**: barra 3/5/7; falha preenche 1 (2 no Máximo); −1 → +1d4, −2 → +1d8 (Aprimorado), −3 → +1 passo de atributo na cena; esvazia no fim da cena. O gasto de −3 por uma **ação extra foi retirado pelo autor** (2026-12-29); o texto original abaixo ainda o traz.
 - **Analista — Análise**: ação → 2/3/4 marcadores, máx. 4/6/8; após rolar, cada marcador muda um dado em ±1; perde no fim da cena.
 - **Vigilante — Prontidão**: 1×/rodada, 2 PD para re-rolar um dado (não 1) de um teste seu ou de outro em alcance curto; Aprimorado: vários dados; Máximo: pode re-rolar 1. Também pode agir em fases posteriores no combate.
 - Cada perfil tem 8 habilidades com versão Aprimorada.

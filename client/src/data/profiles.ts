@@ -43,11 +43,11 @@ const executorCore: ProfileAbility = {
   core: true,
   cost: 'Espaços de ímpeto',
   base:
-    'Você tem uma barra de ímpeto com 3 espaços. Sempre que falha em um teste, preenche 1 espaço. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n−3: +1 passo em um atributo até o fim da cena.\n−3: uma ação extra, em cenas de conflito.',
+    'Você tem uma barra de ímpeto com 3 espaços. Sempre que falha em um teste, preenche 1 espaço. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n−3: +1 passo em um atributo até o fim da cena.',
   aprimorado:
-    'Você tem uma barra de ímpeto com *5 espaços*. Sempre que falha em um teste, preenche 1 espaço. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n*−2: +1d8 em um teste.*\n−3: +1 passo em um atributo até o fim da cena.\n−3: uma ação extra, em cenas de conflito.',
+    'Você tem uma barra de ímpeto com *5 espaços*. Sempre que falha em um teste, preenche 1 espaço. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n*−2: +1d8 em um teste.*\n−3: +1 passo em um atributo até o fim da cena.',
   maximo:
-    'Você tem uma barra de ímpeto com *7 espaços*. Sempre que falha em um teste, preenche *2 espaços*. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n−2: +1d8 em um teste.\n−3: +1 passo em um atributo até o fim da cena.\n−3: uma ação extra, em cenas de conflito.',
+    'Você tem uma barra de ímpeto com *7 espaços*. Sempre que falha em um teste, preenche *2 espaços*. No fim da cena, a barra se esvazia.\n\nApague espaços para receber:\n−1: +1d4 em um teste.\n−2: +1d8 em um teste.\n−3: +1 passo em um atributo até o fim da cena.',
   automation: 'Os gastos ficam no cérebro; depois de um teste, toque em "Falhou" para preencher.',
 };
 

@@ -120,17 +120,6 @@ export function useProfileActions({ profile, coreRank, skills, pd, pv, onChange,
           opensBoost: true,
           onSelect: () => {},
         },
-        {
-          id: 'extra',
-          label: 'Ação extra',
-          cost: `−${IMPETO_BIG_COST}`,
-          hint: 'Apaga 3 espaços: uma ação extra em cena de conflito',
-          disabled: profile.impeto < IMPETO_BIG_COST,
-          onSelect: () => {
-            const spent = spendImpeto(profile, IMPETO_BIG_COST);
-            if (spent) onChange(spent);
-          },
-        },
       ];
       const barraCheia = profile.impeto >= capacity;
       list.push(
