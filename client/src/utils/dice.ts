@@ -19,7 +19,7 @@ const nearestIndex = (scale: readonly number[], die: number): number => {
 };
 
 // Degrau do dado na escala (d4 = 0 ... d20 = 5). Usado por regras derivadas
-// que antes liam o valor numérico 0-5 (Evasão, mochila, mão de cartas).
+// que antes liam o valor numérico 0-5 (mochila, mão de cartas).
 export function getAttributeStep(die: number): number {
   return nearestIndex(ATTRIBUTE_DICE, die);
 }

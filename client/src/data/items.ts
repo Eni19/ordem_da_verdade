@@ -2,9 +2,9 @@
 // Cada item tem uma arte de recorte de papel em public/itens/<categoria>/<id>.webp, gerada
 // por `pnpm itens:arte` a partir de assets/itens/<categoria>/<id>.png (ver docs/itens.md).
 //
-// Por enquanto os itens só têm nome, arte, descrição e tamanho no grid. Armas e proteção
-// trazem valores iniciais (editáveis na ficha) para a lógica de armas funcionar; os demais
-// efeitos de cada item ainda não existem.
+// Por enquanto os itens só têm nome, arte, descrição e tamanho no grid. Armas e proteções
+// trazem os valores da regra (armas e pontos de armadura); os demais efeitos ainda não existem.
+import type { ArmorStats } from '@/utils/armor';
 import type { WeaponGroup, WeaponRange, WeaponReach, WeaponTraitId } from './weapons';
 
 export type ItemCategory =
@@ -59,8 +59,8 @@ export interface CatalogItem {
   weapon?: CatalogWeaponStats;
   /** Munição: representa o Dado de Munição na mochila (utils/ammo). */
   ammo?: boolean;
-  /** Proteção: vai para o slot de proteção (só uma por ficha). */
-  protection?: { defenseBonus: number; protectionType: 'light' | 'heavy' };
+  /** Proteção: pontos de armadura quando equipada no slot da sua parte (utils/armor). */
+  armor?: ArmorStats;
   /** Só visual: o recorte aparece maior no catálogo (armas compridas). */
   large?: boolean;
   /** Só visual: tamanho da arte na mochila livre em relação ao padrão 2×2 (armas compridas, galão…). */
@@ -127,12 +127,12 @@ export const ITEM_CATALOG: CatalogItem[] = [
   item('armas', 'caixa-de-municao', 'Caixa de munição', SIZE, 'Um pacote de munição.', { small: true, ammo: true }),
   item('armas', 'projetil', 'Projétil', SIZE, 'Uma bala solta.', { small: true, ammo: true }),
 
-  // proteção: vazia desde 2026-12-14 (o colete balístico virou vestimenta, pedido do autor); a aba some
+  // proteção: a aba fica vazia (e some); colete e roupas resistentes ficam em vestimentas, com `armor`
 
   // vestimentas
-  item('vestimentas', 'colete-balistico', 'Colete balístico', SIZE, 'Colete de placas por baixo da roupa.'),
-  item('vestimentas', 'jaqueta-de-couro', 'Jaqueta de couro', SIZE, 'Couro gasto, zíper pesado.'),
-  item('vestimentas', 'casaco-de-couro', 'Casaco de couro', SIZE, 'Casaco comprido para o frio.'),
+  item('vestimentas', 'colete-balistico', 'Colete balístico', SIZE, 'Colete de placas por baixo da roupa.', { armor: { part: 'corpo', points: 2, traits: ['barulhenta'] } }),
+  item('vestimentas', 'jaqueta-de-couro', 'Jaqueta de couro', SIZE, 'Couro gasto, zíper pesado.', { armor: { part: 'corpo', points: 1, traits: [] } }),
+  item('vestimentas', 'casaco-de-couro', 'Casaco de couro', SIZE, 'Casaco comprido para o frio.', { armor: { part: 'corpo', points: 1, traits: [] } }),
   item('vestimentas', 'jaqueta-surrada', 'Jaqueta surrada', SIZE, 'Já viu dias melhores.'),
   item('vestimentas', 'gorro-de-pele', 'Gorro de pele', SIZE, 'Abas para as orelhas.'),
   item('vestimentas', 'tenis', 'Tênis', SIZE, 'Par de tênis de cano alto.'),

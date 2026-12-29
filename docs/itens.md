@@ -9,7 +9,7 @@ Como o catálogo de itens funciona e como acrescentar um item novo com arte.
 | `assets/itens/<categoria>/<id>.png` | Arte **original** do item (PNG, WebP ou JPG; de preferência com fundo transparente). Não é servida ao navegador. |
 | `scripts/itens/recortar.py` | Gera o recorte de papel de cada arte original. |
 | `client/public/itens/<categoria>/<id>.webp` | Arte **gerada**: o item sobre um pedaço de papel rasgado, com sombra. É o que a ficha mostra. Não edite à mão; gere de novo. |
-| `client/src/data/items.ts` | O catálogo: nome, categoria, descrição, tamanho no grid e, para armas e proteção, os valores iniciais. |
+| `client/src/data/items.ts` | O catálogo: nome, categoria, descrição, tamanho no grid e, para armas e proteção, os valores da regra. |
 | `client/src/utils/items.ts` | Conversão de um item do catálogo para a ficha (item do inventário e arma). |
 | `client/src/components/equipment/ItemCatalog.tsx` | A tela do catálogo (botão "+ Adicionar" do inventário). |
 
@@ -40,7 +40,7 @@ A ordem das abas e o nome mostrado estão em `ITEM_CATEGORIES` (`data/items.ts`)
    - `shape` é a forma no grid: uma string por linha, `#` ocupa a célula e `.` fica vazia (`['##', '#.']` é um L).
    - **Arma:** passe `{ weapon: melee(grupo, custo, bônus, traços) }` ou `{ weapon: firearm(grupo, custo, bônus, alcance, traços) }`. Ao entrar no inventário vira uma arma da ficha com esses traços (a lógica de traços e traços especiais é a de `utils/weapons.ts`). `firearm` já acrescenta "Requer munição".
    - **Munição:** `{ ammo: true }`. O item passa a representar o Dado de Munição na mochila (`utils/ammo.ts`).
-   - **Proteção:** `{ protection: { defenseBonus, protectionType: 'light' | 'heavy' } }`. Só cabe uma por ficha.
+   - **Proteção:** `{ armor: { part: 'corpo' | 'cabeca' | 'escudo', points, traits } }`. Os pontos só contam com o item equipado no slot da parte (`utils/armor.ts`).
    - **Mochila:** `{ container: 'mochila_simples' | 'mochila_tatica' | 'mala' }`. Em vez de entrar no grid, troca a mochila principal.
 4. **Teste.** `pnpm test` confere que todo item do catálogo tem arte gerada, que toda arte original tem entrada no catálogo, que os ids são únicos e que as formas são retangulares.
 
@@ -64,4 +64,4 @@ Arrastar um item do grid para um slot do corpo equipa o item (regras em `client/
 
 - Efeitos dos itens (medicina, ocultismo, comunicação etc.): por enquanto são só nome, arte, descrição e tamanho.
 - Slots de vestimenta, ferramenta e acessório: são só visuais no painel.
-- Valores de armas e proteção do catálogo são iniciais e editáveis na ficha; não seguem uma tabela do livro.
+- Faltam artes de colete tático com placas, capacete balístico e escudo tático.

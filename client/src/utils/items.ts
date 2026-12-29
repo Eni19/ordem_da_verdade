@@ -6,13 +6,11 @@ import { defaultSkillForRange, type Weapon } from './weapons';
 export interface NewInventoryItemData {
   name: string;
   description: string;
-  type: 'common' | 'weapon' | 'protection';
+  type: 'common' | 'weapon';
   shape: boolean[][];
   icon: string;
   catalogId: string;
   containerId: 'main' | 'pocket';
-  defenseBonus?: number;
-  protectionType?: 'light' | 'heavy';
 }
 
 /** Dados do item novo; `destino` diz se vai para a mochila ou para os bolsos. */
@@ -20,12 +18,11 @@ export function catalogToInventoryItem(entry: CatalogItem, destino: 'main' | 'po
   return {
     name: entry.name,
     description: entry.description,
-    type: entry.weapon ? 'weapon' : entry.protection ? 'protection' : 'common',
+    type: entry.weapon ? 'weapon' : 'common',
     shape: parseItemShape(entry.shape),
     icon: itemArt(entry),
     catalogId: entry.id,
     containerId: destino,
-    ...(entry.protection ?? {}),
   };
 }
 

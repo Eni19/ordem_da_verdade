@@ -1,7 +1,9 @@
 // Edição de qualquer item do inventário na mesma bancada do catálogo. Arma: nome,
 // aprimoramentos (traços especiais), números, traços de fábrica e custo. Outros itens: nome,
-// descrição, tamanho e números (evasão da proteção). Excluir fica no rodapé; o resto (perícia,
+// descrição, tamanho e números (pontos de armadura). Excluir fica no rodapé; o resto (perícia,
 // efeito extra, notas, formato) fica em "Mais opções", no editor antigo do item.
+import { armorOf, type ArmorStats } from '@/utils/armor';
+import { armorBenchStats } from './armorStats';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import type { Weapon } from '@/utils/weapons';
 import type { WeaponSpecialTraitId } from '@/data/weapons';
@@ -14,8 +16,8 @@ export interface BenchItem {
   description: string;
   shape: boolean[][];
   type: string;
-  defenseBonus?: number;
-  protectionType?: 'light' | 'heavy';
+  catalogId?: string;
+  armor?: ArmorStats;
   preco?: Preco;
 }
 
@@ -39,13 +41,8 @@ interface Props {
 }
 
 export default function ItemBench({ item, weapon, art, kicker, ammo, onRename, onDescribe, onPrice, onChangeTraits, onMoreOptions, onDelete, onClose }: Props) {
-  const stats: BenchStat[] | undefined =
-    item?.type === 'protection'
-      ? [
-          { label: 'evasão', value: `+${item.defenseBonus ?? 0}`, big: true },
-          { label: 'tipo', value: item.protectionType === 'heavy' ? 'Pesada' : 'Leve' },
-        ]
-      : undefined;
+  const armor = item ? armorOf(item) : null;
+  const stats: BenchStat[] | undefined = armor ? armorBenchStats(armor) : undefined;
   return (
     <Dialog open={!!item} onOpenChange={(open) => !open && onClose()}>
       <DialogContent

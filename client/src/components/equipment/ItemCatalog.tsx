@@ -2,6 +2,7 @@
 // fundo escuro como um álbum de recortes. Tocar num item abre a bancada (WeaponForge), com os
 // detalhes e os botões de guardar. Os dados vêm de data/items.ts; a conversão para a ficha de utils/items.ts.
 import { useMemo, useState } from 'react';
+import { armorBenchStats } from './armorStats';
 import { AnimatePresence } from 'framer-motion';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ITEM_CATALOG, ITEM_CATEGORIES, itemArt, parseItemShape, type CatalogItem, type ItemCategory } from '@/data/items';
@@ -19,7 +20,6 @@ interface Props {
   onAdd: (entry: CatalogItem, destino: 'main', specialTraits?: WeaponSpecialTraitId[]) => boolean;
   onUseContainer: (container: MainContainer) => void;
   onBlankItem: () => void;
-  hasProtection: boolean;
   currentContainer: MainContainer;
   /** Antes da animação de guardar: o painel mostra o destino (aba certa, rolado até lá). */
   onStowStart?: (destino: 'main') => void;
@@ -38,7 +38,7 @@ function scatter(id: string, i: number) {
   return { '--sx': `${Math.round(Math.cos(a) * 340)}px`, '--sy': `${Math.round(Math.sin(a) * 260 + 80)}px`, '--sr': `${Math.round(tilt(id) * 6)}deg` };
 }
 
-export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, onBlankItem, hasProtection, currentContainer, onStowStart }: Props) {
+export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, onBlankItem, currentContainer, onStowStart }: Props) {
   const [category, setCategory] = useState<ItemCategory>('armas');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -100,12 +100,7 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
   };
 
   const benchStats = (it: CatalogItem): BenchStat[] | undefined => {
-    if (it.protection)
-      return [
-        { label: 'evasão', value: `+${it.protection.defenseBonus}`, big: true },
-        { label: 'tipo', value: it.protection.protectionType === 'heavy' ? 'Pesada' : 'Leve' },
-      ];
-    return undefined;
+    return it.armor ? armorBenchStats(it.armor) : undefined;
   };
 
   const benchActions = (it: CatalogItem) =>
@@ -124,10 +119,6 @@ export default function ItemCatalog({ isOpen, onClose, onAdd, onUseContainer, on
           <small>inventário</small>
         </button>
       </div>
-    ) : it.protection && hasProtection ? (
-      <p className="px-3 py-3 text-center font-mono text-[10px] uppercase tracking-[0.15em] text-white/60">
-        Já há uma proteção na ficha. Remova a atual para trocar.
-      </p>
     ) : (
       <div className="grid grid-cols-1">
         <button type="button" className="eq-cmd eq-cmd-hot" disabled={stowing} onClick={() => add('main')}>

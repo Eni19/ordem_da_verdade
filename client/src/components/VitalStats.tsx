@@ -6,6 +6,7 @@ import VitalityTracker, { type VitalityHandlers } from './VitalityTracker';
 import type { VitalityState } from '@/utils/vitality';
 import type { CenaTipo } from '@/utils/cena';
 import { SceneButton, ScenePicker } from './SceneButton';
+import ArmorPoints from './ArmorPoints';
 import BarraLevel, { useContagem } from './levelup/BarraLevel';
 import type { VidaNoLevel } from './levelup/useLevelUp';
 import { DISTRIBUICOES, type DistribuicaoId } from '@/utils/levelUp';
@@ -17,6 +18,9 @@ interface VitalStatsProps {
   nivel?: (VidaNoLevel & { atual: { pv: number; pd: number } }) | null;
   vitality: VitalityState;
   vitalityHandlers: VitalityHandlers;
+  /** Pontos de armadura das proteções equipadas. */
+  armor: { current: number; max: number };
+  onSpendArmor: () => void;
   sanity: { current: number; max: number };
   onSanityChange: (field: 'current' | 'max', value: number) => void;
   cenaAtual: CenaTipo | null;
@@ -29,6 +33,8 @@ export default function VitalStats({
   nivel,
   vitality: vitalidade,
   vitalityHandlers,
+  armor,
+  onSpendArmor,
   sanity: determinacao,
   onSanityChange,
   cenaAtual,
@@ -82,6 +88,7 @@ export default function VitalStats({
       <VitalityTracker
         vitality={vitality}
         {...vitalityHandlers}
+        armadura={armor.max > 0 ? <ArmorPoints {...armor} onSpend={onSpendArmor} /> : undefined}
         aside={contando ? undefined : <SceneButton atual={cenaAtual} onAbrir={() => setEscolhendoCena(true)} />}
         barra={
           nivel && (

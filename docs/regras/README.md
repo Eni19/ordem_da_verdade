@@ -24,8 +24,8 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 | [03-niveis-e-progressao](engenharia-reversa/03-niveis-e-progressao.md) | **autor** (patamares) e engenharia reversa (resto) | Nível 1–10, patamares, treinamento | **Sim** (criação guiada, level up, treinamento, desfazer) |
 | [04-perfis-psicologicos](engenharia-reversa/04-perfis-psicologicos.md) | engenharia reversa | Executor, Analista, Vigilante | **Sim** |
 | [05-vocacoes](engenharia-reversa/05-vocacoes.md) | **autor** | As 10 vocações (talento inato) com valores por patamar; não confundir com ocupação (substitui as 30 da engenharia reversa) | **Sim** (Perito, Robusto e Resoluto automáticos; as outras, à mão) |
-| [06-equipamento-e-riqueza](engenharia-reversa/06-equipamento-e-riqueza.md) | engenharia reversa | Riqueza (regra do **autor**), compra, armas, armaduras, itens | Armas e riqueza **sim** (preço dos itens preenchido pelo jogador); grid sem sobrecarga; faltam armaduras e itens gerais |
-| [07-tracos-de-equipamento](engenharia-reversa/07-tracos-de-equipamento.md) | engenharia reversa | Traços normais e especiais | Traços de arma **sim**; de armadura não |
+| [06-equipamento-e-riqueza](engenharia-reversa/06-equipamento-e-riqueza.md) | engenharia reversa | Riqueza (regra do **autor**), compra, armas, armaduras, itens | Armas e riqueza **sim** (preço dos itens preenchido pelo jogador); grid sem sobrecarga; pontos de armadura **sim**; faltam itens gerais |
+| [07-tracos-de-equipamento](engenharia-reversa/07-tracos-de-equipamento.md) | engenharia reversa | Traços normais e especiais | Traços de arma **sim**; de armadura só como lembrete |
 | [08-regras-adicionais](engenharia-reversa/08-regras-adicionais.md) | engenharia reversa | Duas armas, interlúdios | Não |
 | [09-paranormal-e-nex](engenharia-reversa/09-paranormal-e-nex.md) | engenharia reversa | NEX e o que ele concede | Não |
 | [10-habilidades-de-elemento](engenharia-reversa/10-habilidades-de-elemento.md) | engenharia reversa | Poderes de Sangue, Morte, Conhecimento, Energia | Lista livre |
@@ -67,7 +67,7 @@ Não "corrija" nenhuma delas por conta própria (regra do `AGENTS.md`): pergunte
 | Nome do atributo | Mente | `mental` (rótulo "Mental") |
 | Resultado do teste | Soma dos dados contra DT, RA/RB, crítico por dados iguais (*inferido*) | Soma + dado de interferência d20 (20 crítico, 1 desastre) |
 | Dano de arma | RA + bônus fixo da arma | **Resolvido (2026-12-11):** RA + bônus. RA = maior dado do teste (sem o d20); crítico pelo d20 de presságio, sem efeito no dano |
-| Armadura | Pontos de armadura (−10 de dano por ponto) | Proteção leve/pesada que entra na Evasão |
+| Armadura | Pontos de armadura (−10 de dano por ponto) | **Resolvido (2026-12-29):** pontos de armadura, com coletes, roupas e escudos táticos; Evasão removida |
 | Inventário | Nº de itens = valor de Físico; sobrecarga = −1 passo em Físico | Grid estilo Tetris (mantido pelo autor); sobrecarga retirada em 2026-12-11 |
 | Riqueza | Categoria 1 + patamar; 2 × riqueza pontos de compra | **Resolvido (2026-12-26):** regra do autor, 7 categorias com espaços por preço (I a VI) |
 | Rituais | Pontuação alvo, teste de Ocultismo por fase | Mão de poker, círculo |

@@ -66,8 +66,6 @@ interface InventoryPanelProps {
   /** Equipa a arma numa mão específica (arrastar para o slot). */
   onEquipWeaponInHand?: (weaponId: string, hand: 'mao1' | 'mao2') => void;
   onCloseMenu?: () => void;
-  /** Evasão total, mostrada no cabeçalho do cartão de equipamento. */
-  evasion?: number;
 }
 
 function DraggableContainer({ item, onPositionChange, children }: { item: InventoryItem, onPositionChange: (id: string, x: number, y: number) => void, children: React.ReactNode }) {
@@ -157,7 +155,6 @@ export default function InventoryPanel({
   onEquipWeaponInHand,
   onRollWeaponTest,
   onCloseMenu,
-  evasion = 0,
 }: InventoryPanelProps) {
   const [pendingDeleteItem, setPendingDeleteItem] = useState<InventoryItem | null>(null);
   const [pendingWeaponData, setPendingWeaponData] = useState<Partial<Weapon>>({});
@@ -269,7 +266,6 @@ export default function InventoryPanel({
       if (previous && previous.id !== itemId) onUpdateItem(previous.id, 'equippedSlot', undefined);
       onUpdateItem(itemId, 'equippedSlot', slot);
     }
-    // proteção: já conta enquanto estiver no inventário; o slot só passa a mostrá-la
   };
 
   const handleOpenNewItem = () => {
@@ -292,10 +288,6 @@ export default function InventoryPanel({
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const handleAddFromCatalog = (entry: CatalogItem, destino: 'main', specialTraits?: WeaponSpecialTraitId[]): boolean => {
     const data = catalogToInventoryItem(entry, destino);
-    if (data.type === 'protection' && inventory.some((i) => i.type === 'protection')) {
-      toast.error('Já há uma proteção na ficha.');
-      return false;
-    }
     let position: { x: number; y: number } | null = { x: 0, y: 0 };
     if (destino === 'main') {
       const occupied = inventory
@@ -325,14 +317,6 @@ export default function InventoryPanel({
   };
 
   const handleSaveItem = (itemData: Partial<InventoryItem>) => {
-    if (itemData.type === 'protection') {
-      const existingProtection = inventory.find(i => i.type === 'protection' && i.id !== editingItem?.id);
-      if (existingProtection) {
-        alert("Você já possui uma proteção no inventário! Remova a proteção atual antes de criar uma nova.");
-        return false;
-      }
-    }
-
     if (editingItem && editingItem.id) {
       // Edit
       Object.entries(itemData).forEach(([key, val]) => {
@@ -449,7 +433,6 @@ export default function InventoryPanel({
                   if (id !== 'caderno') setActiveTab('mochila');
                 }}
                 openKey={openKey}
-                evasion={evasion}
                 weapon={selectedWeapon}
                 linked={selectedSlot === 'mao2' && handTwo === null && !!handOne && isTwoHanded(handOne)}
                 mainContainer={mainContainer}
@@ -466,6 +449,7 @@ export default function InventoryPanel({
                 }}
                 worn={(WORN_SLOTS as string[]).includes(selectedSlot) ? wornIn(selectedSlot as WornSlot) : undefined}
                 onUnequip={(id) => onUpdateItem(id, 'equippedSlot', undefined)}
+                onRepair={(id) => onUpdateItem(id, 'armorSpent', undefined)}
                 onUnequipSlot={(slot) => {
                   if (slot === 'mao1' || slot === 'mao2') {
                     const w = slot === 'mao1' ? handOne : handTwo ?? (handOne && isTwoHanded(handOne) ? handOne : null);
@@ -616,7 +600,6 @@ export default function InventoryPanel({
             setIsCatalogOpen(false);
             handleOpenNewItem();
           }}
-          hasProtection={inventory.some((i) => i.type === 'protection')}
           currentContainer={mainContainer}
           onStowStart={() => {
             // mostra onde o item vai parar antes de o catálogo encolher até lá
@@ -709,8 +692,6 @@ export default function InventoryPanel({
               const protectionToEdit = (existingProtection || {
                 id: itemId || Date.now().toString(),
                 name: editingItem?.name || '',
-                defenseBonus: 0,
-                protectionType: 'light',
                 hasExtraEffect: false,
                 extraEffect: '',
                 tags: [],

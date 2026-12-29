@@ -78,6 +78,7 @@ import {
   setMaxHp,
   type VitalityState,
 } from '@/utils/vitality';
+import { armorSummary, legacyProtectionToArmor, spendArmorPoint } from '@/utils/armor';
 import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
@@ -178,8 +179,8 @@ interface InventoryItem {
   position: { x: number, y: number } | null;
   panelPosition?: { x: number, y: number };
   gridSize?: { cols: number, rows: number };
-  defenseBonus?: number;
-  protectionType?: 'light' | 'heavy';
+  armor?: import('@/utils/armor').ArmorStats;
+  armorSpent?: number;
   tags?: WeaponTag[];
   hasExtraEffect?: boolean;
   extraEffect?: string;
@@ -1795,7 +1796,7 @@ export default function CharacterSheet() {
         max: Number(data.sanity.max ?? base.sanity.max),
       } : base.sanity,
       // os bolsos viraram o caderno: o que estava neles volta para a mochila
-      inventory: Array.isArray(data.inventory) ? data.inventory.map((item: InventoryItem) => legacyVestToClothing(pocketItemToBag(dropLegacyItemArt(item)))) : base.inventory,
+      inventory: Array.isArray(data.inventory) ? data.inventory.map((item: InventoryItem) => legacyProtectionToArmor(legacyVestToClothing(pocketItemToBag(dropLegacyItemArt(item))))) : base.inventory,
       caderno: normalizeNotebook(data.caderno),
       riqueza: normalizeRiqueza(data.riqueza),
       mainContainer: normalizeMainContainer(data.mainContainer),
@@ -1842,10 +1843,15 @@ export default function CharacterSheet() {
     }
   };
 
-  const totalEvasion =
-    7 +
-    getAttributeStep(getEffectiveAttributeValue('físico')) +
-    (character.inventory.find((i) => i.type === 'protection')?.defenseBonus || 0);
+  const armor = armorSummary(character.inventory);
+
+  const handleSpendArmor = () => {
+    const before = character.inventory;
+    setCharacter((prev) => ({ ...prev, inventory: spendArmorPoint(prev.inventory) }));
+    toast('Ponto de armadura gasto', {
+      action: { label: 'Desfazer', onClick: () => setCharacter((prev) => ({ ...prev, inventory: before })) },
+    });
+  };
 
   return (
     <div className="min-h-screen bg-background text-white font-mono overflow-hidden flex flex-col relative scrollbar-hide">
@@ -1989,6 +1995,8 @@ export default function CharacterSheet() {
               }
               vitality={pickVitality(visivel)}
               vitalityHandlers={vitalityHandlers}
+              armor={armor}
+              onSpendArmor={handleSpendArmor}
               sanity={visivel.sanity}
               onSanityChange={(field, value) => handleVitalChange('sanity', field, value)}
               cenaAtual={character.cena?.tipo ?? null}
@@ -2201,7 +2209,6 @@ export default function CharacterSheet() {
         onEquipWeaponInHand={(weaponId, hand) => setCharacter((prev) => ({ ...prev, weapons: equipWeaponInHand(prev.weapons, weaponId, hand) }))}
         onRollWeaponTest={handleRollWeaponTest}
         onCloseMenu={() => setOpenSidebar(null)}
-        evasion={totalEvasion}
       />
 
       <SanityTestDialog

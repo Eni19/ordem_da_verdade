@@ -8,6 +8,7 @@ import { WEAPON_SPECIAL_TRAITS, WEAPON_TRAITS } from '@/data/weapons';
 import { describeWeaponStats, isTwoHanded, type Weapon } from '@/utils/weapons';
 import { canFire, needsAmmo, type AmmoStock } from '@/utils/ammo';
 import AmmoTracker from './AmmoTracker';
+import { ARMOR_TRAITS, armorOf, type ArmorStats } from '@/utils/armor';
 import EquipmentStage, { type SlotView } from './EquipmentStage';
 import { MAIN_CONTAINER_OPTIONS, getContainerCols, type MainContainer } from './containers';
 import { SLOT_DEFS, type SlotId } from './slots';
@@ -16,8 +17,9 @@ interface ItemLike {
   id: string;
   name: string;
   description: string;
-  defenseBonus?: number;
-  protectionType?: 'light' | 'heavy';
+  catalogId?: string;
+  armor?: ArmorStats;
+  armorSpent?: number;
 }
 
 interface Props {
@@ -25,7 +27,6 @@ interface Props {
   selected: SlotId;
   onSelect: (id: SlotId) => void;
   openKey: number;
-  evasion: number;
   /** Arma do slot de mão selecionado (ou a de duas mãos que ocupa os dois). */
   weapon?: Weapon;
   linked?: boolean;
@@ -46,6 +47,8 @@ interface Props {
   /** Item em uso no slot selecionado (vestimenta, ferramenta, acessório). */
   worn?: ItemLike;
   onUnequip?: (id: string) => void;
+  /** Consertar item: a proteção volta com todos os pontos. */
+  onRepair?: (id: string) => void;
 }
 
 interface Cmd {
@@ -126,7 +129,19 @@ export default function EquipmentCard(props: Props) {
       { label: 'Editar', sub: 'item', onClick: () => props.onEditItem(worn.id) },
       { label: 'Tirar', sub: 'guardar', onClick: props.onUnequip ? () => props.onUnequip!(worn.id) : undefined },
     ];
-    if (worn.description) detail = <span>{worn.description}</span>;
+    const armor = armorOf(worn);
+    if (armor) {
+      const left = Math.max(0, armor.points - (worn.armorSpent ?? 0));
+      if (left < armor.points && props.onRepair) cmds.splice(1, 0, { label: 'Consertar', sub: 'interlúdio', hot: true, onClick: () => props.onRepair!(worn.id) });
+      detail = (
+        <>
+          <span>{left} de {armor.points} pontos de armadura</span>
+          {armor.traits.map((t) => (
+            <span key={t} className="block text-white/50">{ARMOR_TRAITS[t].name}: {ARMOR_TRAITS[t].effect}</span>
+          ))}
+        </>
+      );
+    } else if (worn.description) detail = <span>{worn.description}</span>;
   } else {
     name = 'Vazio';
     detail = <span>Arraste um item do inventário para cá.</span>;
@@ -138,10 +153,6 @@ export default function EquipmentCard(props: Props) {
         <div className="min-w-0">
           <div className="font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-primary">{def.label}</div>
           <div className="mt-0.5 truncate font-display text-4xl uppercase leading-[0.85] text-white">{name}</div>
-        </div>
-        <div className="shrink-0 text-right" title="Evasão">
-          <div className="font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-primary">Evasão</div>
-          <div className="mt-1 font-mono text-lg font-bold leading-none text-white">{props.evasion}</div>
         </div>
       </div>
 

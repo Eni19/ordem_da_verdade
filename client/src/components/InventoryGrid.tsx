@@ -14,8 +14,8 @@ export interface InventoryItem {
   position: { x: number, y: number } | null;
   panelPosition?: { x: number, y: number };
   gridSize?: { cols: number, rows: number };
-  defenseBonus?: number;
-  protectionType?: 'light' | 'heavy';
+  armor?: import('@/utils/armor').ArmorStats;
+  armorSpent?: number;
   tags?: { id: string; name: string; description: string }[];
   hasExtraEffect?: boolean;
   extraEffect?: string;

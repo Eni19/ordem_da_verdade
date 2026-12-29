@@ -14,6 +14,7 @@ interface VitalityTrackerProps extends VitalityHandlers {
   vitality: VitalityState;
   aside?: ReactNode; // à direita dos quadrados de PV, acima da barra
   barra?: ReactNode; // troca a barra de PV (level up)
+  armadura?: ReactNode; // ao lado dos PV, fora do fluxo para não mudar o tamanho da caixa
 }
 
 const numberStyle = { fontWeight: 700, fontFamily: "'Roboto Mono', monospace" };
@@ -27,6 +28,7 @@ export default function VitalityTracker({
   onResolveInjuryTest,
   aside,
   barra,
+  armadura,
 }: VitalityTrackerProps) {
   const { hp, injuryTestPending } = vitality;
 
@@ -56,7 +58,8 @@ export default function VitalityTracker({
 
       <div className="flex justify-between items-end w-full gap-2 flex-wrap">
         {/* PV atuais / máximo + dano e cura */}
-        <div className="flex gap-1 items-center flex-wrap">
+        <div className="relative flex gap-1 items-center flex-wrap">
+          {armadura && <div className="absolute left-full top-1/2 ml-3 -translate-y-1/2">{armadura}</div>}
           <div className="flex flex-col gap-1">
             <button
               onClick={() => onHeal(1)}

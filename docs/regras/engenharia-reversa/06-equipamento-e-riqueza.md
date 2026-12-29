@@ -35,7 +35,8 @@ Sete categorias; o personagem começa na 2. Cada uma dá espaços separados por 
 - **Munição: implementada na mochila** (2026-12-27, `utils/ammo.ts`; texto confirmado pelo autor): caixa de munição e projétil representam o Dado de Munição, e arma que requer munição só atira com ela na mochila. A ficha rola e desce o dado; quando rolar (fim de cena, falha crítica) é com o mestre. Falta: munição de tipos diferentes, ligada a uma arma específica (hoje qualquer pacote serve para qualquer arma).
 - O inventário continua o grid estilo Tetris (decisão do autor), agora **sem sobrecarga**. O limite de itens por Físico não foi implementado.
 - **Riqueza: implementada como guia** (2026-12-26, `utils/riqueza.ts` + `data/riqueza.ts`): categoria ajustada à mão, espaços por preço e preço de cada item **preenchido pelo jogador** (`preco`, na bancada do item). Passar dos espaços só gera aviso. Os itens do catálogo não têm preço (virá com o catálogo completo) e não há controle de missão (a mesa cuida). O custo antigo das armas (base + aprimoramentos) continua na bancada, separado do preço.
-- Faltam: armaduras com pontos de armadura (a proteção continua leve/pesada com bônus na Evasão), utensílios/vestimentas, kit médico e granadas.
+- **Pontos de armadura: implementados** (2026-12-29, `utils/armor.ts`). Ambientação moderna (decisão do autor): roupa resistente (1 PA), colete balístico (2 PA, Barulhenta), colete tático com placas (3 PA, Barulhenta e Pesada), capacete balístico (+1, Bloqueia a visão) e escudo tático (0 PA, Seguro). A **Evasão foi removida**. Só conta a proteção equipada: corpo em Vestimenta, capacete em Acessório, escudo em Ferramenta. O símbolo ao lado da vitalidade gasta 1 PA (o jogador desconta o dano) e "Consertar", no slot, devolve os pontos da peça. No catálogo: jaqueta e casaco de couro e colete balístico; os outros modelos se montam em "Item em branco" (falta arte).
+- Faltam: utensílios/vestimentas, kit médico e granadas.
 
 ---
 

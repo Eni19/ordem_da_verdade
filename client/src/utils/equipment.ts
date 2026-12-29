@@ -1,9 +1,10 @@
 // Slots do corpo no painel de equipamento: o que pode ir em cada slot e como equipar.
 // Funções puras, sem React. As armas ficam nas mãos (isActive + ordem do array);
-// vestimenta, ferramenta e acessório ficam no item (equippedSlot); a proteção conta
-// enquanto estiver no inventário (regra de Evasão inalterada).
+// vestimenta, ferramenta e acessório ficam no item (equippedSlot). A proteção vai no slot da
+// sua parte (corpo, cabeça, escudo) e só dá pontos de armadura equipada (utils/armor).
 import { findCatalogItem, type ItemCategory } from '@/data/items';
 import { isTwoHanded, type Weapon } from './weapons';
+import { armorOf, type ArmorPart, type ArmorStats } from './armor';
 
 export type BodySlot =
   | 'acessorio'
@@ -23,6 +24,7 @@ export interface EquippableItem {
   type: string;
   catalogId?: string;
   containerId?: string;
+  armor?: ArmorStats;
   equippedSlot?: string;
   /** Deixado fora da mochila (mochila livre). */
   outsideBag?: boolean;
@@ -39,8 +41,12 @@ const WORN_BY_CATEGORY: Partial<Record<ItemCategory, WornSlot>> = {
   comunicacao: 'ferramenta',
 };
 
-/** Slot de uso de um item comum: pela categoria do catálogo; sem categoria vai em acessório. */
+const WORN_BY_ARMOR: Record<ArmorPart, WornSlot> = { corpo: 'vestimenta', cabeca: 'acessorio', escudo: 'ferramenta' };
+
+/** Slot de uso: proteção pela parte; o resto pela categoria do catálogo (sem categoria, acessório). */
 export function wornSlotOf(item: EquippableItem): WornSlot {
+  const armor = armorOf(item);
+  if (armor) return WORN_BY_ARMOR[armor.part];
   const cat = findCatalogItem(item.catalogId)?.category;
   return (cat && WORN_BY_CATEGORY[cat]) || 'acessorio';
 }
@@ -58,7 +64,7 @@ export function slotDropBlocker(item: EquippableItem, slot: BodySlot): string | 
     case 'mochila':
       return 'A mochila se troca pelo catálogo.';
     default: {
-      if (item.type === 'weapon' || item.type === 'protection' || item.type === 'backpack' || item.type === 'quick_draw') {
+      if (item.type === 'weapon' || item.type === 'backpack' || item.type === 'quick_draw') {
         return 'Este item não vai neste slot.';
       }
       const want = wornSlotOf(item);

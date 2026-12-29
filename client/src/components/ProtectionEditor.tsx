@@ -8,6 +8,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { ARMOR_PART_LABEL, ARMOR_PRESETS, ARMOR_TRAITS, type ArmorPart, type ArmorStats, type ArmorTraitId } from '@/utils/armor';
 
 interface ProtectionTag {
   id: string;
@@ -18,8 +19,7 @@ interface ProtectionTag {
 interface ProtectionItem {
   id: string;
   name: string;
-  defenseBonus?: number;
-  protectionType?: 'light' | 'heavy';
+  armor?: ArmorStats;
   hasExtraEffect?: boolean;
   extraEffect?: string;
   tags?: ProtectionTag[];
@@ -41,6 +41,8 @@ export default function ProtectionEditor({
   const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
 
   const tags = protection.tags || [];
+  const armor: ArmorStats = protection.armor ?? { part: 'corpo', points: 1, traits: [] };
+  const setArmor = (patch: Partial<ArmorStats>) => onUpdate('armor', { ...armor, ...patch });
 
   const handleAddTag = () => {
     if (!newTagName.trim()) return;
@@ -75,30 +77,59 @@ export default function ProtectionEditor({
         </div>
       )}
 
-      <div className="flex items-center border border-primary bg-input h-8 px-2 gap-2">
-        <span className="text-primary text-xs font-bold uppercase whitespace-nowrap">Defesa:</span>
-        <input
-          type="number"
-          value={protection.defenseBonus || 0}
-          onChange={(e) => onUpdate('defenseBonus', parseInt(e.target.value) || 0)}
-          className="w-full bg-transparent text-primary text-xs focus:outline-none text-right"
-        />
+      <div>
+        <span className="mb-1 block text-xs text-primary font-bold uppercase">Modelo</span>
+        <div className="flex flex-wrap gap-1">
+          {ARMOR_PRESETS.map(({ name, ...stats }) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => onUpdate('armor', stats)}
+              className="border border-primary/60 px-2 py-1 text-[10px] font-bold uppercase text-primary hover:bg-primary hover:text-black"
+            >
+              {name}
+            </button>
+          ))}
+        </div>
       </div>
 
+      <label className="flex items-center border border-primary bg-input h-8 px-2 gap-2">
+        <span className="text-primary text-xs font-bold uppercase whitespace-nowrap">Pontos de armadura:</span>
+        <input
+          type="number"
+          min="0"
+          value={armor.points}
+          onChange={(e) => setArmor({ points: Math.max(0, parseInt(e.target.value) || 0) })}
+          className="w-full bg-transparent text-primary text-xs focus:outline-none text-right"
+        />
+      </label>
+
       <div className="flex items-center border border-primary bg-input h-8 overflow-hidden">
-        {(['light', 'heavy'] as const).map((opt) => (
+        {(Object.keys(ARMOR_PART_LABEL) as ArmorPart[]).map((part) => (
           <button
-            key={opt}
+            key={part}
             type="button"
-            onClick={() => onUpdate('protectionType', opt)}
+            aria-pressed={armor.part === part}
+            onClick={() => setArmor({ part })}
             className={`flex-1 h-full text-xs font-bold uppercase transition-all ${
-              (protection.protectionType ?? 'light') === opt
-                ? 'bg-primary text-black'
-                : 'text-primary hover:bg-primary/10'
+              armor.part === part ? 'bg-primary text-black' : 'text-primary hover:bg-primary/10'
             }`}
           >
-            {opt === 'light' ? 'Leve' : 'Pesada'}
+            {ARMOR_PART_LABEL[part]}
           </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {(Object.keys(ARMOR_TRAITS) as ArmorTraitId[]).map((id) => (
+          <label key={id} className="flex items-center gap-2 text-xs text-primary" title={ARMOR_TRAITS[id].effect}>
+            <Checkbox
+              checked={armor.traits.includes(id)}
+              onCheckedChange={(v) => setArmor({ traits: v ? [...armor.traits, id] : armor.traits.filter((t) => t !== id) })}
+              className="border-primary"
+            />
+            <span className="text-xs uppercase font-bold">{ARMOR_TRAITS[id].name}</span>
+          </label>
         ))}
       </div>
 
