@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import anime from 'animejs';
 import { ChevronLeft, ChevronRight, Plus, Trash2, Zap, X, Lock } from 'lucide-react';
 import {
   AlertDialog,
@@ -11,6 +10,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import CirculoNex from '@/components/nex/CirculoNex';
+import RitualPoderes, { cartasDoRitual } from '@/components/nex/RitualPoderes';
+import { prepararRitual } from '@/components/nex/ritualCena';
+import { daPoder, poderDoMarco, proximoMarco, type FichaNex, type PoderAprendido } from '@/utils/nex';
+import { findPoder } from '@/data/elementos';
+
 type RitualType = 'dano' | 'aflicao' | 'suporte';
 interface RitualVersion {
   name: string;
@@ -52,7 +57,15 @@ interface RitualsPanelProps {
   suspendedConjurations?: Record<string, PokerConjureState>;
   onReleaseRitual?: (ritualId: string) => void;
   onClearLastEffect?: () => void;
+  /** A ficha, para o NEX desenhado no círculo (utils/nex). */
+  fichaNex: FichaNex;
+  onSubirNex: () => void;
+  onRecuarNex: () => void;
+  onAprenderPoder: (poder: PoderAprendido) => void;
 }
+
+/** O anel acende e mostra os ganhos antes de o ritual do poder começar. */
+const ESPERA_RITUAL = 1700;
 
 const RITUAL_TYPES: Array<{ value: RitualType; label: string }> = [
   { value: 'dano', label: 'Dano' },
@@ -78,6 +91,10 @@ export default function RitualsPanel({
   suspendedConjurations = {},
   onReleaseRitual,
   onClearLastEffect,
+  fichaNex,
+  onSubirNex,
+  onRecuarNex,
+  onAprenderPoder,
 }: RitualsPanelProps) {
   const [showRitualForm, setShowRitualForm] = useState(false);
   const [selectedRitualId, setSelectedRitualId] = useState<string | null>(null);
@@ -97,43 +114,68 @@ export default function RitualsPanel({
 
   const wrapperRef = useRef<HTMLDivElement>(null);
 
+  // ---------- NEX ----------
+  const { nex } = fichaNex;
+  const [marcoAberto, setMarcoAberto] = useState<number | null>(null);
+  const [confirmarRecuo, setConfirmarRecuo] = useState(false);
+  const esperaRitual = useRef<number | undefined>(undefined);
+  const poderPerdido = findPoder(poderDoMarco(nex, nex.valor)?.id);
+
+  /** Marco cujo poder está sendo escolhido na cena 3D (nex/RitualPoderes). */
+  const [marcoDoRitual, setMarcoDoRitual] = useState<number | null>(null);
+  const [circuloVisivel, setCirculoVisivel] = useState(true);
+  const formularioDepois = useRef(false);
+
+  const abrirMarco = (marco: number | null) => {
+    window.clearTimeout(esperaRitual.current);
+    if (marco && daPoder(marco)) setMarcoDoRitual(marco);
+    else setMarcoAberto(marco);
+    setSelectedRitualId(null);
+    setShowRitualForm(false);
+  };
+  const subirNex = () => {
+    const marco = proximoMarco(nex.valor);
+    if (!marco) return;
+    abrirMarco(null);
+    onSubirNex();
+    if (!daPoder(marco)) return;
+    prepararRitual(cartasDoRitual(fichaNex, marco));
+    esperaRitual.current = window.setTimeout(() => abrirMarco(marco), ESPERA_RITUAL);
+  };
+  const recuarNex = () => {
+    abrirMarco(null);
+    setConfirmarRecuo(false);
+    onRecuarNex();
+  };
+  const aprenderPoder = (poder: PoderAprendido) => {
+    onAprenderPoder(poder);
+    // o ritual aprendido já vai para a primeira lua vazia
+    const vazia = slots.find((s) => !s.ritual);
+    if (poder.id === 'geral.ritual' && vazia) {
+      setSelectedSlotIndex(vazia.index);
+      formularioDepois.current = true;
+    }
+  };
+  const aoFimDoRitual = () => {
+    setMarcoDoRitual(null);
+    setCirculoVisivel(true);
+    if (formularioDepois.current) setShowRitualForm(true);
+    formularioDepois.current = false;
+  };
+  // fechar o painel ou trocar de ficha não deixa o ritual esperando
   useEffect(() => {
-    if (!isOpen || !wrapperRef.current) return;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      const { innerWidth, innerHeight } = window;
-      // Inclinação muito suave e constante (max 5 graus de inclinação)
-      const x = (e.clientX / innerWidth - 0.5) * 10; 
-      const y = (e.clientY / innerHeight - 0.5) * -10;
-
-      anime({
-        targets: wrapperRef.current,
-        rotateX: y,
-        rotateY: x,
-        duration: 800,
-        easing: 'easeOutQuint'
-      });
-    };
-
-    // Atrasar o início do rastreamento para esperar a animação do menu abrir
-    const timeoutId = window.setTimeout(() => {
-      window.addEventListener('mousemove', handleMouseMove);
-    }, 800);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      window.removeEventListener('mousemove', handleMouseMove);
-      if (wrapperRef.current) {
-        anime({
-          targets: wrapperRef.current,
-          rotateX: 0,
-          rotateY: 0,
-          duration: 1000,
-          easing: 'easeOutQuint'
-        });
-      }
-    };
+    if (!isOpen) {
+      setMarcoAberto(null);
+      setMarcoDoRitual(null);
+      setCirculoVisivel(true);
+    }
+    return () => window.clearTimeout(esperaRitual.current);
   }, [isOpen]);
+  useEffect(() => {
+    const existe = (marco: number | null) => (marco && marco > nex.valor ? null : marco);
+    setMarcoAberto(existe);
+    setMarcoDoRitual(existe);
+  }, [nex.valor]);
 
   const getSafeVersions = (ritual: Ritual): RitualVersion[] => {
     if (ritual && ritual.versions && ritual.versions.length > 0) return ritual.versions;
@@ -267,7 +309,7 @@ export default function RitualsPanel({
         isOpen ? 'w-[100vw] sm:w-[650px] md:w-[750px] bg-black/60 backdrop-blur-md border-l-2 border-purple-500' : 'w-0 pointer-events-none'
       }`}
     >
-      {showToggle && (
+      {showToggle && marcoDoRitual === null && (
         <button
           onClick={onToggle}
           className={`group fixed top-48 z-[60] h-16 w-6 hover:w-36 overflow-hidden bg-black border-2 border-purple-500 hover:bg-purple-500 hover:bg-opacity-10 flex items-center justify-start text-purple-300 transition-all duration-300 pointer-events-auto ${
@@ -323,17 +365,17 @@ export default function RitualsPanel({
       )}
 
       {isOpen && (
-        <div style={{ perspective: '1000px', aspectRatio: '1000 / 1034' }} className="relative w-[95vw] sm:w-[600px] md:w-[700px] max-h-[90vh] mx-auto flex items-center justify-center">
+        <div style={{ aspectRatio: '1000 / 1034' }} className="relative w-[95vw] sm:w-[600px] md:w-[700px] max-w-[87vh] max-h-[90vh] mx-auto flex items-center justify-center">
           
-          <div ref={wrapperRef} className="absolute inset-0 w-full h-full" style={{ transformStyle: 'preserve-3d' }}>
-            {/* Fundo imagem */}
-            <div className="absolute inset-0 pointer-events-none">
-              <img
-                src="/rituais.png"
-                alt="Círculo de Rituais"
-                className="absolute inset-0 w-full h-full object-contain drop-shadow-[0_0_15px_rgba(255,255,255,0.4)]"
-              />
-            </div>
+          <div ref={wrapperRef} className="absolute inset-0 w-full h-full transition-opacity duration-500" style={{ opacity: circuloVisivel ? 1 : 0 }} inert={marcoDoRitual !== null}>
+            {/* Arte do círculo, com o NEX desenhado nela */}
+            <CirculoNex
+              nex={nex}
+              marcoAberto={marcoAberto}
+              onSubir={subirNex}
+              onRecuar={() => (poderPerdido ? setConfirmarRecuo(true) : recuarNex())}
+              onAbrirMarco={abrirMarco}
+            />
 
             {/* Slots de rituais nas 10 posições */}
           {slots.map((slot) => {
@@ -360,8 +402,8 @@ export default function RitualsPanel({
                       )}
                       <button
                         onClick={() => {
+                          abrirMarco(null);
                           setSelectedRitualId(slot.ritual!.id);
-                          setShowRitualForm(false);
                         }}
                         className={`relative z-10 w-full h-full rounded-full border-2 flex flex-col items-center justify-center transition-all shadow-[0_0_15px_rgba(0,0,0,0.8)] ${
                           isActiveConjuration ? 'bg-black border-transparent' : 'bg-black/80 hover:bg-purple-900/50'
@@ -373,10 +415,10 @@ export default function RitualsPanel({
                                 ? 'shadow-[0_0_25px_rgba(251,191,36,0.6)] scale-110 text-white'
                                 : 'border-purple-300 shadow-[0_0_25px_rgba(168,85,247,0.8)] scale-110'
                             : isRetained
-                              ? 'border-amber-600/80 hover:scale-105 hover:border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.4)]'
+                              ? 'border-amber-600/80 hover:border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.4)]'
                               : isActiveConjuration
-                                ? 'hover:scale-105 shadow-[0_0_15px_rgba(251,191,36,0.4)]'
-                                : 'border-purple-500/50 hover:scale-105 hover:border-purple-400'
+                                ? 'shadow-[0_0_15px_rgba(251,191,36,0.4)]'
+                                : 'border-purple-500/50 hover:border-purple-400'
                         }`}
                       >
                         <span className={`text-[10px] sm:text-xs md:text-sm uppercase font-bold truncate w-full px-2 text-center ${isRetained ? 'text-amber-200' : isActiveConjuration ? 'text-white drop-shadow-[0_0_2px_rgba(251,191,36,0.8)]' : 'text-purple-200'}`}>
@@ -395,9 +437,9 @@ export default function RitualsPanel({
                   ) : (
                     <button
                       onClick={() => {
+                        abrirMarco(null);
                         setSelectedSlotIndex(slot.index);
                         setShowRitualForm(true);
-                        setSelectedRitualId(null);
                       }}
                       className="w-12 h-12 sm:w-16 sm:h-16 rounded-full border border-dashed border-purple-500/30 flex items-center justify-center text-purple-500/50 hover:text-purple-300 hover:border-purple-300 hover:bg-purple-900/20 transition-all"
                     >
@@ -409,6 +451,16 @@ export default function RitualsPanel({
             );
           })}
           </div>
+
+          {marcoAberto !== null && (
+            <div className="absolute z-10 w-[280px] bg-black border-2 border-purple-500 rounded-xl p-4 font-mono text-[13px] text-white/85">
+              <button onClick={() => abrirMarco(null)} className="absolute top-2 right-2 p-2 text-purple-300 hover:text-white" aria-label="Fechar">
+                <X size={16} />
+              </button>
+              <h3 className="font-display text-2xl leading-none text-white">NEX {marcoAberto}%</h3>
+              <p className="mt-2">Este é o marco da afinidade, que ainda não está na ficha.</p>
+            </div>
+          )}
 
           {/* Cartão Central (Detalhes do Ritual ou Formulário) */}
           {(selectedRitual || showRitualForm) && (
@@ -727,6 +779,18 @@ export default function RitualsPanel({
         </div>
       )}
 
+      {isOpen && wrapperRef.current && marcoDoRitual !== null && (
+        <RitualPoderes
+          key={marcoDoRitual}
+          ficha={fichaNex}
+          marco={marcoDoRitual}
+          base={wrapperRef.current}
+          onCirculo={setCirculoVisivel}
+          onAprender={(id) => aprenderPoder({ marco: marcoDoRitual, id })}
+          onFim={aoFimDoRitual}
+        />
+      )}
+
       <AlertDialog
         open={Boolean(pendingRemoveRitual)}
         onOpenChange={(open) => {
@@ -755,6 +819,21 @@ export default function RitualsPanel({
             >
               Excluir
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmarRecuo} onOpenChange={setConfirmarRecuo}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Recuar o NEX?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O personagem perde os PV e PD dos {nex.valor}% e o poder {poderPerdido?.nome}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={recuarNex}>Recuar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

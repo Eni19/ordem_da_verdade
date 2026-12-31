@@ -27,8 +27,8 @@ O arquivo original na raiz **não foi apagado** e continua sendo a referência. 
 | [06-equipamento-e-riqueza](engenharia-reversa/06-equipamento-e-riqueza.md) | engenharia reversa | Riqueza (regra do **autor**), compra, armas, armaduras, itens | Armas e riqueza **sim** (preço dos itens preenchido pelo jogador); grid sem sobrecarga; pontos de armadura **sim**; faltam itens gerais |
 | [07-tracos-de-equipamento](engenharia-reversa/07-tracos-de-equipamento.md) | engenharia reversa | Traços normais e especiais | Traços de arma **sim**; de armadura só como lembrete |
 | [08-regras-adicionais](engenharia-reversa/08-regras-adicionais.md) | engenharia reversa | Duas armas, interlúdios | Não |
-| [09-paranormal-e-nex](engenharia-reversa/09-paranormal-e-nex.md) | engenharia reversa | NEX e o que ele concede | Não |
-| [10-habilidades-de-elemento](engenharia-reversa/10-habilidades-de-elemento.md) | engenharia reversa | Poderes de Sangue, Morte, Conhecimento, Energia | Lista livre |
+| [09-paranormal-e-nex](engenharia-reversa/09-paranormal-e-nex.md) | engenharia reversa | NEX e o que ele concede | **Sim, até 60%** (faltam alterações e afinidade) |
+| [10-habilidades-de-elemento](engenharia-reversa/10-habilidades-de-elemento.md) | **autor** | Quatro poderes para cada elemento: Sangue, Morte, Conhecimento, Energia | Só o texto e a escolha |
 | [11-alteracoes-e-afinidades](engenharia-reversa/11-alteracoes-e-afinidades.md) | engenharia reversa | Alterações por NEX e perfis de afinidade | Não |
 | [12-rituais](engenharia-reversa/12-rituais.md) | engenharia reversa | Conjuração por pontuação alvo e lista de rituais | Outro sistema (poker) |
 | [13-insanidade](engenharia-reversa/13-insanidade.md) | **autor** | Reserva de Sanidade, Graus de Insanidade, testes de Sanidade e Trauma, Pavor, Forçar o Limite, Ruptura, recuperação | Quase tudo (falta teste de Trauma e Tabela de Traumas) |

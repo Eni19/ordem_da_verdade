@@ -1,89 +1,93 @@
 # Habilidades de elemento
 
-> **Fonte: engenharia reversa.** Parte do livro "A engenharia reversa definitiva do Ordem 2" (linhas 647–713 do arquivo original na raiz do repositório).
-> O texto em "Texto original" é cópia literal. Os resumos e a situação na ficha foram escritos para orientar a implementação; se divergirem do texto original, **vale o texto original** — e se divergirem do código, pergunte ao autor (ver `../README.md`).
-
-## Resumo para implementação
-
-- **Geral**: Aprender ritual (máx. rituais = metade da Mente), Resistência elemental (5/10).
-- **Sangue**: Arma de sangue, Sangue de ferro (Físico conta 2× nos PV), Sangue fervente (+1/+2 passos em Físico abaixo da metade dos PV), Sangue vivo (cura 2/5 PV por rodada até a metade).
-- **Morte**: Escapar da morte, Golpe entrópico (+1d8/1d12 dano, perde PV igual), Potencial aprimorado (Emoção conta 2× nos PD), Surto temporal (5 PD → ação extra).
-- **Conhecimento**: Expansão de conhecimento (habilidade de outro perfil), Precognição, Sensitivo (+1d8 social), Visão do oculto (+1d8 Percepção).
-- **Energia**: Afortunado (2 PD: re-rolar um 1), Golpe de sorte (dois máximos = crítico), Manipular entropia, Número da sorte.
-- Cada uma tem versão de **Afinidade** (exige afinidade com o elemento).
+> **Fonte: autor** (2026-12-29). Substitui as habilidades de elemento da engenharia reversa, que continuam só no arquivo original da raiz.
 
 ## Na ficha hoje
 
-- Não implementado. Formato parecido com as habilidades de perfil: daria para reusar o catálogo (`catalogId` + `rank`, com rank "afinidade").
+- Os 16 poderes estão em `client/src/data/elementos/`, um arquivo por elemento, com o texto abaixo. "Aprender ritual" (`geral.ts`) veio da engenharia reversa e continua; Resistência elemental saiu, por enquanto, a pedido do autor.
+- A escolha é feita em cada marco do NEX, na cena de cartas (`components/nex/RitualPoderes.tsx`), e o poder vira uma carta na área de habilidades. A mecânica entra um elemento por vez: por enquanto, os 16 são só texto.
+- A afinidade aparece no texto, mas a ficha ainda não sabe qual é a do personagem.
+- "Eu já vivi isso" não está na ficha: espera os perfis de afinidade.
+
+## Cuidados para automatizar
+
+- O `id` do poder fica salvo na ficha: o nome pode mudar, o `id` não.
+- `custo` e `limite` do catálogo são só para exibir; custos que variam (Espreitar a presa, Causalidade fortuita) estão apenas no texto.
+- Regra pura em `client/src/utils/`, com teste, ligada pelo `id`. O que vale só na cena (dados na mesa, torre, presa, dado guardado) deve zerar com a cena.
 
 ---
 
-## Texto original
+Cada elemento tem quatro habilidades. O trecho de Afinidade vale para quem tem afinidade com o elemento, a partir de 50% de NEX.
 
-## **– HABILIDADES DE ELEMENTO–** 
+## Habilidades
 
-Quando obtém um Poder paranormal, você aprende uma habilidade de elemento: uma habilidade especialmente poderosa, mas que vem com os seus custos por meio de alterações paranormais graduais. 
+### Sangue
 
-### **GERAL**:
+**Arma de sangue.** Gaste 2 PV e molde seu sangue em uma arma (dano RA+2) ou em uma ferramenta (+1 passo no teste), como gazua, gancho ou pé de cabra. *Afinidade:* sem custo, e passa a RA+4 ou +2 passos.
 
-Aprender ritual:  
-Escolha um ritual de qualquer elemento. Você aprende esse ritual. Você pode escolher essa habilidade múltiplas vezes, aprendendo um ritual diferente cada vez, mas só pode ter um número de rituais conhecidos igual à metade da sua Mente. **Afinidade**: Escolha um ritual que aprender com essa habilidade. Esse ritual se torna seu ritual predileto, e a PA pra conjurar esse ritual é reduzida em 5 pra você.
+**Sangue fervente.** Com menos da metade dos PV, todo dado seu que cair no valor máximo ferve: role de novo e some. *Afinidade:* ferve mesmo sem estar ferido.
 
-Resistência elemental:  
-Escolha um elemento. Você recebe 5 de resistência a dano do elemento escolhido. **Afinidade**: A resistência aumenta pra 10 pontos.
+**Sangue vivo.** Seu sangue derramado continua vivo. Sempre que algo ferir você, ponha um d4 na mesa, até três. Você pode gastar uma ação para absorver tudo: role os dados e cure o total. Quando o perigo passa, o sangue seca e os dados somem. Pagar PV por vontade própria não conta. *Afinidade:* os dados viram d6.
 
-### Habilidades de **Sangue**:
+**Espreitar a presa.** Escolha uma presa e ponha um d4 na mesa. Quanto mais você a estuda, mais o dado cresce. Ele sobe um passo na primeira vez que você consegue cada uma destas coisas:
 
-Arma de sangue:  
-Você pode gastar 2 PV pra manifestar uma arma de sangue do seu braço, que causa RA+2 de dano de sangue. **Afinidade:** Você pode invocar a arma sem custo e o seu dano aumenta pra RA+4.
+- **Sangue:** você a fere.
+- **Rastro:** você descobre onde ela se esconde ou por onde passa.
+- **Instinto:** você descobre o que ela quer ou o que ela teme.
+- **Ponto fraco:** você descobre como feri-la melhor ou o que a detém.
 
-Sangue de ferro:  
-Você é significativamente mais resistente que o normal. Você adiciona o seu valor de Físico aos seus pontos de vida duas vezes, ao invés de uma vez só. **Afinidade:** Você recebe \+d6 em testes de vigor.
+Em um teste contra a presa, role esse dado junto e, se quiser, use o resultado dele no lugar de um dos seus. O primeiro uso em cada cena é grátis, os outros custam 1 PD. Trocar de presa recomeça a caçada. *Afinidade:* o dado começa em d8 e vai até d12.
 
-Sangue fervente:  
-A adrenalina do combate impulsiona suas capacidades. Se tiver menos da metade dos seus pontos de vida, seu atributo de Físico e todas as perícias baseadas em Físico tem um aumento de passo. **Afinidade:** O atributo e as perícias recebem dois aumentos de passo.
+### Morte
 
-Sangue vivo:  
-A entidades do Sangue impulsiona a adrenalina no seu corpo em situações perigosas. Enquanto estiver com metade ou menos dos seus PV máximos, você recupera 2 PV no início de todas as rodadas. Essa cura não pode aumentar sua vida acima da metade. **Afinidade:** A cura passa a ser 5 PV por rodada.
+**Escapar da morte.** Uma vez por cena, quando algo ruim for acontecer com você, adie. Ponha um d4 no 4 e baixe 1 por rodada. No zero, acontece. *Afinidade:* pode adiar o de um aliado.
 
-### Habilidades de    **Morte**:
+**Potencial aprimorado.** Quando falhar, guarde um dos dados com o valor que saiu. Ele cresce 1 por rodada, até o máximo do dado. Use-o no lugar de um dado de outro teste da mesma cena. *Afinidade:* cresce 2 por rodada.
 
-Escapar da morte:  
-Quando zerar vida pela primeira vez em uma cena de conflito, ao invés disso você fica com 1 de vida. **Afinidade:** Além do efeito base, na primeira vez em cada cena que rolar na tabela de lesões, você tem um 20 natural automático.
+**Surto temporal.** Uma vez entre interlúdios, faça uma ação de interlúdio agora, em um piscar de olhos. No próximo interlúdio, mesmo que seja em outra missão, você tem uma ação a menos. Descansar e Relaxar contam como condição normal, e Consertar devolve só 1 ponto de armadura. *Afinidade:* pode antecipar as duas ações do interlúdio.
 
-Golpe entrópico:  
-Você usa parte da sua própria energia potencial pra aprimorar os efeitos de um golpe. Você pode, uma vez por rodada, adicionar 1d8 no dano de um de seus ataques, porém, você também perde PV igual ao dano extra causado. **Afinidade:** o dano extra se torna 1d12.
+**Dilatação temporal.** O jogador fala bem devagar, arrastando as palavras. Enquanto falar assim, o personagem vê o mundo mais devagar e tem +1 tentativa de defesa da ação defender-se. Além disso, quando o tempo for curto, ele aproveita melhor cada segundo: uma vez por rodada, tem uma tentativa a mais no que estiver fazendo, como outro palpite em um cadeado, outra chance em um hack ou outra perícia para investigar. Não vale para ataques. *Afinidade:* você pode se defender de quantos ataques quiser na rodada, e você pode dar a tentativa a mais a um aliado.
 
-Potencial aprimorado:  
-A entidade da Morte te deixa cada vez mais apático ao Medo. Você adiciona o seu valor de Emoção aos seus pontos de determinação duas vezes, ao invés de uma vez só. **Afinidade:** Você recebe \+d6 em testes de disciplina.
+### Conhecimento
 
-Surto temporal:  
-Uma vez por cena, você pode gastar 5 PD pra receber uma ação adicional no seu turno. **Afinidade:** Você pode usar essa habilidade uma vez por rodada.
+**Precognição.** No início da rodada, gaste 1 PD, escolha um atributo e role o dado dele antes de decidir o que fazer. Seu próximo teste com esse atributo na rodada usa aquele valor. Você não é obrigado a fazer um teste que use o atributo. *Afinidade:* escolha dois atributos.
 
-### Habilidades de            **Conhecimento**:
+**Visão do oculto.** O jogador fecha os olhos de verdade. Enquanto estiverem fechados, o personagem enxerga no escuro e tem +1d8 em Percepção, e outra pessoa lê os dados para ele. *Afinidade:* +1d12, e vê através de paredes.
 
-Expansão de conhecimento:  
-A entidade do Conhecimento expande os limites da sua própria personalidade. Você recebe uma habilidade de um perfil que não é o seu. **Afinidade**: Escolha entre receber uma segunda habilidade de um perfil que não é o seu ou receber a versão aprimorada da habilidade que aprendeu anteriormente.
+**Sensitivo.** Em um teste contra alguém que você vê, você pode gastar 2 PD e rolar a sua Emoção com a Emoção da pessoa, no lugar de atributo e perícia. *Afinidade:* o dado de Emoção dela sobe um passo para você.
 
-Precognição:  
-Você possui um sexto sentido que acelera seu tempo de reação. Em combate, se você usar uma ação pra se defender, você pode se defender de quantos ataques quiser na rodada. **Afinidade:** Você recebe os benefícios de se defender constantemente, sem precisar gastar uma ação.
+**Expansão de conhecimento.** Como ação de interlúdio, faça uma pergunta ao Outro Lado e role 4d6. Cada número que se repetir traz uma resposta por um sentido:
 
-Sensitivo:  
-Você recebe \+1d8 em testes de intimidar, enganação e persuasão. **Afinidade:** Qualquer ser que tente usar um desses testes contra você tem o valor da perícia diminuido em um passo.
+| Repetiu | O que você recebe |
+| --- | --- |
+| 6 | Uma cena inteira ligada à resposta |
+| 5 | Uma imagem |
+| 4 | Sons ou vozes |
+| 3 | Uma sensação no corpo |
+| 2 | Um cheiro |
+| 1 | Um gosto |
 
-Visão do oculto:  
-Você não enxerga pelos seus olhos. Você recebe \+1d8 em todos os testes de percepção e enxerga no escuro. **Afinidade:** Você recebe \+1d12 em percepção e sente pessoas até mesmo através de paredes.
+Se mais de um número se repetir, você recebe as duas informações. Se um número sair três vezes ou mais, o Outro Lado também pergunta algo, e você responde a verdade. *Afinidade:* role 5d6.
 
-### Habilidades de **Energia**:
+### Energia
 
-Afortunado:  
-Uma vez por rodada, você pode pagar 2 PD pra rolar novamente um resultado 1 em um dado. **Afinidade:** Você pode usar essa habilidade quantas vezes quiser na rodada.
+**Afortunado.** Uma vez por cena, quando um ser em alcance curto fizer um teste, desafie quem o controla para um jokenpô. Se você vencer, o maior dado dele fica igual ao menor. Se perder, isso acontece com o seu próximo teste. Empate repete. Dados igualados pelo Afortunado não causam crítico. *Afinidade:* uma vez por rodada.
 
-Golpe de sorte:  
-Se dois dados rolarem o valor máximo em um teste, ele é considerado crítico pra você, mesmo que os valores sejam diferentes. **Afinidade:** Você tem um sucesso crítico em qualquer teste que role dados iguais, mesmo que não seja maior que 6, exceto falhas críticas. 
+**Golpe de sorte.** Se dois dados seus rolarem o valor máximo em um teste, ele é crítico, mesmo que os valores sejam diferentes. *Afinidade:* quaisquer dados iguais são um sucesso crítico, mesmo abaixo de 6, exceto em falhas críticas.
 
-Manipular entropia:  
-Nada agrada mais a entidade da Energia como a possibilidade de uma falha ainda maior. Quando um ser em alcance curto faz um teste, você pode gastar 2 PD pra fazer o alvo rolar novamente o dado mais alto desse teste. **Afinidade**: Além do normal, você pode gastar 4 PD pra ver todos os dados rolados do teste e escolher quantos dados quiser para serem rolados novamente.
+**Causalidade fortuita.** O acaso protege você das consequências, só para ver até onde você arrisca. Uma vez por cena, ponha um d6 na mesa: é a base da sua torre. Enquanto ela estiver de pé, quando falhar em um teste, você pode desafiar a sorte: gaste 1 PD, que nunca volta, e role 1d6 para saber qual dado empilhar. Se o formato já estiver na torre, role de novo.
 
-Número da sorte:  
-Você recebe um número da sorte, que começa como um 7 em toda sessão. Você pode trocar o valor de um dos dados de um teste pelo seu número da sorte. O número que você trocou se torna o seu novo número da sorte. **Afinidade:** você pode trocar o seu número da sorte por valores rolados por qualquer ser na mesma cena.
+| 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- |
+| d4 | d6 | d8 | d10 | d12 | d20 |
+
+- **Se a torre aguentar,** você falhou e gastou sua ação, mas por sorte não pagou por isso. Você não perde PV, PD, tentativas nem usos de itens, e recupera o que gastou em habilidades nesse teste. Uma falha crítica vira falha comum.
+- **Se cair,** a sorte cobra: a falha é crítica, você paga todos os custos e o efeito acaba.
+
+A torre fica montada até o fim da cena. Se você a derrubar sem querer, o efeito acaba e seu próximo teste é uma falha crítica. Se precisar dos dados, desmonte a torre, anote os formatos e remonte-a antes de empilhar de novo. Não protege contra o dano de ataques. *Afinidade:* você também pode empilhar pela falha de um aliado, que recebe a proteção.
+
+**Número da sorte.** Seu número da sorte começa em 7 em toda sessão. Você pode trocar o valor de um dado de um teste pelo seu número da sorte, e o valor trocado vira o novo número. *Afinidade:* você pode trocar o seu número por valores rolados por qualquer ser na mesma cena.
+
+## Guardada para os perfis de afinidade
+
+**Eu já vivi isso.** No início da sessão, escreva em segredo três previsões, cada uma dizendo quem e o quê. Quando uma acontecer sem que você a provoque, mostre o papel e mude um dado que alguém acabou de rolar para o valor máximo ou para 1. *Afinidade:* escreva cinco.

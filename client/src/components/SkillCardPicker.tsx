@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { ChevronLeft, ChevronRight, Plus, X, Zap } from 'lucide-react';
 import { PROFILES, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
 import TextoHabilidade, { NiveisHabilidade } from '@/components/TextoHabilidade';
+import { criarCarta3D, type Carta3D } from '@/components/carta3d';
 import { pickerCards } from '@/utils/skillCards';
 import { CARD_H, CARD_W, ensureCardFonts, ensureCardImages, renderCardBack, renderCardFace } from '@/components/skillCardCanvas';
 
@@ -24,42 +25,7 @@ const CARD_WORLD_H = 3.5;
 const CARD_WORLD_W = (CARD_WORLD_H * CARD_W) / CARD_H;
 const FOV = 35;
 
-// Brilho holográfico: faixas de arco-íris que andam com a inclinação da carta
-const FOIL_VERTEX = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-const FOIL_FRAGMENT = /* glsl */ `
-  uniform sampler2D uMask;
-  uniform vec2 uTilt;
-  uniform float uTime;
-  uniform float uStrength;
-  varying vec2 vUv;
-  vec3 hue(float h) {
-    return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-  }
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-  void main() {
-    float mask = texture2D(uMask, vUv).a;
-    if (mask < 0.5) discard;
-    float band = vUv.x * 1.3 + vUv.y * 0.9 + uTilt.x * 1.4 - uTilt.y * 0.9 + uTime * 0.04;
-    vec3 rainbow = hue(fract(band));
-    // reflexo diagonal mais forte que acompanha o mouse
-    float sweep = smoothstep(0.2, 0.0, abs(vUv.x - vUv.y * 0.6 - 0.2 - uTilt.x * 0.9));
-    float sparkle = step(0.998, hash(floor(vUv * 220.0) + floor(uTime * 3.0)));
-    vec3 color = rainbow * (0.025 + sweep * 0.11) + vec3(sparkle) * 0.35;
-    gl_FragColor = vec4(color * uStrength, 1.0);
-  }
-`;
-
-interface CardObject {
-  group: THREE.Group;
-  front: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshPhysicalMaterial>;
-  back: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshPhysicalMaterial>;
-  foil: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+interface CardObject extends Carta3D {
   pos: number; // posição suavizada no carrossel
 }
 
@@ -150,17 +116,16 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
     mount.appendChild(renderer.domElement);
     renderer.domElement.style.touchAction = 'none';
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
 
-    // Luzes: ambiente baixa, luz principal que segue o mouse, contraluz vermelha, cor do perfil
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const key = new THREE.SpotLight(0xfff1e0, 40, 30, Math.PI / 5, 0.7, 1.4);
+    // Luzes: a ambiente sozinha já mostra a arte quase na cor original (π = 100% num material fosco);
+    // a principal segue o mouse, a contraluz é vermelha e a de destaque leva a cor do perfil
+    scene.add(new THREE.AmbientLight(0xffffff, 2.6));
+    const key = new THREE.SpotLight(0xfff1e0, 14, 30, Math.PI / 5, 0.7, 1.4);
     key.position.set(0, 3, 7);
     scene.add(key, key.target);
     const rim = new THREE.PointLight(0xe0245e, 20, 20);
@@ -226,47 +191,11 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
         textures.push(tex);
-        const front = new THREE.Mesh(
-          geometry,
-          new THREE.MeshPhysicalMaterial({
-            map: tex,
-            transparent: true,
-            alphaTest: 0.5,
-            roughness: 0.55,
-            metalness: 0.03,
-            clearcoat: 0.45,
-            clearcoatRoughness: 0.35,
-            color: known ? new THREE.Color(0.55, 0.55, 0.55) : new THREE.Color(1, 1, 1),
-          }),
-        );
-        const back = new THREE.Mesh(
-          geometry,
-          new THREE.MeshPhysicalMaterial({ map: backTex, transparent: true, alphaTest: 0.5, roughness: 0.5, clearcoat: 0.6 }),
-        );
-        back.rotation.y = Math.PI;
-        back.position.z = -0.004;
-        const foil = new THREE.Mesh(
-          geometry,
-          new THREE.ShaderMaterial({
-            vertexShader: FOIL_VERTEX,
-            fragmentShader: FOIL_FRAGMENT,
-            uniforms: {
-              uMask: { value: tex },
-              uTilt: { value: new THREE.Vector2() },
-              uTime: { value: 0 },
-              uStrength: { value: known ? 0.15 : 1 },
-            },
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          }),
-        );
-        foil.position.z = 0.003;
-        const group = new THREE.Group();
-        group.add(front, back, foil);
+        const carta = criarCarta3D(geometry, tex, backTex, { known });
+        const { group } = carta;
         group.userData.index = i;
         scene.add(group);
-        cards.push({ group, front, back, foil, pos: i - live.current.index });
+        cards.push({ ...carta, pos: i - live.current.index });
       });
       setReady(true);
     };
@@ -408,11 +337,7 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointerleave', onLeave);
       el.removeEventListener('wheel', onWheel);
-      cards.forEach((c) => {
-        c.front.material.dispose();
-        c.back.material.dispose();
-        c.foil.material.dispose();
-      });
+      cards.forEach((c) => c.dispose());
       geometry.dispose();
       shadow.geometry.dispose();
       (shadow.material as THREE.Material).dispose();

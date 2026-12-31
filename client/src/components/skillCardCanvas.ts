@@ -2,6 +2,7 @@
 // manchas de cor, pinceladas e um sigilo), a face completa (moldura, etiqueta, nome, estatísticas)
 // e o verso. Usado como textura na vitrine 3D e como imagem nas cartas da ficha.
 
+import type { Sigilo } from '@/data/sigilos';
 import { seededRandom, THEME_RED, type SkillCardModel } from '@/utils/skillCards';
 
 export const CARD_W = 512;
@@ -72,6 +73,87 @@ const mix = (hex: string, other: string, t: number) => {
   return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 };
 
+function desenharSigilo(ctx: CanvasRenderingContext2D, sigilo: Sigilo, cor: string, cx: number, cy: number, tamanho: number) {
+  ctx.save();
+  ctx.translate(cx - tamanho / 2, cy - tamanho / 2);
+  ctx.scale(tamanho / 100, tamanho / 100);
+  ctx.strokeStyle = ctx.fillStyle = 'rgba(255,240,225,0.95)';
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.lineWidth = 3.6;
+  ctx.shadowColor = cor;
+  ctx.shadowBlur = 26;
+  const traco = new Path2D(sigilo.traco);
+  // duas passadas: o brilho da cor fica mais denso em volta do traço
+  ctx.stroke(traco);
+  ctx.stroke(traco);
+  for (const [x, y, r] of sigilo.pontos ?? []) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function sigiloGerado(
+  ctx: CanvasRenderingContext2D,
+  { x, y, w, h, accent, blank, rand }: { x: number; y: number; w: number; h: number; accent: string; blank: boolean; rand: () => number },
+) {
+  const sx = x + w / 2;
+  const sy = y + h * 0.4;
+  const sr = Math.min(w, h) * 0.26;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(rand() * Math.PI);
+  ctx.strokeStyle = blank ? 'rgba(235,226,204,0.35)' : 'rgba(255,240,225,0.85)';
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 24;
+  ctx.lineWidth = 2.2;
+  if (blank) ctx.setLineDash([8, 10]);
+  ctx.beginPath();
+  ctx.arc(0, 0, sr, 0, Math.PI * 2);
+  ctx.stroke();
+  if (!blank) {
+    ctx.beginPath();
+    ctx.arc(0, 0, sr * 0.78, 0, Math.PI * 2);
+    ctx.stroke();
+    const points = 5 + Math.floor(rand() * 4);
+    const skip = points % 2 === 0 ? 3 : 2;
+    ctx.beginPath();
+    for (let i = 0; i <= points; i++) {
+      const a = ((i * skip) / points) * Math.PI * 2 - Math.PI / 2;
+      const px = Math.cos(a) * sr * 0.78;
+      const py = Math.sin(a) * sr * 0.78;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    // runas em volta
+    ctx.lineWidth = 1.6;
+    const ticks = 12 + Math.floor(rand() * 12);
+    for (let i = 0; i < ticks; i++) {
+      const a = (i / ticks) * Math.PI * 2;
+      const len = 6 + rand() * 14;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * sr * 1.06, Math.sin(a) * sr * 1.06);
+      ctx.lineTo(Math.cos(a) * (sr * 1.06 + len), Math.sin(a) * (sr * 1.06 + len));
+      ctx.stroke();
+    }
+    // olho / núcleo
+    ctx.fillStyle = 'rgba(255,240,225,0.9)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4 + rand() * 6, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.setLineDash([]);
+    ctx.font = `${Math.round(sr)}px "Bebas Neue"`;
+    ctx.fillStyle = 'rgba(235,226,204,0.4)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 0, sr * 0.06);
+  }
+  ctx.restore();
+}
+
 /** Arte da carta no retângulo (x, y, w, h): fundo escuro, brilhos, pinceladas, sigilo, grão. */
 export function drawCardArt(ctx: CanvasRenderingContext2D, card: SkillCardModel, x: number, y: number, w: number, h: number) {
   const rand = seededRandom(card.seed);
@@ -140,61 +222,9 @@ export function drawCardArt(ctx: CanvasRenderingContext2D, card: SkillCardModel,
   }
   ctx.globalCompositeOperation = 'source-over';
 
-  // sigilo
-  const sx = x + w / 2;
-  const sy = y + h * 0.4;
-  const sr = Math.min(w, h) * 0.26;
-  ctx.save();
-  ctx.translate(sx, sy);
-  ctx.rotate(rand() * Math.PI);
-  ctx.strokeStyle = blank ? 'rgba(235,226,204,0.35)' : 'rgba(255,240,225,0.85)';
-  ctx.shadowColor = accent;
-  ctx.shadowBlur = 24;
-  ctx.lineWidth = 2.2;
-  if (blank) ctx.setLineDash([8, 10]);
-  ctx.beginPath();
-  ctx.arc(0, 0, sr, 0, Math.PI * 2);
-  ctx.stroke();
-  if (!blank) {
-    ctx.beginPath();
-    ctx.arc(0, 0, sr * 0.78, 0, Math.PI * 2);
-    ctx.stroke();
-    const points = 5 + Math.floor(rand() * 4);
-    const skip = points % 2 === 0 ? 3 : 2;
-    ctx.beginPath();
-    for (let i = 0; i <= points; i++) {
-      const a = ((i * skip) / points) * Math.PI * 2 - Math.PI / 2;
-      const px = Math.cos(a) * sr * 0.78;
-      const py = Math.sin(a) * sr * 0.78;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-    // runas em volta
-    ctx.lineWidth = 1.6;
-    const ticks = 12 + Math.floor(rand() * 12);
-    for (let i = 0; i < ticks; i++) {
-      const a = (i / ticks) * Math.PI * 2;
-      const len = 6 + rand() * 14;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * sr * 1.06, Math.sin(a) * sr * 1.06);
-      ctx.lineTo(Math.cos(a) * (sr * 1.06 + len), Math.sin(a) * (sr * 1.06 + len));
-      ctx.stroke();
-    }
-    // olho / núcleo
-    ctx.fillStyle = 'rgba(255,240,225,0.9)';
-    ctx.beginPath();
-    ctx.arc(0, 0, 4 + rand() * 6, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.setLineDash([]);
-    ctx.font = `${Math.round(sr)}px "Bebas Neue"`;
-    ctx.fillStyle = 'rgba(235,226,204,0.4)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('?', 0, sr * 0.06);
-  }
-  ctx.restore();
+  // sigilo: o próprio da carta ou um gerado pela semente
+  if (card.sigilo) desenharSigilo(ctx, card.sigilo, accent, x + w / 2, y + h * 0.36, Math.min(w, h) * 0.6);
+  else sigiloGerado(ctx, { x, y, w, h, accent, blank, rand });
 
   // faíscas
   for (let i = 0; i < 60; i++) {
@@ -278,7 +308,7 @@ export function renderCardFace(card: SkillCardModel, options: { known?: boolean 
   ctx.fillStyle = '#0a0a0a';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(card.core ? '★' : card.profile ? card.profile[0].toUpperCase() : '✦', bx, by + 2);
+  ctx.fillText(card.selo ?? (card.core ? '★' : card.profile ? card.profile[0].toUpperCase() : '✦'), bx, by + 2);
 
   // número da coleção
   if (card.number) {

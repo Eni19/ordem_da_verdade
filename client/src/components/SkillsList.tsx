@@ -4,6 +4,8 @@ import { ChevronLeft, ChevronRight, Trash2, Zap } from 'lucide-react';
 import { findProfileAbility, type AbilityRank } from '@/data/profiles';
 import { cardFromSkill, type VocacaoNaFicha } from '@/utils/skillCards';
 import { vocacaoDaCarta } from '@/utils/vocacoes';
+import { poderDaCarta } from '@/utils/nex';
+import TextoPoder from '@/components/TextoPoder';
 import VocacaoPatamares from '@/components/VocacaoPatamares';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
 import FrenteCarta from '@/components/FrenteCarta';
@@ -25,7 +27,7 @@ interface Skill {
   origin: string;
   cost: string;
   effect: string;
-  catalogId?: string; // habilidade de perfil (data/profiles.ts) ou vocação ("vocacao.<id>")
+  catalogId?: string; // habilidade de perfil (data/profiles.ts), vocação ("vocacao.<id>") ou poder do NEX ("nex.<marco>.<id>")
   rank?: AbilityRank;
 }
 
@@ -59,10 +61,12 @@ function DraggableSkillCard({
   const catalog = findProfileAbility(skill.catalogId);
   // Carta da vocação: tudo sai do catálogo e do patamar; ela troca ou sai pelo topo da ficha
   const vocacao = vocacaoDaCarta(skill.catalogId);
+  // Poder do NEX: excluir a carta esquece o poder; trocar é no círculo de rituais
+  const doNex = poderDaCarta(skill.catalogId);
   const rank = skill.rank ?? 'base';
   // frente = arte; verso = nível, efeito e campos editáveis.
   // Habilidade livre ainda vazia começa virada, para preencher.
-  const [flipped, setFlipped] = useState(() => !catalog && !vocacao && !skill.effect);
+  const [flipped, setFlipped] = useState(() => !catalog && !vocacao && !doNex && !skill.effect);
   // durante o giro a rolagem do verso fica desligada: uma área rolável é desenhada à parte
   // pelo navegador e surgia de repente no primeiro giro
   const [turning, setTurning] = useState(false);
@@ -194,7 +198,7 @@ function DraggableSkillCard({
           {/* Verso: detalhes e edição */}
           <div className="skill-card-face is-back flex flex-col gap-1.5 p-2.5" aria-hidden={!flipped}>
             <div className="flex items-start gap-1">
-              {catalog || vocacao ? (
+              {catalog || vocacao || doNex ? (
                 <h3 className="flex-1 font-display text-xl leading-none uppercase truncate" title={skill.name}>
                   {skill.name}
                 </h3>
@@ -219,7 +223,14 @@ function DraggableSkillCard({
               )}
             </div>
 
-            {vocacao ? (
+            {doNex ? (
+              <>
+                <span className="text-[10px] font-mono font-bold uppercase" style={{ color: accent }}>{card.tag}</span>
+                <div data-no-drag className={`flex-1 min-h-0 space-y-2 ${flipped && !turning ? 'overflow-y-auto' : 'overflow-hidden'} pr-1 text-[12px] font-mono leading-snug [scrollbar-width:thin] [scrollbar-color:#e0245e_transparent]`} style={{ touchAction: 'pan-y' }}>
+                  <TextoPoder poder={doNex.poder} cor={accent} />
+                </div>
+              </>
+            ) : vocacao ? (
               <>
                 <span className="text-[10px] font-mono font-bold uppercase" style={{ color: accent }}>{card.tag}</span>
                 <div data-no-drag className={`flex-1 min-h-0 ${flipped && !turning ? 'overflow-y-auto' : 'overflow-hidden'} pr-1 text-[12px] font-mono leading-snug [scrollbar-width:thin] [scrollbar-color:#e0245e_transparent]`} style={{ touchAction: 'pan-y' }}>
@@ -284,6 +295,7 @@ export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReo
     if (target && target.id !== id) onReorderSkills(id, target.id);
   };
   const [pendingDeleteSkill, setPendingDeleteSkill] = useState<Skill | null>(null);
+  const poderPendente = poderDaCarta(pendingDeleteSkill?.catalogId);
   const [exitingSkillId, setExitingSkillId] = useState<string | null>(null);
 
   const scrollCards = (direction: 'left' | 'right') => {
@@ -354,7 +366,9 @@ export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReo
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir habilidade?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta ação remove permanentemente a habilidade {pendingDeleteSkill?.name || 'selecionada'}.
+              {poderPendente
+                ? `O personagem esquece ${poderPendente.poder.nome}. O NEX, os PV e os PD não mudam, e o marco de ${poderPendente.marco}% fica livre para outro poder no círculo de rituais.`
+                : `Esta ação remove permanentemente a habilidade ${pendingDeleteSkill?.name || 'selecionada'}.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

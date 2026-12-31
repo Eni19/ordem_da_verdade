@@ -28,7 +28,7 @@ export default function FrenteCarta({
           className="w-[18px] h-[18px] rounded-full flex items-center justify-center font-display text-xs text-black leading-none"
           style={{ backgroundColor: card.color }}
         >
-          {card.core ? '★' : card.profile ? card.profile[0].toUpperCase() : '✦'}
+          {card.selo ?? (card.core ? '★' : card.profile ? card.profile[0].toUpperCase() : '✦')}
         </span>
       </span>
       {card.number && (

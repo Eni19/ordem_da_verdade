@@ -9,6 +9,8 @@ import type { VocacaoId } from '@/data/vocacoes';
 import { ATTRIBUTE_DICE, PERICIA_DICE, shiftAttributeDie, shiftPericiaDie } from '@/utils/dice';
 import { patamarDoNivel } from '@/utils/nivel';
 import { abilityToSkillFields, analysisMax, createProfileState, getCoreRank, impetoCapacity, swapCoreSkill, type ProfileState } from '@/utils/profiles';
+import { createNex, sincronizarBonusNex, type NexState } from '@/utils/nex';
+import { somarRecurso } from '@/utils/vitality';
 import { bonusRecursos, efeitoPerito, syncCartaVocacao } from '@/utils/vocacoes';
 
 export type Atributo = 'físico' | 'mental' | 'emoção';
@@ -81,6 +83,8 @@ export interface FichaNivel<S extends SkillLike = SkillLike> {
   sanity: { current: number; max: number };
   profile: ProfileState;
   progressao: Progressao;
+  /** Os máximos também levam o bônus do NEX (utils/nex). */
+  nex?: NexState;
 }
 
 type MakeSkill<S> = (fields: ReturnType<typeof abilityToSkillFields>) => S;
@@ -117,13 +121,6 @@ export function normalizeProgressao(raw: unknown, vocation: VocacaoId | '', nive
 
 // ---------- PV e PD ----------
 
-/** Soma no máximo e no atual; ao tirar, o atual nunca passa do novo máximo nem fica negativo. */
-function somar(recurso: { current: number; max: number }, valor: number) {
-  if (!valor) return recurso;
-  const max = Math.max(0, recurso.max + valor);
-  return { max, current: Math.max(0, Math.min(max, recurso.current + valor)) };
-}
-
 /** Acerta os máximos com o bônus de Robusto/Resoluto. Chame ao mudar a vocação ou o nível. */
 export function sincronizarBonusVocacao<F extends Pick<FichaNivel, 'nivel' | 'vocation' | 'hp' | 'sanity' | 'progressao'>>(ficha: F): F {
   const antes = ficha.progressao.bonusVocacao;
@@ -131,10 +128,16 @@ export function sincronizarBonusVocacao<F extends Pick<FichaNivel, 'nivel' | 'vo
   if (antes.pv === agora.pv && antes.pd === agora.pd) return ficha;
   return {
     ...ficha,
-    hp: somar(ficha.hp, agora.pv - antes.pv),
-    sanity: somar(ficha.sanity, agora.pd - antes.pd),
+    hp: somarRecurso(ficha.hp, agora.pv - antes.pv),
+    sanity: somarRecurso(ficha.sanity, agora.pd - antes.pd),
     progressao: { ...ficha.progressao, bonusVocacao: agora },
   };
+}
+
+/** Os dois bônus que dependem de nível, vocação e atributos. */
+function sincronizarBonus<F extends FichaNivel<any>>(ficha: F): F {
+  const comVocacao = sincronizarBonusVocacao(ficha);
+  return comVocacao.nex ? sincronizarBonusNex({ ...comVocacao, nex: comVocacao.nex }) : comVocacao;
 }
 
 // ---------- opções de cada escolha ----------
@@ -252,11 +255,11 @@ export function previaNivel<S extends SkillLike, F extends FichaNivel<S>>(ficha:
     ...(treinamento ? { treinamento } : {}),
     ...(atributo ? { atributo } : {}),
   };
-  return sincronizarBonusVocacao({
+  return sincronizarBonus({
     ...ficha,
     nivel,
-    hp: somar(ficha.hp, pv),
-    sanity: somar(ficha.sanity, pd),
+    hp: somarRecurso(ficha.hp, pv),
+    sanity: somarRecurso(ficha.sanity, pd),
     attributes: atributo ? { ...ficha.attributes, [atributo]: shiftAttributeDie(ficha.attributes[atributo], 1) } : ficha.attributes,
     pericias: mudarPericias(ficha.pericias, escolhas.pericias, 1),
     skills: treinamento ? treinar(ficha.profile, ficha.skills, treinamento, makeSkill) : ficha.skills,
@@ -275,11 +278,11 @@ export function desfazerNivel<S extends SkillLike, F extends FichaNivel<S>>(fich
   if (!passo) return ficha;
   const { atributo, treinamento } = passo;
   const skills = treinamento ? destreinar(ficha.skills, treinamento) : ficha.skills;
-  return sincronizarBonusVocacao({
+  return sincronizarBonus({
     ...ficha,
     nivel: Math.max(NIVEL_MIN, ficha.nivel - 1),
-    hp: somar(ficha.hp, -passo.pv),
-    sanity: somar(ficha.sanity, -passo.pd),
+    hp: somarRecurso(ficha.hp, -passo.pv),
+    sanity: somarRecurso(ficha.sanity, -passo.pd),
     attributes: atributo ? { ...ficha.attributes, [atributo]: shiftAttributeDie(ficha.attributes[atributo], -1) } : ficha.attributes,
     pericias: mudarPericias(ficha.pericias, passo.pericias, -1),
     skills,
@@ -341,7 +344,7 @@ export function previaCriacao<F extends FichaNivel>(ficha: F, escolhas: Escolhas
   const vida = escolhas.distribuicao ? distribuicao(escolhas.distribuicao) : { pv: 0, pd: 0 };
   const pv = attributes.físico + vida.pv;
   const pd = attributes.emoção + vida.pd;
-  return sincronizarBonusVocacao({
+  return sincronizarBonus({
     ...ficha,
     nivel: NIVEL_MIN,
     attributes,
@@ -349,5 +352,6 @@ export function previaCriacao<F extends FichaNivel>(ficha: F, escolhas: Escolhas
     hp: { current: pv, max: pv },
     sanity: { current: pd, max: pd },
     progressao: { criada: true, historico: [], bonusVocacao: { pv: 0, pd: 0 } },
+    ...(ficha.nex ? { nex: { ...ficha.nex, bonus: createNex().bonus } } : {}),
   });
 }

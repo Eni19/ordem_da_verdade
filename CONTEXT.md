@@ -88,6 +88,15 @@ Regra do autor em `docs/regras/engenharia-reversa/14-relacoes.md`. "Aba" do quad
 - **Vocação**: talento inato, uma por personagem (`vocation` = id; `vocacaoEscolha` = atributo do Focado ou perícia do Perito). A habilidade é uma carta em `skills` com `catalogId` "vocacao.<id>", mantida por `syncCartaVocacao`; o texto sai do catálogo (`data/vocacoes.ts`) e do patamar. Só o **Perito** é automático: use as perícias já com `comPerito` (a constante `pericias` em `CharacterSheet`), não `character.pericias`, para testes.
 - **Ocupação** (`ocupacao`): outro sistema, que também dará uma habilidade; texto livre até existir a lista.
 
+### NEX (exposição paranormal)
+Segundo nível, em `nex` (vai para `extra`): `{ valor, poderes: [{ marco, id, escolha? }], bonus }`. Lógica em `utils/nex.ts`, catálogo em `data/elementos/` (um arquivo por elemento), interface em `components/nex/` dentro do painel de rituais.
+- **Marcos** de 10 em 10% até 99%; por enquanto a ficha para em `NEX_LIMITE` (60%). Cada um dá +2 PV e +2 PD e, menos o de 50% (Afinidade, ainda não implementada), um **poder paranormal**.
+- **Máximos**: `bonus` guarda quanto dos PV e PD máximos veio do NEX; `sincronizarBonusNex` soma só a diferença (ao mudar o NEX, no level up e ao carregar). Os poderes de elemento ainda são só texto.
+- **Escolha do poder** (`RitualPoderes` + `ritualCena.ts`, three.js): o círculo se deita como um altar e as cartas do elemento se levantam das luas, uma mão por elemento, com começo e fim. Ao aprender, a carta carrega, estoura e entra no marco. O círculo não se move com o mouse (pedido do autor).
+- **Cartas**: cada poder aprendido vira uma carta em `skills` com `catalogId` "nex.<marco>.<id>", mantida por `syncCartasNex` (quem manda é `nex.poderes`); excluir a carta esquece o poder (`esquecerPoder`) sem mexer no NEX, e o marco volta a ficar por escolher; trocar é no círculo. Arte: ilustração em `data/skillArt.ts` com o id do poder ou, sem ela, o sigilo de `data/sigilos.ts`. Poder novo precisa do seu sigilo.
+- **Carta 3D** (`components/carta3d.ts`): a mesma na vitrine de habilidades e no NEX, com material fosco. Não volte com verniz ou brilho forte: tapavam a arte (pedido do autor).
+- **No círculo** (`CirculoNex`): cada marco acende um trecho das runas do anel (só os sigilos, todos da mesma cor, sem fundo e sem animação contínua, a pedido do autor); o ponto do marco leva a cor do elemento do poder e fica vazado se falta escolher. Os olhos menores do triângulo recuam e avançam. Recuar apaga o poder do marco.
+
 ### Esperança (removida)
 Retirada da ficha em 2026-12-10 (pedido do autor): sem contador, sem tabela de usos e sem ganho ao invocar insanidades. Fichas antigas ainda trazem `hope`; o carregamento ignora o campo (o banco continua guardando o que já existe).
 

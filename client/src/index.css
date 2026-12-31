@@ -640,8 +640,8 @@ body,
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.3s;
-  background: radial-gradient(circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.16), transparent 45%),
-    linear-gradient(115deg, transparent 32%, rgba(255, 80, 160, 0.07) 45%, rgba(80, 220, 255, 0.07) 55%, transparent 68%);
+  background: radial-gradient(circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.06), transparent 45%),
+    linear-gradient(115deg, transparent 32%, rgba(255, 80, 160, 0.025) 45%, rgba(80, 220, 255, 0.025) 55%, transparent 68%);
   mix-blend-mode: screen;
 }
 .skill-card.is-tilting .skill-card-glare {

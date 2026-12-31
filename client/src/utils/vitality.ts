@@ -46,6 +46,13 @@ export function setMaxHp(state: VitalityState, value: number): VitalityState {
   return { ...state, hp: { current, max } };
 }
 
+/** Soma no máximo e no atual; ao tirar, o atual nunca passa do novo máximo nem fica negativo. */
+export function somarRecurso(recurso: { current: number; max: number }, valor: number) {
+  if (!valor) return recurso;
+  const max = Math.max(0, recurso.max + valor);
+  return { max, current: Math.max(0, Math.min(max, recurso.current + valor)) };
+}
+
 /**
  * Normaliza dados salvos. Fichas antigas podem trazer `wounds`, `halfMarker` e
  * `pendingWoundChoices` (mecânica de Ferimentos retirada) e `terminal` (condição retirada):

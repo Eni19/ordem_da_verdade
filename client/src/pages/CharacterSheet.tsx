@@ -101,6 +101,7 @@ import {
   sincronizarBonusVocacao,
   type Progressao,
 } from '@/utils/levelUp';
+import { aprenderPoder, createNex, normalizeNex, esquecerPoder, poderDaCarta, recuarNex, sincronizarBonusNex, subirNex, syncCartasNex, type NexState } from '@/utils/nex';
 import { NIVEL_MAX, NIVEL_MIN } from '@/data/patamares';
 import type { VocacaoId } from '@/data/vocacoes';
 import { CATEGORIA_INICIAL, type Preco } from '@/data/riqueza';
@@ -290,6 +291,8 @@ interface CharacterData {
   nivel: number;
   /** Escolhas da criação e de cada level up, para desfazer (utils/levelUp). */
   progressao: Progressao;
+  /** Exposição paranormal, os poderes de cada marco e o que somou nos máximos (utils/nex). */
+  nex: NexState;
   /** Id da vocação ('' = nenhuma); a carta dela fica em `skills` (utils/vocacoes). */
   vocation: VocacaoId | '';
   /** Atributo do Focado ou perícia do Perito. */
@@ -380,6 +383,7 @@ const createDefaultCharacter = (): CharacterData => ({
   name: 'Novo Personagem',
   nivel: NIVEL_MIN,
   progressao: createProgressao(),
+  nex: createNex(),
   vocation: '',
   vocacaoEscolha: '',
   ocupacao: '',
@@ -404,9 +408,16 @@ const createDefaultCharacter = (): CharacterData => ({
   profile: createProfileState(),
 });
 
-const makeVocacaoSkill = (fields: ReturnType<typeof vocacaoToSkillFields>): Skill => ({
+/** Carta da vocação ou de um poder do NEX. */
+const makeCarta = (fields: ReturnType<typeof vocacaoToSkillFields>): Skill => ({
   id: `${Date.now()}-${fields.catalogId}`,
   ...fields,
+});
+
+/** Os poderes aprendidos aparecem como cartas na área de habilidades. */
+const comCartasNex = (ficha: CharacterData): CharacterData => ({
+  ...ficha,
+  skills: syncCartasNex(ficha.skills, ficha.nex, makeCarta),
 });
 
 const CURRENT_CHARACTER_KEY = 'odv_current_character_id';
@@ -698,7 +709,7 @@ export default function CharacterSheet() {
         ...prev,
         vocation,
         vocacaoEscolha,
-        skills: syncCartaVocacao(prev.skills, vocation, makeVocacaoSkill),
+        skills: syncCartaVocacao(prev.skills, vocation, makeCarta),
       })
     );
 
@@ -1041,10 +1052,14 @@ export default function CharacterSheet() {
   };
 
   const handleDeleteSkill = (id: string) => {
-    setCharacter((prev) => ({
-      ...prev,
-      skills: prev.skills.filter((skill) => skill.id !== id),
-    }));
+    setCharacter((prev) => {
+      const doNex = poderDaCarta(prev.skills.find((skill) => skill.id === id)?.catalogId);
+      return {
+        ...prev,
+        skills: prev.skills.filter((skill) => skill.id !== id),
+        nex: doNex ? esquecerPoder(prev.nex, doNex.marco) : prev.nex,
+      };
+    });
   };
 
   const handleReorderSkills = (draggedId: string, targetId: string) => {
@@ -1709,7 +1724,7 @@ export default function CharacterSheet() {
           origin: s.origin ?? s.source ?? '',
           cost: s.cost != null ? String(s.cost) : '',
           effect: s.effect ?? s.description ?? s.damage ?? '',
-          catalogId: typeof s.catalogId === 'string' && vocacaoDaCarta(s.catalogId) ? s.catalogId : undefined,
+          catalogId: typeof s.catalogId === 'string' && (vocacaoDaCarta(s.catalogId) || s.catalogId.startsWith('nex.')) ? s.catalogId : undefined,
           rank,
         };
       })
@@ -1782,11 +1797,13 @@ export default function CharacterSheet() {
     };
 
     const vocacaoSalva = normalizeVocacao(data);
-    const next: CharacterData = {
+    // o bônus do NEX é conferido ao carregar: a regra de um poder pode ter mudado
+    const next: CharacterData = sincronizarBonusNex({
       ...base,
       name: typeof data.name === 'string' ? data.name : base.name,
       nivel: normalizeNivel(data.nivel),
       progressao: normalizeProgressao(data.progressao, vocacaoSalva.vocation, normalizeNivel(data.nivel)),
+      nex: normalizeNex(data.nex),
       // fichas antigas: `vocation` era texto livre; o que não é nome de vocação vira ocupação
       ...vocacaoSalva,
       // fichas antigas: o dado de sanidade (d4–d20) vira o Grau de Insanidade
@@ -1815,7 +1832,11 @@ export default function CharacterSheet() {
         emoção: resolveAttributeDie('emoção') ?? base.attributes.emoção,
       },
       // Lista presente (mesmo vazia) substitui a padrão; ausente usa a padrão
-      skills: syncCartaVocacao(Array.isArray(data.skills) ? loadedSkills : base.skills, vocacaoSalva.vocation, makeVocacaoSkill),
+      skills: syncCartasNex(
+        syncCartaVocacao(Array.isArray(data.skills) ? loadedSkills : base.skills, vocacaoSalva.vocation, makeCarta),
+        normalizeNex(data.nex),
+        makeCarta,
+      ),
       pericias: loadedPericias.pericias,
       legacyPericias,
       rituals: Array.isArray(data.rituals) ? loadedRituals : base.rituals,
@@ -1828,7 +1849,7 @@ export default function CharacterSheet() {
       },
       ...normalizeVitality({ ...(data as any), hp: data.hp ?? base.hp }, base.hp.max),
       profile: normalizeProfile((data as any).profile),
-    };
+    });
 
     setCharacter(next);
 
@@ -2266,6 +2287,10 @@ export default function CharacterSheet() {
         onReleaseRitual={handleReleaseRitual}
         lastConjuredEffect={lastConjuredEffect}
         onClearLastEffect={() => setLastConjuredEffect(null)}
+        fichaNex={character}
+        onSubirNex={() => setCharacter(subirNex)}
+        onRecuarNex={() => setCharacter((prev) => comCartasNex(recuarNex(prev)))}
+        onAprenderPoder={(poder) => setCharacter((prev) => comCartasNex(aprenderPoder(prev, poder)))}
       />
 
       {isConjurationOverlayOpen && pokerConjureState && (

@@ -12,7 +12,8 @@
 
 ## Na ficha hoje
 
-- Não implementado (a ficha tem só uma lista livre de "Poderes paranormais").
+- NEX no círculo do painel de rituais, de 10 em 10% e, por enquanto, só até 60% (`NEX_LIMITE` em `utils/nex.ts`): PV, PD e poder paranormal de cada marco.
+- Faltam alterações paranormais e Afinidade (o marco de 50% só dá PV e PD) — adiadas a pedido do autor.
 
 ---
 

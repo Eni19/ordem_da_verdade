@@ -12,8 +12,11 @@ import {
   type ProfileId,
 } from '@/data/profiles';
 import { SKILL_ART } from '@/data/skillArt';
+import { GRUPOS_PODER, PODERES, type PoderParanormal } from '@/data/elementos';
+import { SIGILOS, type Sigilo } from '@/data/sigilos';
 import type { VocacaoDefinition } from '@/data/vocacoes';
 import type { PatamarInfo } from '@/data/patamares';
+import { poderDaCarta } from '@/utils/nex';
 import { opcoesDeEscolha, vocacaoDaCarta } from '@/utils/vocacoes';
 
 export interface SkillCardModel {
@@ -27,6 +30,8 @@ export interface SkillCardModel {
   seed: number;
   core: boolean;
   image?: string; // ilustração própria (URL); sem ela, a arte é gerada
+  selo?: string; // letra do selo redondo; sem ela, a do perfil
+  sigilo?: Sigilo; // desenho no centro da arte gerada
   number?: string; // número na coleção do perfil, ex.: "03/09"
 }
 
@@ -113,6 +118,33 @@ export function cardFromVocacao(vocacao: VocacaoDefinition, { patamar, escolha }
   };
 }
 
+const LIMITE_CURTO = { rodada: '1/rodada', cena: '1/cena', interludio: '1/interlúdio' } as const;
+
+/** Poder paranormal. A ilustração entra em data/skillArt.ts com o id do poder ("sangue.arma"). */
+export function cardFromPoder(poder: PoderParanormal, marco?: number): SkillCardModel {
+  const { nome, cor } = GRUPOS_PODER[poder.grupo];
+  const mao = PODERES.filter((p) => p.grupo === poder.grupo);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    key: poder.id,
+    profile: null,
+    name: poder.nome,
+    tag: marco ? `Poder · NEX ${marco}%` : 'Poder paranormal',
+    stats: [
+      { label: 'Custo', value: poder.custo ? `${poder.custo.valor} ${poder.custo.recurso.toUpperCase()}` : 'Livre' },
+      { label: 'Elemento', value: nome },
+      { label: 'Uso', value: poder.limite ? LIMITE_CURTO[poder.limite] : 'Livre' },
+    ],
+    color: cor,
+    seed: hashSeed(poder.id),
+    core: false,
+    image: SKILL_ART[poder.id],
+    selo: nome[0],
+    sigilo: SIGILOS[poder.id],
+    number: `${pad(mao.indexOf(poder) + 1)}/${pad(mao.length)}`,
+  };
+}
+
 /** Carta em branco: cria uma habilidade livre (nome, custo e efeito editáveis). */
 export const BLANK_CARD: SkillCardModel = {
   key: 'blank',
@@ -142,6 +174,8 @@ interface SkillLike {
 export function cardFromSkill(skill: SkillLike, naFicha?: VocacaoNaFicha): SkillCardModel {
   const vocacao = vocacaoDaCarta(skill.catalogId);
   if (vocacao && naFicha) return cardFromVocacao(vocacao, naFicha);
+  const doNex = poderDaCarta(skill.catalogId);
+  if (doNex) return cardFromPoder(doNex.poder, doNex.marco);
   const ability = findProfileAbility(skill.catalogId);
   if (ability) return cardFromAbility(ability, skill.rank ?? 'base');
   return {
