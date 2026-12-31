@@ -16,6 +16,7 @@
 // Sem WebGL, createBrainGlitch devolve null e o componente mostra a imagem parada.
 
 import * as THREE from 'three';
+import { vigiarFundo } from '@/components/fundo';
 
 export const BRAIN_IMAGE = '/profile/cerebro.png';
 
@@ -297,6 +298,7 @@ export function createBrainGlitch(host: HTMLElement, hue: number): BrainGlitch |
     visible = entry.isIntersecting;
   });
   intersection.observe(host);
+  const tapado = vigiarFundo(host);
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
@@ -306,7 +308,7 @@ export function createBrainGlitch(host: HTMLElement, hue: number): BrainGlitch |
     }
     // em calma, 30 quadros por segundo bastam; a taxa cheia fica para a formação, o choque e o mouse
     const calmo = form >= 1 && burst < 0.02 && Math.abs(tilt.tx - tilt.x) < 0.002 && Math.abs(tilt.ty - tilt.y) < 0.002;
-    if (calmo && now - last < 1000 / 30 - 2) return;
+    if (calmo && (now - last < 1000 / 30 - 2 || tapado(now))) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     time += dt;

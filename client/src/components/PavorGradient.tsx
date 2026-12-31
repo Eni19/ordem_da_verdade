@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { vigiarFundo } from '@/components/fundo';
 import { PAVOR_WAVE_FADE_MS, PAVOR_WAVE_SWEEP_MS } from '@/utils/pavorWave';
 
 /**
@@ -175,6 +176,7 @@ export default function PavorGradient({ active }: { active: boolean }) {
     window.addEventListener('resize', resize);
 
     // ~30 fps (o gradiente vermelho fica sempre animado ao fundo)
+    const tapado = vigiarFundo(container);
     const clock = new THREE.Clock();
     let frameId = 0;
     let accumulated = 0;
@@ -187,6 +189,7 @@ export default function PavorGradient({ active }: { active: boolean }) {
       accumulated = 0;
 
       const target = activeRef.current ? 1 : 0;
+      if (linear === target && tapado(performance.now())) return;
       linear = target > linear ? Math.min(1, linear + dt / SPREAD_SECONDS) : Math.max(0, linear - dt / SPREAD_SECONDS);
       // Linear, para acompanhar os atrasos lineares da onda na ficha
       uniforms.uProgress.value = linear;

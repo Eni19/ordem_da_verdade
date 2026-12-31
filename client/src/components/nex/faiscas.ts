@@ -20,6 +20,7 @@ export interface Ponto {
 export function criarFaiscas(tela: HTMLCanvasElement) {
   const ctx = tela.getContext('2d')!;
   let lista: Faisca[] = [];
+  let limpa = true;
   let w = 0;
   let h = 0;
 
@@ -65,8 +66,11 @@ export function criarFaiscas(tela: HTMLCanvasElement) {
       }
     },
     passo(dt: number) {
+      // sem faíscas não há o que redesenhar
+      if (limpa && !lista.length) return;
       ctx.clearRect(0, 0, w, h);
-      if (!lista.length) return;
+      limpa = !lista.length;
+      if (limpa) return;
       ctx.lineCap = 'round';
       ctx.globalCompositeOperation = 'lighter';
       const freio = Math.exp(-3.2 * dt);

@@ -376,9 +376,17 @@ export function createSceneArt(host: HTMLElement, id: ArteId): SceneArtGl | null
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    if (!visible || !pronta) {
+      last = now;
+      return;
+    }
+    // parada, a cena só respira: 30 quadros por segundo bastam
+    const calmo =
+      form >= 1 && ganho < 0.02 && hit < 0.02 && Math.abs(alvo.reserva * 1.06 - vida) < 0.004 &&
+      Math.abs(1 - alvo.reserva - perigo) < 0.004 && Math.abs(alvo.limite - limite) < 0.004;
+    if (calmo && now - last < 1000 / 30 - 2) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (!visible || !pronta) return;
     time += dt;
     // a cor tema muda no Pavor: relê uma vez por segundo
     if (corLida < 0 || time - corLida > 1) {

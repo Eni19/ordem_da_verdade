@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { criarCarta3D, PROPORCAO_CARTA, type Carta3D } from '@/components/carta3d';
-import { ensureCardFonts, ensureCardImages, renderCardBack, renderCardFace } from '@/components/skillCardCanvas';
+import { ensureCardFonts, ensureCardImages, faceGuardada, respiro, versoGuardado } from '@/components/skillCardCanvas';
 import type { SkillCardModel } from '@/utils/skillCards';
 import { ALTURA, CX, CY, LARGURA, RAIO_LUAS, desenharCirculo, posicaoDoMarco } from './circulo';
 import { criarFaiscas } from './faiscas';
@@ -63,12 +63,11 @@ const suave = (de: number, ate: number, t: number) => {
   const p = limitar((t - de) / (ate - de));
   return p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2;
 };
+const ENERGIA_CALMA = 0.16;
 const chega = (p: number) => 1 - (1 - limitar(p)) ** 3;
 
-// ---------- texturas (guardadas entre uma abertura e outra) ----------
+// ---------- texturas ----------
 
-const faces = new Map<string, HTMLCanvasElement>();
-let verso: HTMLCanvasElement | undefined;
 let arte: Promise<HTMLImageElement> | undefined;
 
 const carregarArte = () =>
@@ -82,20 +81,15 @@ const carregarArte = () =>
     img.src = '/rituais.png';
   }));
 
-const respiro = () => new Promise<void>((ok) => window.setTimeout(ok));
-
 export async function facesDasCartas(cartas: CartaDaCena[]): Promise<HTMLCanvasElement[]> {
   await Promise.all([ensureCardFonts(), ensureCardImages(cartas.map((c) => c.card))]);
   const lista: HTMLCanvasElement[] = [];
   for (const { card, tomada } of cartas) {
-    const chave = `${card.key}:${tomada}`;
-    if (!faces.has(chave)) {
-      faces.set(chave, renderCardFace(card, { known: tomada }));
-      await respiro(); // uma por vez, para não travar a animação do anel
-    }
-    lista.push(faces.get(chave)!);
+    const antes = performance.now();
+    lista.push(faceGuardada(card, tomada));
+    if (performance.now() - antes > 2) await respiro(); // uma por vez, para não travar a animação do anel
   }
-  verso ??= renderCardBack();
+  versoGuardado();
   return lista;
 }
 
@@ -246,7 +240,7 @@ export function criarRitualCena(op: Opcoes) {
     aceso = guardar(new THREE.MeshBasicMaterial({ map: textura(halo), transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
     giravel.add(new THREE.Mesh(geoArte, desenho), new THREE.Mesh(geoArte, aceso));
 
-    const costas = textura(verso!);
+    const costas = textura(versoGuardado());
     imagens.forEach((face, i) => {
       const carta = criarCarta3D(geoCarta, textura(face), costas, { known: cartas[i].tomada, espessura: ESPESSURA });
       carta.group.visible = false;
@@ -290,10 +284,16 @@ export function criarRitualCena(op: Opcoes) {
     return { x: m.circulo.x + (no.x - CX) * e, y: m.circulo.y + (no.y - CY) * e };
   };
 
+  /** Cartas de pé e mouse parado: só um balanço lento, e 30 quadros por segundo bastam. */
+  const emRepouso = () =>
+    s.fase === 'abrindo' && s.t > TEXTO && Math.abs(s.foco - s.pos) < 0.002 && inclina.distanceTo(ponteiro) < 0.004 &&
+    Math.abs(s.energia - ENERGIA_CALMA) < 0.01 && pecas.every((p, i) => p.viva === (cartas[i].grupo === grupoDoFoco() ? 1 : 0));
+
   let quadro = 0;
   let antes = performance.now();
   const passo = (agora: number) => {
     quadro = requestAnimationFrame(passo);
+    if (emRepouso() && agora - antes < 1000 / 30 - 2) return;
     const dt = Math.min(0.05, Math.max(0, (agora - antes) / 1000));
     antes = agora;
     if (s.fase === 'preparando' || s.fase === 'fim' || !desenho || !aceso) return;
@@ -316,7 +316,7 @@ export function criarRitualCena(op: Opcoes) {
     cor.lerp(corAlvo, ease(6));
 
     // energia: pulsa ao abrir, enche ao aprender
-    let alvoEnergia = 0.16;
+    let alvoEnergia = ENERGIA_CALMA;
     if (s.fase === 'abrindo' && t < DEITA_FIM) alvoEnergia = 0.75 * Math.sin(limitar(t / DEITA_FIM) * Math.PI) + 0.1;
     if (premio) alvoEnergia = t < ESTOURO ? 0.2 + 1.2 * limitar((t - CARREGA * 0.6) / (ESTOURO - CARREGA * 0.6)) ** 1.5 : t < VOLTA ? 0.3 : 0.1;
     if (s.fase === 'fechando') alvoEnergia = 0;
@@ -570,6 +570,8 @@ export function criarRitualCena(op: Opcoes) {
       op.tela.removeEventListener('pointerleave', aoSair);
       lixo.forEach((x) => x.dispose());
       renderer.dispose();
+      // libera o contexto WebGL na hora (o navegador limita quantos podem existir)
+      if (!op.tela.isConnected) renderer.forceContextLoss();
     },
   };
 }

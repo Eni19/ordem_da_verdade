@@ -29,7 +29,8 @@ export async function ensureCardImages(cards: SkillCardModel[]): Promise<void> {
           const img = new Image();
           img.onload = () => {
             imageCache.set(url, img);
-            resolve();
+            // decodifica fora do desenho
+            img.decode().then(resolve, () => resolve());
           };
           img.onerror = () => resolve();
           img.src = url;
@@ -247,12 +248,16 @@ export function drawCardArt(ctx: CanvasRenderingContext2D, card: SkillCardModel,
 
 /** Texto que encolhe até caber na largura. */
 function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, size: number, family: string, weight = '') {
-  let s = size;
-  do {
+  const largura = (s: number) => {
     ctx.font = `${weight} ${s}px ${family}`.trim();
-    if (ctx.measureText(text).width <= maxWidth) break;
-    s -= 2;
-  } while (s > 12);
+    return ctx.measureText(text).width;
+  };
+  const inteira = largura(size);
+  if (inteira <= maxWidth) return size;
+  // a largura é quase proporcional: começa perto do certo, em vez de medir de 2 em 2 (caro)
+  let s = Math.max(12, size - 2 * Math.ceil((size * (1 - maxWidth / inteira)) / 2));
+  while (s + 2 < size && largura(s + 2) <= maxWidth) s += 2;
+  while (largura(s) > maxWidth && s > 12) s -= 2;
   return s;
 }
 
@@ -421,6 +426,20 @@ export function renderCardBack(): HTMLCanvasElement {
   ctx.fillText('ORDEM DA VERDADE', CARD_W / 2, CARD_H * 0.8);
   return canvas;
 }
+
+const faces = new Map<string, HTMLCanvasElement>();
+let verso: HTMLCanvasElement | undefined;
+/** Frente e verso guardados entre uma abertura e outra das vitrines. Fontes e ilustrações já carregadas. */
+export function faceGuardada(card: SkillCardModel, known: boolean): HTMLCanvasElement {
+  const chave = JSON.stringify([card, known]);
+  let face = faces.get(chave);
+  if (!face) faces.set(chave, (face = renderCardFace(card, { known })));
+  return face;
+}
+export const versoGuardado = () => (verso ??= renderCardBack());
+
+/** Devolve a vez ao navegador, para um trabalho longo não travar a página. */
+export const respiro = () => new Promise<void>((ok) => window.setTimeout(ok));
 
 const artCache = new Map<string, string>();
 /** Arte da carta como imagem (data URL) para as cartas da ficha; guardada em cache. */

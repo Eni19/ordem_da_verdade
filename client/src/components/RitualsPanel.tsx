@@ -13,7 +13,8 @@ import {
 import CirculoNex from '@/components/nex/CirculoNex';
 import RitualPoderes, { cartasDoRitual } from '@/components/nex/RitualPoderes';
 import { prepararRitual } from '@/components/nex/ritualCena';
-import { daPoder, poderDoMarco, proximoMarco, type FichaNex, type PoderAprendido } from '@/utils/nex';
+import { cobrirFundo } from '@/components/fundo';
+import { MARCOS_NEX, daPoder, poderDoMarco, proximoMarco, type FichaNex, type PoderAprendido } from '@/utils/nex';
 import { findPoder } from '@/data/elementos';
 
 type RitualType = 'dano' | 'aflicao' | 'suporte';
@@ -132,6 +133,14 @@ export default function RitualsPanel({
 
   // ---------- NEX ----------
   const { nex } = fichaNex;
+  // há um poder a escolher: desenha as cartas numa folga, antes do clique
+  const marcoVazio = MARCOS_NEX.find((m) => m <= nex.valor && daPoder(m) && !poderDoMarco(nex, m));
+  useEffect(() => {
+    if (!entrou || !marcoVazio) return;
+    const t = window.setTimeout(() => prepararRitual(cartasDoRitual(fichaNex, marcoVazio)), 800);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entrou, marcoVazio]);
   const [marcoAberto, setMarcoAberto] = useState<number | null>(null);
   const [confirmarRecuo, setConfirmarRecuo] = useState(false);
   const esperaRitual = useRef<number | undefined>(undefined);
@@ -339,6 +348,7 @@ export default function RitualsPanel({
     {/* o painel desliza inteiro: mudar a largura refazia o círculo a cada quadro. Sem desfoque no fundo:
         com os dados girando atrás, ele era recalculado sem parar e custava um quarto dos quadros */}
     <div
+      ref={isOpen && entrou ? cobrirFundo : undefined}
       className={`fixed right-0 top-0 h-screen z-50 flex items-center w-[100vw] sm:w-[650px] md:w-[750px] bg-black/95 border-l-2 border-purple-500 transition-[translate,visibility] duration-500 ease-in-out ${
         isOpen && entrou ? 'translate-x-0' : 'translate-x-full invisible pointer-events-none'
       }`}

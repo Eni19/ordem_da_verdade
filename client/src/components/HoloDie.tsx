@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { vigiarFundo } from '@/components/fundo';
 
 /**
  * Dado 3D holográfico (three.js) com a face de maior valor voltada para cima.
@@ -313,13 +314,21 @@ const LABEL_SIZE = 1.1;
 // desenhado num canto da tela escondida e copiado na hora para o canvas 2D dele.
 let compartilhado: THREE.WebGLRenderer | null = null;
 
-export function desenharEm(ctx: CanvasRenderingContext2D, scene: THREE.Scene, camera: THREE.Camera) {
-  const { width, height } = ctx.canvas;
+function renderizador() {
   if (!compartilhado) {
     compartilhado = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     compartilhado.setClearColor(0x000000, 0);
     compartilhado.setScissorTest(true);
   }
+  return compartilhado;
+}
+
+/** Compila os shaders da cena em segundo plano: compilar no primeiro desenho trava a página. */
+export const prepararCena = (scene: THREE.Scene, camera: THREE.Camera) => renderizador().compileAsync(scene, camera);
+
+export function desenharEm(ctx: CanvasRenderingContext2D, scene: THREE.Scene, camera: THREE.Camera) {
+  const { width, height } = ctx.canvas;
+  const compartilhado = renderizador();
   const tela = compartilhado.domElement;
   // só cresce: redimensionar a cada dado custaria caro
   if (tela.width < width || tela.height < height) {
@@ -534,6 +543,7 @@ export default function HoloDie({
       visivel = entradas[entradas.length - 1].isIntersecting;
     });
     naTela.observe(container);
+    const tapado = vigiarFundo(container);
 
     // Rotação feita pelo usuário (arrastando), composta com o giro automático
     const userRotation = new THREE.Quaternion();
@@ -614,7 +624,7 @@ export default function HoloDie({
       const emMovimento = rollingRef.current || wasRolling || isDragging || isResetting
         || Math.abs(dragVelocity.x) > 0.01 || Math.abs(dragVelocity.y) > 0.01;
       if (!emMovimento && !sujoRef.current) {
-        if (imovel || agora < pausadoAte || agora - ultimo < (calmo ? CALMO_MS : REPOUSO_MS) - 2) return;
+        if (imovel || agora < pausadoAte || agora - ultimo < (calmo ? CALMO_MS : REPOUSO_MS) - 2 || tapado(agora)) return;
       }
       sujoRef.current = false;
       const dt = Math.min(Math.max(agora - ultimo, 0) / 1000, 0.1);

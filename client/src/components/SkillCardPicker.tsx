@@ -10,7 +10,8 @@ import { PROFILES, findProfileAbility, type AbilityRank, type ProfileAbility, ty
 import TextoHabilidade, { NiveisHabilidade } from '@/components/TextoHabilidade';
 import { criarCarta3D, type Carta3D } from '@/components/carta3d';
 import { pickerCards } from '@/utils/skillCards';
-import { CARD_H, CARD_W, ensureCardFonts, ensureCardImages, renderCardBack, renderCardFace } from '@/components/skillCardCanvas';
+import { CARD_H, CARD_W, ensureCardFonts, ensureCardImages, faceGuardada, respiro, versoGuardado } from '@/components/skillCardCanvas';
+import { cobrirFundo } from '@/components/fundo';
 
 interface SkillCardPickerProps {
   open: boolean;
@@ -108,7 +109,7 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
       Promise.all([ensureCardFonts(), ensureCardImages(entries.map((e) => e.card))]).then(() => {
-        if (!disposed) setFallback(entries.map(({ card, known }) => renderCardFace(card, { known }).toDataURL('image/png')));
+        if (!disposed) setFallback(entries.map(({ card, known }) => faceGuardada(card, known).toDataURL('image/png')));
       });
       return () => {
         disposed = true;
@@ -182,12 +183,13 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
     const build = async () => {
       await Promise.all([ensureCardFonts(), ensureCardImages(entries.map((e) => e.card))]);
       if (disposed) return;
-      const backTex = new THREE.CanvasTexture(renderCardBack());
+      const backTex = new THREE.CanvasTexture(versoGuardado());
       backTex.colorSpace = THREE.SRGBColorSpace;
       backTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       textures.push(backTex);
-      entries.forEach(({ card, known }, i) => {
-        const tex = new THREE.CanvasTexture(renderCardFace(card, { known }));
+      // uma carta por vez, já na placa de vídeo, e os shaders em segundo plano: a janela abre sem travar
+      for (const [i, { card, known }] of Array.from(entries.entries())) {
+        const tex = new THREE.CanvasTexture(faceGuardada(card, known));
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
         textures.push(tex);
@@ -196,13 +198,29 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
         group.userData.index = i;
         scene.add(group);
         cards.push({ ...carta, pos: i - live.current.index });
-      });
+        renderer.initTexture(tex);
+        await respiro();
+        if (disposed) return;
+      }
+      await renderer.compileAsync(scene, camera);
+      if (disposed) return;
+      pronta = true;
       setReady(true);
     };
     build();
 
+    let pronta = false;
+    let ultimo = 0;
     const loop = () => {
       frame = requestAnimationFrame(loop);
+      if (!pronta) return;
+      // cartas paradas só balançam devagar: 30 quadros por segundo bastam; qualquer movimento usa a taxa cheia
+      const agora = performance.now();
+      const calmo =
+        !live.current.choosing && tilt.distanceTo(live.current.pointer) < 0.004 &&
+        cards.every((c, i) => Math.abs(i - live.current.index - c.pos) < 0.002);
+      if (calmo && agora - ultimo < 1000 / 30 - 2) return;
+      ultimo = agora;
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
       const state = live.current;
@@ -360,7 +378,7 @@ export default function SkillCardPicker({ open, onOpenChange, profileId, knownAb
   const definition = profileId ? PROFILES[profileId] : null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col bg-black/90 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Escolher habilidade">
+    <div ref={cobrirFundo} className="fixed inset-0 z-[80] flex flex-col bg-black/90 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Escolher habilidade">
       {/* Cabeçalho */}
       <div className="flex items-center gap-3 px-4 pt-4 md:px-8 md:pt-6">
         <div className="min-w-0">

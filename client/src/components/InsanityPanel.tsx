@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, Trash2, Plus } from 'lucide-react';
 import anime from 'animejs';
 import TextMorph from './TextMorph';
+import { cobrirFundo } from './fundo';
 import ReserveChest from './ReserveChest';
 import HeartMenu, { type RecoverKind } from './HeartMenu';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -219,6 +220,7 @@ export default function InsanityPanel({
 
       {/* Panel */}
       <div
+        ref={isOpen ? cobrirFundo : undefined}
         className={`h-full bg-black overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-black [&::-webkit-scrollbar-thumb]:bg-(--insanity) [&::-webkit-scrollbar-thumb]:rounded-full [scrollbar-width:thin] [scrollbar-color:var(--insanity)_black] w-[85vw] sm:w-[34rem] border-l-2 border-(--insanity) transition-[translate,visibility] duration-300 pointer-events-auto ${
           isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
         }`}

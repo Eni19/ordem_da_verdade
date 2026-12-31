@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { desenharEm } from '@/components/HoloDie';
+import { desenharEm, prepararCena } from '@/components/HoloDie';
 
 const VERTEX = /* glsl */ `
   varying vec2 vUv;
@@ -160,7 +160,8 @@ export default function EfeitoDaArte({ arte, tinta, golpe, tranco = 0, centro = 
     };
     const repouso = () => desenhar(efeito.repouso(alvo.current), 1);
 
-    carregar(arte).then((textura) => {
+    // compilado em segundo plano: no primeiro desenho, travaria a página (e a animação de aprender o poder)
+    Promise.all([carregar(arte), prepararCena(cena, camera)]).then(([textura]) => {
       if (!vivo) return;
       const img = textura.image as { width: number; height: number };
       uniforms.uArte.value = textura;
@@ -168,7 +169,7 @@ export default function EfeitoDaArte({ arte, tinta, golpe, tranco = 0, centro = 
       pronta = true;
       if (quadro) return;
       repouso();
-      // compila o shader numa folga, com a tela escondida: senão o primeiro golpe engasga
+      // manda a arte para a placa de vídeo numa folga, com a tela escondida: senão o primeiro golpe engasga
       const aquecer = () => {
         if (vivo && !quadro && tela.style.visibility === 'hidden') desenharEm(ctx, cena, camera);
       };

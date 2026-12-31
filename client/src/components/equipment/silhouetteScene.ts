@@ -277,9 +277,16 @@ export function createSilhouetteScene(host: HTMLElement, opts: { accent?: string
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    if (!visible || !texture) {
+      last = now;
+      return;
+    }
     const dt = Math.min(0.1, (now - last) / 1000);
+    // entre as batidas, 30 quadros por segundo bastam; batida, formação e foco usam a taxa cheia
+    const ciclo = ((time + dt) * 1.07) % 1;
+    const calmo = form >= 1 && Math.abs(focusTarget - focusAmt) < 0.004 && ciclo > 0.4 && ciclo < 0.94;
+    if (calmo && now - last < 1000 / 30 - 2) return;
     last = now;
-    if (!visible || !texture) return;
     time += dt;
     form = Math.min(1, form + dt / 2.0);
     focusAmt += (focusTarget - focusAmt) * (1 - Math.exp(-dt * 6));

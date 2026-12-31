@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import anime from 'animejs';
 import { Card, drawCard, getConjurationEffect, evaluate5CardHand, getTargetResistanceDT, createDeck, HandGrade } from '@/utils/pokerLogic';
 import BlackHole from './BlackHole';
+import { cobrirFundo } from './fundo';
 
 export type ConjurationPhase = 'draw' | 'discard_roll' | 'discard_select' | 'omen_select' | 'decision' | 'showdown' | 'immediate_showdown';
 
@@ -653,7 +654,7 @@ export default function ConjurationOverlay({
     const dt = getTargetResistanceDT(showdownResult.grade, parseInt(ritualCircle) || 1);
 
     return (
-      <div className="fixed inset-0 z-[100] bg-black flex items-center justify-center p-4">
+      <div ref={cobrirFundo} className="fixed inset-0 z-[100] bg-black flex items-center justify-center p-4">
         <div className="absolute inset-0 opacity-70">
           <BlackHole centre={{ voidY: 35 }} orbitSpeed={3} particleCount={800} colors={['#a855f7', '#d8b4fe', '#ffffff']} outerRadius={100} tilt={15} tiltSideway={170} pullSpeed={1.5} />
         </div>
@@ -725,7 +726,7 @@ export default function ConjurationOverlay({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center p-4 overflow-hidden">
+    <div ref={cobrirFundo} className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center p-4 overflow-hidden">
       <div className="absolute inset-0 opacity-40">
         <BlackHole centre={{ voidY: 35 }} orbitSpeed={0.5 + state.turn * 0.5} particleCount={600 + state.turn * 150} colors={['#a855f7', '#c084fc', '#ffffff']} outerRadius={80 + state.turn * 10} tilt={20} tiltSideway={160} pullSpeed={(state.turn - 1) * 0.5} />
       </div>

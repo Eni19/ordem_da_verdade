@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Box, Skull, Zap, Shield, Sword, Crosshair, Backpack, Shirt, Wrench, Gem } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { cobrirFundo } from './fundo';
 import anime from 'animejs';
 import InventoryGrid, { InventoryItem, getRotatedShape } from './InventoryGrid';
 import ItemShapeEditor from './ItemShapeEditor';
@@ -418,6 +419,7 @@ export default function InventoryPanel({
 
       {/* Painel: cartão do equipamento (silhueta + slots + comandos) e o inventário */}
       <div
+        ref={isOpen ? cobrirFundo : undefined}
         className={`fixed right-0 top-0 h-screen z-50 bg-black transition-all duration-300 flex flex-col ${isOpen ? 'w-[85vw] sm:w-[34rem] border-l-2 border-primary' : 'w-0 border-l-0'}`}
         style={{ paddingTop: '3rem' }}
       >
