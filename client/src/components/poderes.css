@@ -4,6 +4,7 @@
 :root { --pod-borda: #f0b283; --pod-texto: #ffd9bd; --pod-ativo: #a92a1c; --pod-brilho: #ff5a3c; --pod-nome: #ffb59e; }
 [data-elemento='morte'] { --pod-borda: #b9cbd1; --pod-texto: #e3edf0; --pod-ativo: #4a5d65; --pod-brilho: #cfe6ec; --pod-nome: #c3d8de; }
 [data-elemento='conhecimento'] { --pod-borda: #ecc873; --pod-texto: #fff0c9; --pod-ativo: #7a5410; --pod-brilho: #ffc83d; --pod-nome: #ffe08a; }
+[data-elemento='energia'] { --pod-borda: #d9a2ff; --pod-texto: #f6e6ff; --pod-ativo: #6a1fa8; --pod-brilho: #c45cff; --pod-nome: #e7c2ff; }
 
 /* ---------- carta ---------- */
 .carta-arte { position: absolute; inset: 0; background-size: cover; background-position: center 30%; transition: filter 0.7s ease-out; }
@@ -252,6 +253,69 @@
 .olho-resposta i[data-sinal]::before { content: ''; position: absolute; left: 50%; top: 50%; width: 0.62em; height: 0.62em; translate: -50% -58%; background: var(--sinais) calc(var(--x) * 100% / 7) calc(var(--y) * 100% / 7) / 800%; }
 .carta-cobranca { margin-bottom: 0.3rem; font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; line-height: 1; white-space: nowrap; color: #ff8a73; animation: cura-surge 0.6s 2.6s steps(5) backwards; }
 
+/* ---------- Energia: nada desliza, tudo muda por corte ---------- */
+[data-elemento='energia'] .carta-dado { animation: energia-corte 0.32s steps(1) backwards; }
+@keyframes energia-corte {
+  0% { opacity: 0; }
+  20% { opacity: 1; transform: translateX(-12px) scale(1.25); filter: brightness(2.5); }
+  45% { opacity: 0; }
+  60% { opacity: 1; transform: translateX(7px); filter: none; }
+}
+.energia-conta { display: flex; align-items: center; gap: 0.9rem; height: 2.9rem; font-family: 'Bebas Neue', sans-serif; font-size: 3rem; line-height: 1; color: #fff; text-shadow: -3px 0 #ff2fb4, 3px 0 #5a2bff; }
+.energia-conta span { padding-top: 0.3rem; white-space: nowrap; animation: energia-corte 0.3s steps(1) backwards; }
+.energia-conta.is-critico { height: 2.6rem; }
+/* a tela da TV do Sete de Paus, torta como ela */
+.energia-tv { position: absolute; left: 41.5%; top: 34.8%; translate: -50% -50%; rotate: 13deg; pointer-events: none; font-family: 'Bebas Neue', sans-serif; font-size: 4.9rem; line-height: 1; color: #fff; text-shadow: -3px 0 #ff2fb4, 3px 0 #4b2bff, 0 0 14px var(--pod-brilho); animation: energia-corte 0.32s steps(1) backwards, energia-sinal 5.3s steps(1) infinite; }
+@keyframes energia-sinal {
+  0%, 91% { transform: none; }
+  92% { transform: translateX(-7px) skewX(-12deg); }
+  94% { transform: translateX(5px) scaleY(0.86); }
+  96% { transform: none; }
+}
+.carta-dado.da-sorte { top: 33%; left: 2%; width: 4.4rem; height: 4.4rem; pointer-events: none; }
+.carta-dado.da-sorte[data-lado='direita'] { left: auto; right: 2%; }
+/* fim do jokenpô: cada metade da carta partida (DueloEnergia) é um botão */
+.duelo-lado { position: absolute; inset: 0 0 38%; font-family: 'Bebas Neue', sans-serif; line-height: 0.8; color: #fff; }
+.duelo-lado[data-lado='venci'] { clip-path: polygon(0 0, 100% 0, 100% 17%, 0 84%); }
+.duelo-lado[data-lado='perdi'] { clip-path: polygon(100% 25%, 100% 100%, 0 100%, 0 92%); }
+.duelo-lado span { position: absolute; font-size: 3.9rem; text-shadow: -3px 0 #ff2fb4, 3px 0 #5a2bff, 0 0 18px var(--pod-brilho); transition: scale 0.12s steps(2); animation: energia-corte 0.32s steps(1) backwards, duelo-chama 1.5s steps(5) 0.5s infinite; }
+@keyframes duelo-chama { 0%, 50%, 100% { transform: none; } 25% { transform: scale(1.09); } }
+.duelo-lado[data-lado='venci'] span { left: 9%; top: 21%; font-size: 3.5rem; }
+.duelo-lado[data-lado='perdi'] span { right: 7%; bottom: 7%; color: #ffd9dc; text-shadow: -3px 0 #ff0a3c, 3px 0 #3a0014, 0 0 18px #ff1744; animation-delay: 0.1s, 1.25s; }
+.duelo-lado:is(:hover, :focus-visible) span { scale: 1.14; }
+.skill-card-face .duelo-lado:focus-visible { outline: none; }
+.duelo-palavra { position: absolute; inset: 9% 0 40%; display: grid; place-items: center; pointer-events: none; rotate: -9deg; font-family: 'Bebas Neue', sans-serif; font-size: 4.6rem; line-height: 1; white-space: nowrap; color: #fff; text-shadow: -4px 0 #ff2fb4, 4px 0 #5a2bff, 0 0 26px var(--pod-brilho); animation: duelo-carimba 0.36s steps(1) both; }
+.duelo-palavra[data-azar] { font-size: 6.2rem; color: #fff; text-shadow: -4px 0 #ff0a3c, 4px 0 #2a0010, 0 5px 0 #2a0010, 0 0 26px #ff1744; }
+@keyframes duelo-carimba {
+  0% { transform: scale(2.6); }
+  18% { transform: scale(0.88) translate(5px, 4px); }
+  36% { transform: scale(1.08) translate(-4px, -2px); }
+  60% { transform: translate(2px, 1px); }
+  80% { transform: none; }
+}
+
+/* Causalidade fortuita: os dados na ordem em que estão na mesa */
+.torre { position: absolute; left: 34%; bottom: 38.5%; pointer-events: none; transform-origin: 50% 100%; animation: torre-bamba 2.6s steps(9) infinite alternate; }
+@keyframes torre-bamba { from { transform: rotate(calc(var(--bambo) * -1)); } to { transform: rotate(var(--bambo)); } }
+.torre[data-caiu] { animation: none; }
+.torre-dado { position: absolute; left: calc(var(--tamanho) / -2); bottom: 0; width: var(--tamanho); height: var(--tamanho); transform: translate(var(--x), var(--y)) rotate(var(--r)); animation: torre-bate 0.34s cubic-bezier(0.6, 0, 1, 0.7) backwards; }
+@keyframes torre-bate { from { opacity: 0; transform: translate(var(--x), calc(var(--y) - 4rem)) rotate(calc(var(--r) + 25deg)); } }
+/* o que saiu paira sobre a torre até o jogador empilhar o dele */
+.torre-dado[data-novo] { animation: torre-paira 1s steps(8) infinite alternate; }
+@keyframes torre-paira { from { transform: translate(calc(var(--x) - 2px), calc(var(--y) - 0.15rem)) rotate(-9deg); } to { transform: translate(calc(var(--x) + 2px), calc(var(--y) - 0.6rem)) rotate(7deg); } }
+/* desaba de cima para baixo */
+.torre[data-caiu] .torre-dado { transform: translate(var(--chao-x), var(--chao-y)) rotate(var(--chao-r)); animation: torre-desaba 0.62s var(--espera) both; }
+@keyframes torre-desaba {
+  0% { transform: translate(var(--x), var(--y)) rotate(var(--r)); animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6); }
+  58% { transform: translate(calc(var(--chao-x) * 0.75), var(--chao-y)) rotate(calc(var(--chao-r) * 0.8)); animation-timing-function: ease-out; }
+  76% { transform: translate(calc(var(--chao-x) * 0.9), calc(var(--chao-y) - 0.55rem)) rotate(calc(var(--chao-r) * 0.92)); animation-timing-function: ease-in; }
+  100% { transform: translate(var(--chao-x), var(--chao-y)) rotate(var(--chao-r)); }
+}
+.torre-roleta { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.15rem; height: 2.25rem; font-family: 'Bebas Neue', sans-serif; font-size: 1.05rem; line-height: 1; }
+.torre-roleta span { display: grid; place-items: center; padding-top: 0.15rem; border: 1px solid color-mix(in srgb, var(--pod-borda) 40%, transparent); border-radius: 4px; background: rgb(8 4 9 / 0.8); color: var(--pod-texto); }
+.torre-roleta [data-usado] { opacity: 0.35; text-decoration: line-through; }
+.torre-roleta [data-aceso] { opacity: 1; background: #fff; border-color: #fff; color: #2a0050; box-shadow: 0 0 12px var(--pod-brilho); scale: 1.14; }
+
 /* de olhos fechados: a tela inteira escurece e vira um botão só */
 .no-escuro { position: fixed; inset: 0; z-index: 200; overflow: hidden; background: #000; color: #fff0c9; }
 /* no escuro sobram os olhos da criatura do Sete de Ouros */
@@ -306,6 +370,7 @@
   .carta-pulso { display: none; }
   .carta-dado[data-fase='absorvido'] { opacity: 0; }
   .carta-dado, .carta-dado[data-quente] .dado-entalhado, .fervura-dado .dado-entalhado, .fervura-saiu, .pv-fervendo, .olho-resposta small, .carta-cobranca, .no-escuro, .no-escuro > * { animation: none !important; }
+  .energia-conta span, .energia-tv, .duelo-lado span, .duelo-palavra, .torre, .torre-dado, .torre[data-caiu] .torre-dado { animation: none; }
   .no-escuro-palpebra { display: none; }
   .carta-dado[data-quente] .dado-entalhado, .fervura-dado .dado-entalhado { filter: drop-shadow(0 0 7px #ff7a3c); }
   .carta-arte { transition: none; }

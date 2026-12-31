@@ -12,6 +12,7 @@ import FrenteCarta from '@/components/FrenteCarta';
 import { pausarDados } from '@/components/HoloDie';
 import CartaSangue, { type SangueNaFicha } from '@/components/CartaSangue';
 import CartaConhecimento, { type ConhecimentoNaFicha } from '@/components/CartaConhecimento';
+import CartaEnergia, { type EnergiaNaFicha } from '@/components/CartaEnergia';
 import CartaMorte, { type MorteNaFicha } from '@/components/CartaMorte';
 import TextoHabilidade, { NiveisHabilidade } from '@/components/TextoHabilidade';
 import {
@@ -40,6 +41,7 @@ interface SkillsListProps {
   sangue: SangueNaFicha;
   morte: MorteNaFicha;
   conhecimento: ConhecimentoNaFicha;
+  energia: EnergiaNaFicha;
   vocacaoNaFicha: VocacaoNaFicha;
   onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skills: Skill[];
@@ -59,10 +61,12 @@ function DraggableSkillCard({
   sangue,
   morte,
   conhecimento,
+  energia,
 }: {
   sangue: SangueNaFicha;
   morte: MorteNaFicha;
   conhecimento: ConhecimentoNaFicha;
+  energia: EnergiaNaFicha;
   vocacaoNaFicha: VocacaoNaFicha;
   onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skill: Skill;
@@ -214,6 +218,8 @@ function DraggableSkillCard({
             <CartaMorte poder={doNex.poder.id} morte={morte} card={card} arte={art} oculta={flipped} />
           ) : doNex?.poder.grupo === 'conhecimento' ? (
             <CartaConhecimento poder={doNex.poder.id} conhecimento={conhecimento} card={card} arte={art} oculta={flipped} />
+          ) : doNex?.poder.grupo === 'energia' ? (
+            <CartaEnergia poder={doNex.poder.id} energia={energia} card={card} arte={art} oculta={flipped} />
           ) : (
             <FrenteCarta card={{ ...card, name: skill.name || 'Habilidade' }} arte={art} oculta={flipped} />
           )}
@@ -300,7 +306,7 @@ function DraggableSkillCard({
   );
 }
 
-export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills, onSetSkillRank, vocacaoNaFicha, sangue, morte, conhecimento }: SkillsListProps) {
+export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills, onSetSkillRank, vocacaoNaFicha, sangue, morte, conhecimento, energia }: SkillsListProps) {
   const carouselRef = useRef<HTMLDivElement>(null);
   // ordem local durante o arraste (as cartas abrem espaço ao vivo); ao soltar, vai para a ficha
   const [order, setOrder] = useState<string[]>(() => skills.map((s) => s.id));
@@ -375,6 +381,7 @@ export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReo
                   sangue={sangue}
                   morte={morte}
                   conhecimento={conhecimento}
+                  energia={energia}
                 />
               );
             })}

@@ -5,10 +5,11 @@
 ## Na ficha hoje
 
 - Os 16 poderes estão em `client/src/data/elementos/`, um arquivo por elemento, com o texto abaixo. "Aprender ritual" (`geral.ts`) veio da engenharia reversa e continua; Resistência elemental saiu, por enquanto, a pedido do autor.
-- A escolha é feita em cada marco do NEX, na cena de cartas (`components/nex/RitualPoderes.tsx`), e o poder vira uma carta na área de habilidades. A mecânica entra um elemento por vez: **Sangue, Morte e Conhecimento estão prontos, sem a Afinidade**; Energia é só texto.
+- A escolha é feita em cada marco do NEX, na cena de cartas (`components/nex/RitualPoderes.tsx`), e o poder vira uma carta na área de habilidades. A mecânica entra um elemento por vez: **os quatro estão prontos, sem a Afinidade**. A torre da Causalidade fortuita é montada na mesa; a carta gira o dado, mostra a ordem e registra a queda.
 - **Sangue** (`utils/sangue.ts`): cada poder é jogado na frente da própria carta (`CartaSangue`); a fervura é rolada pelo jogador no resultado do teste (`DiceRoller`). Detalhes em `CONTEXT.md`, decisões em `PROJECT.md`.
 - **Morte** (`utils/morte.ts`): também na frente da carta (`CartaMorte`); o jogador avisa quando a rodada passa.
 - **Conhecimento** (`utils/conhecimento.ts`): na frente da carta (`CartaConhecimento`); a Visão do oculto abre uma tela escura para jogar de olhos fechados (`NoEscuro`).
+- **Energia** (`utils/energia.ts`): na frente da carta (`CartaEnergia`); o azar do Afortunado e o crítico do Golpe de sorte acontecem no resultado do teste (`DiceRoller`).
 - A afinidade aparece no texto, mas a ficha ainda não sabe qual é a do personagem.
 - "Eu já vivi isso" não está na ficha: espera os perfis de afinidade.
 
@@ -74,7 +75,7 @@ Se mais de um número se repetir, você recebe as duas informações. Se um núm
 
 ### Energia
 
-**Afortunado.** Uma vez por cena, quando um ser em alcance curto fizer um teste, desafie quem o controla para um jokenpô. Se você vencer, o maior dado dele fica igual ao menor. Se perder, isso acontece com o seu próximo teste. Empate repete. Dados igualados pelo Afortunado não causam crítico. *Afinidade:* uma vez por rodada.
+**Afortunado.** Uma vez por cena, quando um ser em alcance curto fizer um teste, gaste 1 PD e desafie quem o controla para um jokenpô. Se você vencer, o maior dado dele fica igual ao menor. Se perder, isso acontece com o seu próximo teste. Empate repete. Dados igualados pelo Afortunado não causam crítico. *Afinidade:* uma vez por rodada.
 
 **Golpe de sorte.** Se dois dados seus rolarem o valor máximo em um teste, ele é crítico, mesmo que os valores sejam diferentes. *Afinidade:* quaisquer dados iguais são um sucesso crítico, mesmo abaixo de 6, exceto em falhas críticas.
 

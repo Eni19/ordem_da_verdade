@@ -5,8 +5,9 @@ export const PODERES_ENERGIA: PoderParanormal[] = [
     id: 'energia.afortunado',
     grupo: 'energia',
     nome: 'Afortunado',
-    texto: ['Uma vez por cena, quando um ser em alcance curto fizer um teste, desafie quem o controla para um jokenpô. Se você vencer, o maior dado dele fica igual ao menor. Se perder, isso acontece com o seu próximo teste. Empate repete. Dados igualados pelo Afortunado não causam crítico.'],
+    texto: ['Uma vez por cena, quando um ser em alcance curto fizer um teste, gaste 1 PD e desafie quem o controla para um jokenpô. Se você vencer, o maior dado dele fica igual ao menor. Se perder, isso acontece com o seu próximo teste. Empate repete. Dados igualados pelo Afortunado não causam crítico.'],
     afinidade: 'uma vez por rodada.',
+    custo: { recurso: 'pd', valor: 1 },
     limite: 'cena',
   },
   {

@@ -1,4 +1,4 @@
-// Peças comuns às cartas de poder jogáveis (CartaSangue, CartaMorte, CartaConhecimento).
+// Peças comuns às cartas de poder jogáveis (CartaSangue, CartaMorte, CartaConhecimento, CartaEnergia).
 
 import { useEffect, useRef, useState } from 'react';
 import DadoCarta from '@/components/DadoCarta';
@@ -12,6 +12,8 @@ export interface TesteNaMesa {
   /** "Crítico!" ou "Desastre!". */
   aviso?: string;
   dados: Array<{ alvo: DadoAlvo; valor: number; faces: number }>;
+  /** Os dados no valor máximo que contam para o Golpe de sorte. */
+  noMaximo: DadoAlvo[];
 }
 
 /** O que toda carta de poder recebe para desenhar a própria frente. */

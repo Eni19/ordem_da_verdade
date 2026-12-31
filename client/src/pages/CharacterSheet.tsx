@@ -28,6 +28,7 @@ import type { DiceProfileTools, TrocaDeDado } from '@/components/DiceRoller';
 import type { SangueNaFicha } from '@/components/CartaSangue';
 import type { MorteNaFicha } from '@/components/CartaMorte';
 import type { ConhecimentoNaFicha } from '@/components/CartaConhecimento';
+import type { EnergiaNaFicha } from '@/components/CartaEnergia';
 import NoEscuro from '@/components/NoEscuro';
 import type { TesteNaMesa } from '@/components/PecasPoder';
 import { PROFILES, RANK_LABELS, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
@@ -111,6 +112,7 @@ import {
   ARMA_DE_SANGUE_DANO, CUSTO_MOLDAR, createSangue, custoDaPresa, estaFervendo, moldar, normalizeSangue, secarSangue, temPoder,
   type SangueState,
 } from '@/utils/sangue';
+import { createEnergia, fimDeCenaEnergia, normalizeEnergia, trocarNumero, type EnergiaState } from '@/utils/energia';
 import { DADO_DO_SURTO, createMorte, fimDeCenaMorte, normalizeMorte, passarRodadaMorte, surtar, usarGuardado, type MorteState } from '@/utils/morte';
 import {
   CUSTO_SENSITIVO, DADO_DA_VISAO, createConhecimento, dadoDeAtributo, fimDeCenaConhecimento, normalizeConhecimento, passarRodadaConhecimento,
@@ -313,6 +315,8 @@ interface CharacterData {
   morte: MorteState;
   /** Habilidades de Conhecimento em jogo: o dado previsto, os olhos fechados e a pergunta (utils/conhecimento). */
   conhecimento: ConhecimentoState;
+  /** Habilidades de Energia em jogo: o número da sorte e o jokenpô (utils/energia). */
+  energia: EnergiaState;
   /** Id da vocação ('' = nenhuma); a carta dela fica em `skills` (utils/vocacoes). */
   vocation: VocacaoId | '';
   /** Atributo do Focado ou perícia do Perito. */
@@ -409,6 +413,7 @@ const createDefaultCharacter = (): CharacterData => ({
   sangue: createSangue(),
   morte: createMorte(),
   conhecimento: createConhecimento(),
+  energia: createEnergia(),
   vocation: '',
   vocacaoEscolha: '',
   ocupacao: '',
@@ -904,7 +909,7 @@ export default function CharacterSheet() {
       return cena === prev.cena ? prev : { ...prev, cena };
     });
 
-  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null, sangue: secarSangue(prev.sangue), morte: fimDeCenaMorte(prev.morte), conhecimento: fimDeCenaConhecimento(prev.conhecimento) }));
+  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null, sangue: secarSangue(prev.sangue), morte: fimDeCenaMorte(prev.morte), conhecimento: fimDeCenaConhecimento(prev.conhecimento), energia: fimDeCenaEnergia(prev.energia) }));
 
   const handleNewScene = (tipo: CenaTipo) => {
     const { state, applied } = startNewScene(character.profile, character.skills);
@@ -918,6 +923,7 @@ export default function CharacterSheet() {
       sangue: secarSangue(prev.sangue),
       morte: fimDeCenaMorte(prev.morte),
       conhecimento: fimDeCenaConhecimento(prev.conhecimento),
+      energia: fimDeCenaEnergia(prev.energia),
     }));
     toast.info(`Nova cena: ${cenaNome(tipo).toLowerCase()}`, { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
   };
@@ -1211,6 +1217,30 @@ export default function CharacterSheet() {
     return dado;
   };
 
+  // ---------- Energia ----------
+  const updateEnergia = (update: (e: EnergiaState) => EnergiaState) =>
+    setCharacter((prev) => ({ ...prev, energia: update(prev.energia) }));
+  /** O que a Energia cobra no próximo teste: o jokenpô perdido (Afortunado) e a torre derrubada sem querer (Causalidade). */
+  const cobrarEnergia = (): { azar?: boolean; forceInterference?: 1 } => {
+    const { azar, falhaCritica } = character.energia;
+    if (!azar && !falhaCritica) return {};
+    updateEnergia((e) => ({ ...e, azar: false, falhaCritica: false }));
+    return { ...(azar ? { azar } : {}), ...(falhaCritica ? { forceInterference: 1 as const } : {}) };
+  };
+  const energiaNaFicha: EnergiaNaFicha = {
+    estado: character.energia,
+    pd: character.sanity.current,
+    onGastar: spendPD,
+    onDevolver: gainPD,
+    teste: testeNaMesa,
+    onChange: updateEnergia,
+    onTrocarNumero: (alvo, valor, faces) => {
+      if (!testeNaMesa) return;
+      setTrocaDeDado({ id: Date.now(), origem: 'numero', alvo, valor: character.energia.numero, faces });
+      updateEnergia((e) => trocarNumero(e, valor, testeNaMesa.id));
+    },
+  };
+
   const conhecimentoNaFicha: ConhecimentoNaFicha = {
     estado: character.conhecimento,
     pd: character.sanity.current,
@@ -1233,6 +1263,7 @@ export default function CharacterSheet() {
         trainingLabel: `Emoção (1d${facesDaPessoa})`,
         segundoDado: 'A pessoa',
         ...comPrevisao('emoção', getEffectiveAttributeValue('emoção')),
+        ...cobrarEnergia(),
         trainingDie: facesDaPessoa,
         pavorDie,
         bonusDiceSides: takePendingBonusDice(),
@@ -1291,6 +1322,7 @@ export default function CharacterSheet() {
       attributeLabel: `${ATTRIBUTE_LABELS[selectedAttributeKey]}`,
       trainingLabel,
       ...comPrevisao(selectedAttributeKey, normalizedAttribute),
+      ...cobrarEnergia(),
       trainingDie,
       modifier: bonusPerito(id),
       pavorDie,
@@ -1323,6 +1355,7 @@ export default function CharacterSheet() {
       attributeLabel: `${ATTRIBUTE_LABELS[attributeKey] || weapon.attribute}`,
       trainingLabel: `${weapon.skill} (1d${skillTrainingDie})`,
       ...comPrevisao(attributeKey, normalizedAttribute),
+      ...cobrarEnergia(),
       trainingDie: skillTrainingDie,
       weaponName: weapon.name || 'Arma sem nome',
       // Ameaçadora: crítico também no 19 do presságio; Certeira/Precisa: +1/+2 no ataque
@@ -1974,6 +2007,7 @@ export default function CharacterSheet() {
       sangue: normalizeSangue(data.sangue),
       morte: normalizeMorte(data.morte),
       conhecimento: normalizeConhecimento(data.conhecimento),
+      energia: normalizeEnergia(data.energia),
       // fichas antigas: `vocation` era texto livre; o que não é nome de vocação vira ocupação
       ...vocacaoSalva,
       // fichas antigas: o dado de sanidade (d4–d20) vira o Grau de Insanidade
@@ -2306,6 +2340,7 @@ export default function CharacterSheet() {
                 sangue={sangueNaFicha}
                 morte={morteNaFicha}
                 conhecimento={conhecimentoNaFicha}
+                energia={energiaNaFicha}
                 vocacaoNaFicha={{ patamar: patamarVisivel, escolha: visivel.vocacaoEscolha }}
                 skills={visivel.skills}
                 onUpdateSkill={handleUpdateSkill}
@@ -2338,6 +2373,7 @@ export default function CharacterSheet() {
             canEmbracePavor={character.sanity.current >= PAVOR_EMBRACE_COST}
             profileTools={diceProfileTools}
             fervendo={fervendo}
+            golpeDeSorte={temPoder(character.nex, 'energia.sorte')}
             trocaDeDado={trocaDeDado}
             onTesteNaMesa={setTesteNaMesa}
           />

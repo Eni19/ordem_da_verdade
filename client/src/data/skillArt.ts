@@ -46,4 +46,9 @@ export const SKILL_ART: Record<string, string> = {
   'conhecimento.visao': '/skills/conhecimento/sete-de-ouros.webp',
   'conhecimento.sensitivo': '/skills/conhecimento/valete-de-ouros.webp',
   'conhecimento.expansao': '/skills/conhecimento/as-de-ouros.webp',
+  // naipe de Paus = Energia; aqui a .webp é um recorte mais fechado da .jpg
+  'energia.afortunado': '/skills/energia/tres-de-paus.webp',
+  'energia.sorte': '/skills/energia/cinco-de-paus.webp',
+  'energia.causalidade': '/skills/energia/oito-de-paus.webp',
+  'energia.numero': '/skills/energia/sete-de-paus.webp',
 };

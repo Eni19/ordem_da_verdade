@@ -9,6 +9,8 @@ import { TEST_REELS, planReel, reelEnd, reelFace, reelPosition } from '@/utils/r
 import type { ResultadoTeste } from '@/utils/cena';
 import { esperaFerver } from '@/utils/sangue';
 import type { DadoAlvo, TesteNaMesa } from '@/components/PecasPoder';
+import { COR_ENERGIA } from '@/components/CartaEnergia';
+import { DADOS_DO_GOLPE, igualarMaior, noMaximo } from '@/utils/energia';
 import { COR_CONHECIMENTO } from '@/components/CartaConhecimento';
 import { COR_MORTE } from '@/components/CartaMorte';
 import DadoCarta, { useRolagem } from '@/components/DadoCarta';
@@ -40,6 +42,8 @@ interface SkillRollRequest {
   // Arma do teste: o dano sai dos dados do próprio teste (RA + bônus)
   weaponAttack?: WeaponAttackInfo;
   forceInterference?: 20 | 1;
+  /** Perdeu o jokenpô do Afortunado: o maior dado cai para o valor do menor. */
+  azar?: boolean;
   // Dados extras escolhidos ao rolar a perícia (d4–d12), somados ao teste
   bonusDiceSides?: number[];
   // Dado de Pavor ativo: rola junto e anula os dados com valor menor que o dele
@@ -94,8 +98,8 @@ export interface DiceProfileTools {
 /** Pedido de uma carta para trocar um dado do teste pelo dela (Espreitar a presa, Potencial aprimorado). */
 export interface TrocaDeDado {
   id: number;
-  /** `previsto` não vem de uma troca: é o dado de Precognição, que já entra no teste. */
-  origem: 'presa' | 'guardado' | 'previsto';
+  /** `previsto` (Precognição) e `azar` (Afortunado) não vêm de uma troca: já entram no teste. */
+  origem: 'presa' | 'guardado' | 'numero' | 'previsto' | 'azar';
   alvo: DadoAlvo;
   valor: number;
   faces: number;
@@ -104,6 +108,8 @@ export interface TrocaDeDado {
 interface DiceRollerProps {
   /** Sangue fervente: dado no valor máximo ferve, e o jogador rola de novo. */
   fervendo?: boolean;
+  /** Golpe de sorte: dois dados no máximo são um crítico. */
+  golpeDeSorte?: boolean;
   trocaDeDado?: TrocaDeDado | null;
   /** O teste na tela que ainda aceita troca de dado; null enquanto rola e depois do dano. */
   onTesteNaMesa?: (teste: TesteNaMesa | null) => void;
@@ -142,6 +148,7 @@ export default function DiceRoller({
   canEmbracePavor = false,
   profileTools,
   fervendo = false,
+  golpeDeSorte = false,
   trocaDeDado,
   onTesteNaMesa,
   onTestResult,
@@ -209,6 +216,11 @@ export default function DiceRoller({
   // Os dados que uma carta substituiu neste teste
   const [trocas, setTrocas] = useState<Partial<Record<'attribute' | 'training', TrocaDeDado>>>({});
   const trocasRef = useRef(trocas);
+  // Afortunado: o teste em que o azar já cobrou e os dados que ele igualou (não fazem crítico)
+  const [azarCobrado, setAzarCobrado] = useState<number | null>(null);
+  const [igualados, setIgualados] = useState<DadoAlvo[]>([]);
+  // Golpe de sorte: o crítico veio dos dados, não do presságio
+  const [porSorte, setPorSorte] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const disasterLoopRef = useRef<anime.AnimeInstance | null>(null);
 
@@ -242,6 +254,7 @@ export default function DiceRoller({
 
   /** Zera a fervura de um dado; chame sempre que o valor dele mudar. */
   const reiniciarFervura = (alvo: DadoAlvo, podeFerver = true) => {
+    setIgualados((atual) => (atual.includes(alvo) ? atual.filter((a) => a !== alvo) : atual));
     const { [alvo]: _, ...resto } = fervuraRef.current;
     fervuraRef.current = fervendo && podeFerver ? { ...resto, [alvo]: [] } : resto;
     setFervura(fervuraRef.current);
@@ -294,6 +307,14 @@ export default function DiceRoller({
     criticalTimeoutsRef.current = [];
   };
 
+  // Crítico: revelação direta e súbita — o efeito mistério fica só no burst final.
+  const revelarCritico = () => {
+    setDisplayMessage('Crítico!');
+    setDisplayFlash(null);
+    setIsCritical(true);
+    setCriticalInterferencePhase('interference');
+  };
+
   const triggerDisplayOutcome = (
     firstRoll: number,
     secondRoll: number,
@@ -310,11 +331,7 @@ export default function DiceRoller({
     setDisasterPhase('none');
 
     if (criticalDice >= criticalThreshold) {
-      // Crítico: revelação direta e súbita — o efeito mistério fica só no burst final.
-      setDisplayMessage('Crítico!');
-      setDisplayFlash(null);
-      setIsCritical(true);
-      setCriticalInterferencePhase('interference');
+      revelarCritico();
     } else if (criticalDice === 1) {
       // Desastre: o dado de interferência caiu em 1 — um mau presságio silencioso
       // que desaba de repente. Duas fases: um tremor contido, depois o colapso.
@@ -420,6 +437,12 @@ export default function DiceRoller({
       const sides = facesDe(diceToReRoll);
       const novoValor = Math.floor(Math.random() * sides) + 1;
       reiniciarFervura(diceToReRoll);
+      // rolado de novo, o dado deixa de ser o número da sorte ou o do azar
+      const origem = trocasRef.current[diceToReRoll]?.origem;
+      if (origem === 'numero' || origem === 'azar') {
+        trocasRef.current = { ...trocasRef.current, [diceToReRoll]: undefined };
+        setTrocas(trocasRef.current);
+      }
       setDisplayRolls((prev) => {
         const newRolls = [...prev];
         newRolls[diceToReRoll === 'attribute' ? 0 : 1] = novoValor;
@@ -580,6 +603,8 @@ export default function DiceRoller({
       ? {}
       : { attribute: { id: rollRequest.id, origem: 'previsto', alvo: 'attribute', valor: previsto, faces: rollRequest.attributeValue } };
     setTrocas(trocasRef.current);
+    setIgualados([]);
+    setPorSorte(false);
     setExplosao([]);
     setProntidao('off');
     setProntidaoUsed([]);
@@ -882,7 +907,7 @@ export default function DiceRoller({
   const TRAINING_COLOR = '#a855f7';
   const BONUS_COLOR = '#f59e0b';
   const PAVOR_COLOR = '#7f1d1d';
-  const TROCA = { presa: { nome: 'Presa', cor: '#ff1744' }, guardado: { nome: 'Guardado', cor: COR_MORTE }, previsto: { nome: 'Visto', cor: COR_CONHECIMENTO } };
+  const TROCA = { numero: { nome: 'Sorte', cor: COR_ENERGIA }, azar: { nome: 'Azar', cor: COR_ENERGIA }, presa: { nome: 'Presa', cor: '#ff1744' }, guardado: { nome: 'Guardado', cor: COR_MORTE }, previsto: { nome: 'Visto', cor: COR_CONHECIMENTO } };
   const annulPavor = pavorEmbraced ? null : pavorValue;
   const canClickPavor =
     !isRolling && isReRolling === null && pavorValue !== null && !pavorEmbraced && !pavorOvercome && !!onEmbracePavor;
@@ -932,7 +957,9 @@ export default function DiceRoller({
     ? displayRolls.reduce((a, b) => a + b, 0) + displayModifier
     : null;
   const shownTotal = displayMode === 'skill' ? skillTotal : customTotal;
-  const isBusy = isRolling || isReRolling !== null;
+  // os dados pararam, mas o azar do Afortunado ainda vai derrubar o maior
+  const azarPendente = hasSkillResult && !isRolling && !!rollRequest!.azar && settledRollId === rollRequest!.id && azarCobrado !== rollRequest!.id;
+  const isBusy = isRolling || isReRolling !== null || azarPendente;
   const bonusRa = bonusDice.reduce((sum, die) => sum + (die.naRa ? effectiveValue(die.value, annulPavor) : 0), 0);
 
   useEffect(() => {
@@ -955,6 +982,33 @@ export default function DiceRoller({
 
   // As cartas de poder precisam saber quais dados estão na mesa
   const naMesa = hasSkillResult && !isBusy && settledRollId === rollRequest!.id;
+  // os anulados pelo Pavor valem 0: não estão no máximo
+  const cheios = naMesa
+    ? noMaximo<DadoAlvo>(
+        [
+          { alvo: 'attribute', valor: effectiveValue(displayRolls[0], annulPavor), faces: facesDe('attribute') },
+          { alvo: 'training', valor: effectiveValue(displayRolls[1], annulPavor), faces: facesDe('training') },
+          ...bonusDice.filter((die) => !die.naRa).map((die) => ({ alvo: die.id, valor: effectiveValue(die.value, annulPavor), faces: die.sides })),
+        ],
+        igualados,
+      )
+    : [];
+  // Golpe de sorte: dois no máximo são crítico, por cima do presságio; se um deles mudar, volta a valer o presságio
+  // a falha crítica da torre derrubada (presságio forçado em 1) não tem escapatória
+  const bateuSorte = golpeDeSorte && rollRequest?.forceInterference !== 1 && cheios.length >= DADOS_DO_GOLPE;
+  useEffect(() => {
+    if (!naMesa) return;
+    if (bateuSorte && !isCritical) {
+      clearCriticalTimeouts();
+      setDisasterPhase('none');
+      revelarCritico();
+      setPorSorte(true);
+    } else if (!bateuSorte && porSorte) {
+      setPorSorte(false);
+      triggerDisplayOutcome(displayRolls[0], displayRolls[1], lastCriticalDiceRef.current, lastCriticalThresholdRef.current);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [naMesa, bateuSorte, isCritical, porSorte]);
   useEffect(() => {
     onTesteNaMesa?.(
       naMesa
@@ -967,16 +1021,17 @@ export default function DiceRoller({
               { alvo: 'training', valor: displayRolls[1], faces: facesDe('training') },
               ...bonusDice.map((die) => ({ alvo: die.id, valor: die.value, faces: die.sides })),
             ],
+            noMaximo: cheios,
           }
         : null,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [naMesa, displayRolls, bonusDice, trocas, skillTotal, displayMessage]);
+  }, [naMesa, displayRolls, bonusDice, trocas, skillTotal, displayMessage, cheios.join()]);
 
   const status: { label: string; color: string } = isBusy
     ? { label: 'Rolando', color: '#fbbf24' }
     : criticalInterferencePhase === 'interference'
-        ? { label: 'Crítico', color: '#c084fc' }
+        ? { label: bateuSorte ? 'Sorte' : 'Crítico', color: '#c084fc' }
         : disasterPhase !== 'none'
           ? { label: 'Desastre', color: '#ef4444' }
           : displayFlash === 'fail'
@@ -1078,6 +1133,36 @@ export default function DiceRoller({
     if (die && !die.naRa) reiniciarFervura(id, podeFerver);
     rewriteCurrentResult(displayRolls[0], displayRolls[1], bonus);
   };
+
+  // Afortunado perdido: um instante com os dados à vista, e o maior cai para o menor
+  useEffect(() => {
+    if (!azarPendente) return;
+    const id = rollRequest!.id;
+    const t = window.setTimeout(() => {
+      setAzarCobrado(id);
+      const golpe = igualarMaior<DadoAlvo>([
+        { alvo: 'attribute', valor: displayRolls[0], faces: facesDe('attribute') },
+        { alvo: 'training', valor: displayRolls[1], faces: facesDe('training') },
+        ...bonusDiceRef.current.map((die) => ({ alvo: die.id, valor: die.value, faces: die.sides })),
+      ]);
+      if (!golpe) return;
+      const { alvo, valor } = golpe;
+      navigator.vibrate?.([20, 40, 60]);
+      if (typeof alvo === 'number') trocarBonus(alvo, valor, false);
+      else {
+        trocasRef.current = { ...trocasRef.current, [alvo]: { id, origem: 'azar', alvo, valor, faces: facesDe(alvo) } };
+        setTrocas(trocasRef.current);
+        reiniciarFervura(alvo, false);
+        const rolls = [...displayRolls];
+        rolls[alvo === 'attribute' ? 0 : 1] = valor;
+        setDisplayRolls(rolls);
+        rewriteCurrentResult(rolls[0], rolls[1], bonusDiceRef.current);
+      }
+      setIgualados([alvo]);
+    }, 900);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [azarPendente]);
 
   // Uma carta trouxe um dado e o jogador escolheu qual dos seus ele substitui
   const trocaFeita = useRef<number | null>(null);

@@ -33,7 +33,7 @@ export default function FrenteCarta({
   tinta?: ReactNode;
   children?: ReactNode;
 }) {
-  const tamanho = card.name.length > 16 ? 'text-[1.35rem]' : card.name.length > 11 ? 'text-[1.6rem]' : 'text-[1.95rem]';
+  const tamanho = card.name.length > 18 ? 'text-[1.25rem]' : card.name.length > 16 ? 'text-[1.35rem]' : card.name.length > 11 ? 'text-[1.6rem]' : 'text-[1.95rem]';
   return (
     <div
       className="skill-card-face"
