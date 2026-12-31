@@ -1,5 +1,6 @@
-// Peças comuns às cartas de poder jogáveis (CartaSangue).
+// Peças comuns às cartas de poder jogáveis (CartaSangue, CartaMorte).
 
+import { useEffect, useRef, useState } from 'react';
 import DadoCarta from '@/components/DadoCarta';
 import type { SkillCardModel } from '@/utils/skillCards';
 
@@ -43,4 +44,34 @@ export function DadosDoTeste({ teste, cor, disabled, rotulo, onEscolher }: {
       ))}
     </>
   );
+}
+
+/** Quanto o dado fica armado antes de bater no número novo. */
+const TIQUE_MS = 240;
+
+/**
+ * Muda de número como um ponteiro emperrado: o dado recua, segura o número antigo e bate no novo.
+ * Devolve o número à vista e a fase da animação.
+ */
+export function useTique(valor: number | undefined): { mostrado: number | undefined; fase?: 'armado' | 'bateu' } {
+  const [mostrado, setMostrado] = useState(valor);
+  const [fase, setFase] = useState<'armado' | 'bateu' | undefined>();
+  const atual = useRef(valor);
+  useEffect(() => {
+    if (atual.current === valor) return;
+    if (atual.current === undefined || valor === undefined) {
+      atual.current = valor;
+      setMostrado(valor);
+      setFase(undefined);
+      return;
+    }
+    setFase('armado');
+    const t = window.setTimeout(() => {
+      atual.current = valor;
+      setMostrado(valor);
+      setFase('bateu');
+    }, TIQUE_MS);
+    return () => window.clearTimeout(t);
+  }, [valor]);
+  return { mostrado: mostrado ?? valor, fase };
 }

@@ -16,7 +16,6 @@ import {
   impetoDiceOptions,
   markUsed,
   spendImpeto,
-  startNewRound,
   wasUsed,
   type Limite,
   type ProfileAttribute,
@@ -243,7 +242,6 @@ export function useProfileActions({ profile, coreRank, skills, pd, pv, onChange,
     onGainPD(1);
     onChange({ ...profile, pendingSteps: profile.pendingSteps - 1 });
   };
-  const newRound = () => onChange(startNewRound(profile));
 
   const value = profile.id === 'executor' ? profile.impeto : profile.id === 'analista' ? profile.analysisMarkers : null;
   const max = profile.id === 'executor' ? capacity : profile.id === 'analista' ? maxMarkers : null;
@@ -253,5 +251,5 @@ export function useProfileActions({ profile, coreRank, skills, pd, pv, onChange,
     onChange(profile.id === 'executor' ? { ...profile, impeto: clamped } : { ...profile, analysisMarkers: clamped });
   };
 
-  return { actions, boost, refundDie, dropFreeDie, refundStep, newRound, value, max, setValue };
+  return { actions, boost, refundDie, dropFreeDie, refundStep, value, max, setValue };
 }

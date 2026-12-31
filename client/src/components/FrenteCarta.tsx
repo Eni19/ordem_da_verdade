@@ -10,7 +10,9 @@ export default function FrenteCarta({
   etiqueta,
   acao,
   dormente,
+  lenta,
   elemento,
+  tinta,
   children,
 }: {
   card: SkillCardModel;
@@ -23,8 +25,12 @@ export default function FrenteCarta({
   acao?: ReactNode;
   /** Carta jogável fora de uso: a arte apaga. */
   dormente?: boolean;
+  /** A ilustração se move bem devagar (Dilatação temporal). */
+  lenta?: boolean;
   /** Cores dos botões e do brilho (poderes.css). */
   elemento?: string;
+  /** Efeito desenhado por cima da ilustração, por baixo dos textos (EspiralMorte). */
+  tinta?: ReactNode;
   children?: ReactNode;
 }) {
   const tamanho = card.name.length > 16 ? 'text-[1.35rem]' : card.name.length > 11 ? 'text-[1.6rem]' : 'text-[1.95rem]';
@@ -37,7 +43,7 @@ export default function FrenteCarta({
       aria-hidden={oculta}
       inert={!!acao && oculta}
     >
-      {acao && <div className="carta-arte" style={{ backgroundImage: `url(${arte})` }} data-dormente={dormente || undefined} />}
+      {acao && <div className="carta-arte" style={{ backgroundImage: `url(${arte})` }} data-dormente={dormente || undefined} data-lenta={(lenta && !oculta) || undefined}>{tinta}</div>}
       <div className="absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-b from-transparent via-[#080409]/75 to-[#080409]" />
       <span
         className="absolute top-2 left-2 w-7 h-7 rounded-full border-2 border-[#e0245e] bg-[#080409] flex items-center justify-center"

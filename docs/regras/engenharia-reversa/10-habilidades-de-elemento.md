@@ -5,8 +5,9 @@
 ## Na ficha hoje
 
 - Os 16 poderes estão em `client/src/data/elementos/`, um arquivo por elemento, com o texto abaixo. "Aprender ritual" (`geral.ts`) veio da engenharia reversa e continua; Resistência elemental saiu, por enquanto, a pedido do autor.
-- A escolha é feita em cada marco do NEX, na cena de cartas (`components/nex/RitualPoderes.tsx`), e o poder vira uma carta na área de habilidades. A mecânica entra um elemento por vez: **Sangue está pronto, sem a Afinidade**; Morte, Conhecimento e Energia são só texto.
+- A escolha é feita em cada marco do NEX, na cena de cartas (`components/nex/RitualPoderes.tsx`), e o poder vira uma carta na área de habilidades. A mecânica entra um elemento por vez: **Sangue e Morte estão prontos, sem a Afinidade**; Conhecimento e Energia são só texto.
 - **Sangue** (`utils/sangue.ts`): cada poder é jogado na frente da própria carta (`CartaSangue`); a fervura é rolada pelo jogador no resultado do teste (`DiceRoller`). Detalhes em `CONTEXT.md`, decisões em `PROJECT.md`.
+- **Morte** (`utils/morte.ts`): também na frente da carta (`CartaMorte`); o jogador avisa quando a rodada passa.
 - A afinidade aparece no texto, mas a ficha ainda não sabe qual é a do personagem.
 - "Eu já vivi isso" não está na ficha: espera os perfis de afinidade.
 

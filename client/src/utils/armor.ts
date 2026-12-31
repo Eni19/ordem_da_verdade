@@ -97,6 +97,15 @@ export function spendArmorPoint<T extends ArmorItem>(inventory: T[]): T[] {
   );
 }
 
+/** Devolve 1 ponto à primeira peça gasta (Surto temporal). Sem peça gasta, devolve o mesmo inventário. */
+export function restoreArmorPoint<T extends ArmorItem>(inventory: T[]): T[] {
+  const piece = armorSummary(inventory).pieces.find((p) => p.current < p.stats.points);
+  if (!piece) return inventory;
+  return inventory.map((i) =>
+    i.id === piece.item.id ? { ...i, armorSpent: piece.stats.points - piece.current - 1 } : i,
+  );
+}
+
 /** Consertar item (interlúdio): a peça volta com todos os pontos. */
 export function repairArmor<T extends ArmorItem>(inventory: T[], id: string): T[] {
   return inventory.map((i) => {

@@ -28,6 +28,8 @@ interface NeuralProfileProps {
   onChange: (next: ProfileState) => void;
   onSpendPD: (amount: number) => boolean;
   onGainPD: (amount: number) => void;
+  /** A rodada virou: vale também para os poderes nas cartas. */
+  onNovaRodada: () => void;
   onSpendPV: (amount: number) => boolean;
 }
 
@@ -42,6 +44,7 @@ export default function NeuralProfile({
   onChange,
   onSpendPD,
   onGainPD,
+  onNovaRodada,
   onSpendPV,
 }: NeuralProfileProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -52,7 +55,7 @@ export default function NeuralProfile({
   const [boostOpen, setBoostOpen] = useState(false);
 
   const definition = profile.id ? PROFILES[profile.id] : null;
-  const { actions, boost, refundDie, dropFreeDie, refundStep, newRound, value, max, setValue } = useProfileActions({
+  const { actions, boost, refundDie, dropFreeDie, refundStep, value, max, setValue } = useProfileActions({
     profile,
     coreRank,
     skills,
@@ -229,7 +232,7 @@ export default function NeuralProfile({
           {roundUsed && (
             <button
               type="button"
-              onClick={newRound}
+              onClick={onNovaRodada}
               className="block ml-auto mt-0.5 border border-primary px-1.5 py-1 text-primary hover:bg-primary hover:text-black transition-colors"
               title="Libera de novo as habilidades de uma vez por rodada"
             >
@@ -304,7 +307,7 @@ export default function NeuralProfile({
                       }}
                     />
                   ))}
-                  {roundUsed && <ActionButton label="Nova rodada" quiet onClick={newRound} />}
+                  {roundUsed && <ActionButton label="Nova rodada" quiet onClick={onNovaRodada} />}
                   {profile.id === 'vigilante' && (
                     <motion.p variants={itemVariants} className="text-[10px] font-mono text-primary/80 leading-snug">
                       Para o seu próprio teste, use a Prontidão no resultado dele.

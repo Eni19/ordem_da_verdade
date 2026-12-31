@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { armorSummary, legacyProtectionToArmor, repairArmor, spendArmorPoint, type ArmorItem } from './armor';
+import { armorSummary, legacyProtectionToArmor, repairArmor, restoreArmorPoint, spendArmorPoint, type ArmorItem } from './armor';
 
 const colete: ArmorItem = { id: 'colete', catalogId: 'colete-balistico', equippedSlot: 'vestimenta' };
 const capacete: ArmorItem = {
@@ -24,6 +24,15 @@ describe('pontos de armadura', () => {
     inv = spendArmorPoint(inv);
     expect(armorSummary(inv).current).toBe(0);
     expect(spendArmorPoint(inv)).toBe(inv);
+  });
+
+  it('o surto temporal devolve só 1 ponto', () => {
+    const gasto = spendArmorPoint(spendArmorPoint([colete]));
+    const volta = restoreArmorPoint(gasto);
+    expect(armorSummary(volta).current).toBe(1);
+    const cheio = restoreArmorPoint(volta);
+    expect(armorSummary(cheio).current).toBe(2);
+    expect(restoreArmorPoint(cheio)).toBe(cheio);
   });
 
   it('consertar devolve os pontos da peça', () => {

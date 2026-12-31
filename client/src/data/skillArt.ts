@@ -36,4 +36,9 @@ export const SKILL_ART: Record<string, string> = {
   'sangue.fervente': '/skills/sangue/as-de-copas.webp',
   'sangue.vivo': '/skills/sangue/dama-de-copas.webp',
   'sangue.presa': '/skills/sangue/quatro-de-copas.webp',
+  // naipe de Espadas = Morte
+  'morte.escapar': '/skills/morte/dez-de-espadas.webp',
+  'morte.potencial': '/skills/morte/as-de-espadas.webp',
+  'morte.surto': '/skills/morte/valete-de-espadas.webp',
+  'morte.dilatacao': '/skills/morte/dama-de-espadas.webp',
 };

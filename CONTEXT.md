@@ -91,7 +91,7 @@ Regra do autor em `docs/regras/engenharia-reversa/14-relacoes.md`. "Aba" do quad
 ### NEX (exposição paranormal)
 Segundo nível, em `nex` (vai para `extra`): `{ valor, poderes: [{ marco, id, escolha? }], bonus }`. Lógica em `utils/nex.ts`, catálogo em `data/elementos/` (um arquivo por elemento), interface em `components/nex/` dentro do painel de rituais.
 - **Marcos** de 10 em 10% até 99%; por enquanto a ficha para em `NEX_LIMITE` (60%). Cada um dá +2 PV e +2 PD e, menos o de 50% (Afinidade, ainda não implementada), um **poder paranormal**.
-- **Máximos**: `bonus` guarda quanto dos PV e PD máximos veio do NEX; `sincronizarBonusNex` soma só a diferença (ao mudar o NEX, no level up e ao carregar). Só os poderes de Sangue têm mecânica; os outros são texto.
+- **Máximos**: `bonus` guarda quanto dos PV e PD máximos veio do NEX; `sincronizarBonusNex` soma só a diferença (ao mudar o NEX, no level up e ao carregar). Só os poderes de Sangue e Morte têm mecânica; os outros são texto.
 - **Escolha do poder** (`RitualPoderes` + `ritualCena.ts`, three.js): o círculo se deita como um altar e as cartas do elemento se levantam das luas, uma mão por elemento, com começo e fim. Ao aprender, a carta carrega, estoura e entra no marco. O círculo não se move com o mouse (pedido do autor).
 - **Cartas**: cada poder aprendido vira uma carta em `skills` com `catalogId` "nex.<marco>.<id>", mantida por `syncCartasNex` (quem manda é `nex.poderes`); excluir a carta esquece o poder (`esquecerPoder`) sem mexer no NEX, e o marco volta a ficar por escolher; trocar é no círculo. Arte: ilustração em `data/skillArt.ts` com o id do poder ou, sem ela, o sigilo de `data/sigilos.ts`. Poder novo precisa do seu sigilo.
 - **Carta 3D** (`components/carta3d.ts`): a mesma na vitrine de habilidades e no NEX, com material fosco. Não volte com verniz ou brilho forte: tapavam a arte (pedido do autor).
@@ -104,6 +104,16 @@ Estado em `sangue` (vai para `extra`): `{ derramado, forma, ferramentaPronta, pe
 - **Sangue vivo**: o jogador põe o d4 na carta quando é ferido (até 3; o dano não põe sozinho) e absorve quando quiser. Tocar em um dado o tira.
 - **Espreitar a presa**: a carta mostra o nome da presa embaixo do título; d4 + um passo por pista marcada. Com um teste na tela (`TesteNaMesa`), tocar no dado rola e a carta oferece os dados do teste para trocar (`TrocaDeDado`). Uma rolagem por teste, antes do dano; só a troca gasta o uso (o primeiro da cena é grátis, depois 1 PD).
 - **Fim de cena ou cena nova** (`secarSangue`): somem os dados e o que foi moldado; a presa e as pistas ficam e o uso grátis volta.
+
+### Habilidades de Morte
+Estado em `morte` (vai para `extra`): `{ adiado, escapou, guardado, trocou, surto, dadoDoSurto, tentou }`. Lógica em `utils/morte.ts`, cartas em `components/CartaMorte.tsx`, no mesmo modelo das de Sangue (peças comuns em `PecasPoder.tsx`, estilo e cores por elemento em `poderes.css`). Sem Afinidade por enquanto.
+- **Rodada**: a ficha não sabe quando ela vira. "Passar rodada" em qualquer carta de Morte, ou "Nova rodada" no perfil, é o **mesmo** aviso (`passarRodada` na ficha): baixa o adiado, cresce o dado guardado, devolve a tentativa a mais e os usos por rodada do perfil. O aviso na tela traz Desfazer.
+- **Escapar da morte**: d4 no 4, menos 1 por rodada; no 0, "Aconteceu" limpa a carta. Uma vez por cena; o ✕ desfaz e devolve o uso.
+- **Potencial aprimorado**: com um teste na tela, a carta oferece só o **menor** dado para guardar (no empate, os menores; o jogador é quem sabe se falhou). Cresce 1 por rodada até o máximo. Em **outro** teste, tocar nele e escolher **qualquer** dado para sair (`TrocaDeDado`, a mesma troca da presa); depois disso, só guarda outro na próxima rodada (`trocou`). Dado guardado não ferve: não foi rolado agora.
+- **Surto temporal**: Descansar e Relaxar curam o nível em PV ou PD; Consertar devolve 1 PA à primeira peça gasta; Exercitar deixa um d6 na carta, que entra no próximo teste ao ser tocado. Ler e Outra existem na regra (`ACOES_SURTO`), mas estão ocultas da carta por enquanto. "Interlúdio feito" quita a dívida.
+- **Dilatação temporal**: sempre ativa (falar devagar é por conta do jogador); o único botão é o da tentativa a mais, uma vez por rodada.
+- **Fim de cena ou cena nova** (`fimDeCenaMorte`): o dado guardado se perde e o uso de Escapar volta. O que foi adiado continua vindo, e o surto continua em dívida.
+- **Animação** (`EspiralMorte.tsx`): shader que redesenha a própria ilustração, torcida, sob uma espiral de nanquim. Usa o renderizador compartilhado dos dados e só trabalha enquanto se move. A tinta que fica parada na carta mostra o estado: aperta a cada rodada em Escapar e Potencial, e marca a dívida do Surto e a tentativa usada. Nada quica em Morte: o dado recua, trava e bate no número novo (`useTique`).
 
 ### Esperança (removida)
 Retirada da ficha em 2026-12-10 (pedido do autor): sem contador, sem tabela de usos e sem ganho ao invocar insanidades. Fichas antigas ainda trazem `hope`; o carregamento ignora o campo (o banco continua guardando o que já existe).

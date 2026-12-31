@@ -9,6 +9,7 @@ import { TEST_REELS, planReel, reelEnd, reelFace, reelPosition } from '@/utils/r
 import type { ResultadoTeste } from '@/utils/cena';
 import { esperaFerver } from '@/utils/sangue';
 import type { DadoAlvo, TesteNaMesa } from '@/components/PecasPoder';
+import { COR_MORTE } from '@/components/CartaMorte';
 import DadoCarta, { useRolagem } from '@/components/DadoCarta';
 import './rollReel.css';
 import './poderes.css';
@@ -85,10 +86,10 @@ export interface DiceProfileTools {
   };
 }
 
-/** Pedido de uma carta para trocar um dado do teste pelo dela (Espreitar a presa). */
+/** Pedido de uma carta para trocar um dado do teste pelo dela (Espreitar a presa, Potencial aprimorado). */
 export interface TrocaDeDado {
   id: number;
-  origem: 'presa';
+  origem: 'presa' | 'guardado';
   alvo: DadoAlvo;
   valor: number;
   faces: number;
@@ -234,9 +235,9 @@ export default function DiceRoller({
     trocasRef.current[kind]?.faces ?? (kind === 'attribute' ? rollRequest!.attributeValue : rollRequest!.trainingDie);
 
   /** Zera a fervura de um dado; chame sempre que o valor dele mudar. */
-  const reiniciarFervura = (alvo: DadoAlvo) => {
+  const reiniciarFervura = (alvo: DadoAlvo, podeFerver = true) => {
     const { [alvo]: _, ...resto } = fervuraRef.current;
-    fervuraRef.current = fervendo ? { ...resto, [alvo]: [] } : resto;
+    fervuraRef.current = fervendo && podeFerver ? { ...resto, [alvo]: [] } : resto;
     setFervura(fervuraRef.current);
   };
 
@@ -866,7 +867,7 @@ export default function DiceRoller({
   const TRAINING_COLOR = '#a855f7';
   const BONUS_COLOR = '#f59e0b';
   const PAVOR_COLOR = '#7f1d1d';
-  const TROCA = { presa: { nome: 'Presa', cor: '#ff1744' } };
+  const TROCA = { presa: { nome: 'Presa', cor: '#ff1744' }, guardado: { nome: 'Guardado', cor: COR_MORTE } };
   const annulPavor = pavorEmbraced ? null : pavorValue;
   const canClickPavor =
     !isRolling && isReRolling === null && pavorValue !== null && !pavorEmbraced && !pavorOvercome && !!onEmbracePavor;
@@ -1053,12 +1054,12 @@ export default function DiceRoller({
   };
 
   // Troca o resultado de um dado bônus do teste na tela
-  const trocarBonus = (id: number, value: number) => {
+  const trocarBonus = (id: number, value: number, podeFerver = true) => {
     const bonus = bonusDiceRef.current.map((die) => (die.id === id ? { ...die, value } : die));
     setBonusDice(bonus);
     bonusDiceRef.current = bonus;
     const die = bonus.find((d) => d.id === id);
-    if (die && !die.naRa) reiniciarFervura(id);
+    if (die && !die.naRa) reiniciarFervura(id, podeFerver);
     rewriteCurrentResult(displayRolls[0], displayRolls[1], bonus);
   };
 
@@ -1067,15 +1068,17 @@ export default function DiceRoller({
   useEffect(() => {
     if (!trocaDeDado || trocaFeita.current === trocaDeDado.id || !naMesa) return;
     trocaFeita.current = trocaDeDado.id;
-    const { alvo, faces, valor } = trocaDeDado;
+    const { alvo, faces, valor, origem } = trocaDeDado;
+    // o dado guardado não foi rolado agora: no máximo, não ferve
+    const podeFerver = origem === 'presa';
     if (typeof alvo === 'number') {
       bonusDiceRef.current = bonusDiceRef.current.map((die) => (die.id === alvo ? { ...die, sides: faces } : die));
-      trocarBonus(alvo, valor);
+      trocarBonus(alvo, valor, podeFerver);
       return;
     }
     trocasRef.current = { ...trocasRef.current, [alvo]: trocaDeDado };
     setTrocas(trocasRef.current);
-    reiniciarFervura(alvo);
+    reiniciarFervura(alvo, podeFerver);
     const rolls = [...displayRolls];
     rolls[alvo === 'attribute' ? 0 : 1] = valor;
     setDisplayRolls(rolls);

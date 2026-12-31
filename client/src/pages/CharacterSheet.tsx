@@ -26,6 +26,7 @@ import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, 
 import SkillCardPicker from '@/components/SkillCardPicker';
 import type { DiceProfileTools, TrocaDeDado } from '@/components/DiceRoller';
 import type { SangueNaFicha } from '@/components/CartaSangue';
+import type { MorteNaFicha } from '@/components/CartaMorte';
 import type { TesteNaMesa } from '@/components/PecasPoder';
 import { PROFILES, RANK_LABELS, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
 import {
@@ -80,7 +81,7 @@ import {
   setMaxHp,
   type VitalityState,
 } from '@/utils/vitality';
-import { armorSummary, legacyProtectionToArmor, spendArmorPoint } from '@/utils/armor';
+import { armorSummary, legacyProtectionToArmor, restoreArmorPoint, spendArmorPoint } from '@/utils/armor';
 import type { VitalityHandlers } from '@/components/VitalityTracker';
 import { normalizeMainContainer, type MainContainer } from '@/components/equipment/containers';
 import { dropLegacyItemArt, legacyVestToClothing, pocketItemToBag } from '@/utils/items';
@@ -108,6 +109,7 @@ import {
   ARMA_DE_SANGUE_DANO, CUSTO_MOLDAR, createSangue, custoDaPresa, estaFervendo, moldar, normalizeSangue, secarSangue, temPoder,
   type SangueState,
 } from '@/utils/sangue';
+import { DADO_DO_SURTO, createMorte, fimDeCenaMorte, normalizeMorte, passarRodadaMorte, surtar, type MorteState, usarGuardado } from '@/utils/morte';
 import { NIVEL_MAX, NIVEL_MIN } from '@/data/patamares';
 import type { VocacaoId } from '@/data/vocacoes';
 import { CATEGORIA_INICIAL, type Preco } from '@/data/riqueza';
@@ -301,6 +303,8 @@ interface CharacterData {
   nex: NexState;
   /** Habilidades de Sangue em jogo: dados na mesa, arma moldada e presa (utils/sangue). */
   sangue: SangueState;
+  /** Habilidades de Morte em jogo: o que foi adiado, o dado guardado e o surto (utils/morte). */
+  morte: MorteState;
   /** Id da vocação ('' = nenhuma); a carta dela fica em `skills` (utils/vocacoes). */
   vocation: VocacaoId | '';
   /** Atributo do Focado ou perícia do Perito. */
@@ -393,6 +397,7 @@ const createDefaultCharacter = (): CharacterData => ({
   progressao: createProgressao(),
   nex: createNex(),
   sangue: createSangue(),
+  morte: createMorte(),
   vocation: '',
   vocacaoEscolha: '',
   ocupacao: '',
@@ -823,6 +828,20 @@ export default function CharacterSheet() {
       sanity: { ...prev.sanity, current: Math.max(prev.sanity.current, Math.min(prev.sanity.max, prev.sanity.current + amount)) },
     }));
 
+  /** A rodada virou: os usos do perfil voltam e os poderes de Morte andam. O jogador avisa. */
+  const passarRodada = () => {
+    const { usedRound } = character.profile;
+    const antes = character.morte;
+    setCharacter((prev) => ({ ...prev, profile: startNewRound(prev.profile), morte: passarRodadaMorte(prev.morte) }));
+    toast('Rodada passada', {
+      id: 'rodada', // um aviso só: vários empilhados cobriam as cartas
+      action: {
+        label: 'Desfazer',
+        onClick: () => setCharacter((prev) => ({ ...prev, profile: { ...prev.profile, usedRound }, morte: antes })),
+      },
+    });
+  };
+
   /** Gasta PV como custo de habilidade (custo não é dano: não conta para Retaliação). */
   const spendPV = (amount: number): boolean => {
     if (character.hp.current < amount) return false;
@@ -869,7 +888,7 @@ export default function CharacterSheet() {
       return cena === prev.cena ? prev : { ...prev, cena };
     });
 
-  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null, sangue: secarSangue(prev.sangue) }));
+  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null, sangue: secarSangue(prev.sangue), morte: fimDeCenaMorte(prev.morte) }));
 
   const handleNewScene = (tipo: CenaTipo) => {
     const { state, applied } = startNewScene(character.profile, character.skills);
@@ -881,6 +900,7 @@ export default function CharacterSheet() {
       pavor: { ...prev.pavor, active: false, sceneUsed: false },
       sanityReserve: startSanityScene(prev.sanityReserve),
       sangue: secarSangue(prev.sangue),
+      morte: fimDeCenaMorte(prev.morte),
     }));
     toast.info(`Nova cena: ${cenaNome(tipo).toLowerCase()}`, { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
   };
@@ -945,7 +965,7 @@ export default function CharacterSheet() {
               rank: coreRank ?? 'base',
               canPay: character.sanity.current >= PRONTIDAO_COST,
               usada: wasUsed(character.profile, 'vigilante.prontidao'),
-              onNovaRodada: () => updateProfile(startNewRound),
+              onNovaRodada: passarRodada,
               onPay: () => {
                 if (!spendPD(PRONTIDAO_COST)) return false;
                 updateProfile((p) => markUsed(p, 'vigilante.prontidao', 'rodada'));
@@ -1125,6 +1145,38 @@ export default function CharacterSheet() {
       if (!presa || (custo && !spendPD(custo))) return;
       updateSangue((s) => (s.presa ? { ...s, presa: { ...s.presa, usada: true } } : s));
       setTrocaDeDado({ id: Date.now(), origem: 'presa', alvo, valor, faces });
+    },
+  };
+
+  // ---------- Morte ----------
+  const updateMorte = (update: (m: MorteState) => MorteState) =>
+    setCharacter((prev) => ({ ...prev, morte: update(prev.morte) }));
+
+  const morteNaFicha: MorteNaFicha = {
+    estado: character.morte,
+    nivel: character.nivel,
+    teste: testeNaMesa,
+    onChange: updateMorte,
+    onPassarRodada: passarRodada,
+    onUsarGuardado: (alvo) => {
+      const { guardado } = character.morte;
+      if (!guardado) return;
+      updateMorte(usarGuardado);
+      setTrocaDeDado({ id: Date.now(), origem: 'guardado', alvo, valor: guardado.valor, faces: guardado.faces });
+    },
+    onSurtar: (acao) => {
+      updateMorte((m) => surtar(m, acao));
+      // condição normal: PV e PD iguais ao nível
+      if (acao === 'descansar') updateVitality((s) => applyHealing(s, character.nivel));
+      if (acao === 'relaxar') gainPD(character.nivel);
+      if (acao === 'consertar') setCharacter((prev) => ({ ...prev, inventory: restoreArmorPoint(prev.inventory) }));
+    },
+    onUsarDadoDoSurto: () => {
+      const tipo = character.morte.dadoDoSurto;
+      if (!tipo) return;
+      updateMorte((m) => ({ ...m, dadoDoSurto: null }));
+      updateProfile((p) => ({ ...p, freeDice: [...p.freeDice, DADO_DO_SURTO] }));
+      toast.info(`+d${DADO_DO_SURTO} no próximo teste`, { description: `Vale para um teste de ${tipo}.` });
     },
   };
 
@@ -1854,6 +1906,7 @@ export default function CharacterSheet() {
       progressao: normalizeProgressao(data.progressao, vocacaoSalva.vocation, normalizeNivel(data.nivel)),
       nex: normalizeNex(data.nex),
       sangue: normalizeSangue(data.sangue),
+      morte: normalizeMorte(data.morte),
       // fichas antigas: `vocation` era texto livre; o que não é nome de vocação vira ocupação
       ...vocacaoSalva,
       // fichas antigas: o dado de sanidade (d4–d20) vira o Grau de Insanidade
@@ -2088,6 +2141,7 @@ export default function CharacterSheet() {
               pv={visivel.hp.current}
               onSpendPD={spendPD}
               onGainPD={gainPD}
+              onNovaRodada={passarRodada}
               onSpendPV={spendPV}
             />
           </div>
@@ -2182,6 +2236,7 @@ export default function CharacterSheet() {
             ) : (
               <SkillsList
                 sangue={sangueNaFicha}
+                morte={morteNaFicha}
                 vocacaoNaFicha={{ patamar: patamarVisivel, escolha: visivel.vocacaoEscolha }}
                 skills={visivel.skills}
                 onUpdateSkill={handleUpdateSkill}
