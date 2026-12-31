@@ -22,6 +22,10 @@ interface HoloDieProps {
   rolling?: boolean;
   // Fonte do número (CSS font-family); padrão Roboto Mono
   labelFontFamily?: string;
+  /** Corpo opaco, para o dado se ler em cima de uma ilustração (fixo depois de montado). */
+  solido?: boolean;
+  /** Repouso econômico, para dados em cima de cartas: giro lento, sem falhas de holograma (fixo depois de montado). */
+  calmo?: boolean;
 }
 
 // ---------- Geometria ----------
@@ -233,8 +237,9 @@ const EDGE_FRAGMENT = /* glsl */ `
 `;
 
 const DEPTH_ONLY_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
   void main() {
-    gl_FragColor = vec4(0.0);
+    gl_FragColor = vec4(uColor * 0.2, 1.0);
   }
 `;
 
@@ -283,7 +288,7 @@ function drawLabel(canvas: HTMLCanvasElement, text: string, family?: string) {
   ctx.fillText(text, 128, 140);
 }
 
-function createLabelTexture(getText: () => string, family?: string): THREE.CanvasTexture {
+function createLabelTexture(getText: () => string, family: string | undefined, aoRedesenhar: () => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -294,12 +299,67 @@ function createLabelTexture(getText: () => string, family?: string): THREE.Canva
   document.fonts?.load(labelFont(getText(), family)).then(() => {
     drawLabel(canvas, getText(), family);
     texture.needsUpdate = true;
+    aoRedesenhar();
   }).catch(() => {});
   return texture;
 }
 
 // Tamanho (unidades do mundo) do número holográfico; o dado tem raio 1
 const LABEL_SIZE = 1.1;
+
+// ---------- Renderizador compartilhado ----------
+
+// Um contexto WebGL só para todos os dados e efeitos das cartas (o navegador aguenta poucos): cada dado é
+// desenhado num canto da tela escondida e copiado na hora para o canvas 2D dele.
+let compartilhado: THREE.WebGLRenderer | null = null;
+
+export function desenharEm(ctx: CanvasRenderingContext2D, scene: THREE.Scene, camera: THREE.Camera) {
+  const { width, height } = ctx.canvas;
+  if (!compartilhado) {
+    compartilhado = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    compartilhado.setClearColor(0x000000, 0);
+    compartilhado.setScissorTest(true);
+  }
+  const tela = compartilhado.domElement;
+  // só cresce: redimensionar a cada dado custaria caro
+  if (tela.width < width || tela.height < height) {
+    compartilhado.setSize(Math.max(tela.width, width), Math.max(tela.height, height), false);
+  }
+  compartilhado.setViewport(0, 0, width, height);
+  compartilhado.setScissor(0, 0, width, height);
+  compartilhado.render(scene, camera);
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(tela, 0, tela.height - height, width, height, 0, 0, width, height);
+}
+
+// ---------- Relógio compartilhado ----------
+
+// Um laço de animação só para todos os dados. O giro de repouso é lento e não precisa da taxa cheia
+// do monitor; rolar e arrastar usam todos os quadros.
+const REPOUSO_MS = 1000 / 30;
+const CALMO_MS = 1000 / 24;
+let pausadoAte = 0;
+
+/** Segura o giro de repouso de todos os dados enquanto algo maior se mexe (ex.: uma carta virando). */
+export function pausarDados(ms: number) {
+  pausadoAte = performance.now() + ms;
+}
+
+const relogio = new Set<(agora: number) => void>();
+let laco = 0;
+
+function baterRelogio(agora: number) {
+  relogio.forEach((quadro) => quadro(agora));
+  laco = relogio.size ? requestAnimationFrame(baterRelogio) : 0;
+}
+
+function entrarNoRelogio(quadro: (agora: number) => void) {
+  relogio.add(quadro);
+  if (!laco) laco = requestAnimationFrame(baterRelogio);
+  return () => {
+    relogio.delete(quadro);
+  };
+}
 
 // ---------- Componente ----------
 
@@ -312,6 +372,8 @@ export default function HoloDie({
   label,
   rolling = false,
   labelFontFamily,
+  solido = false,
+  calmo = false,
 }: HoloDieProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const colorRef = useRef(new THREE.Color(color));
@@ -321,9 +383,12 @@ export default function HoloDie({
   const labelTextRef = useRef(labelText);
   const labelTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const rollingRef = useRef(rolling);
+  // há algo novo para desenhar (não espera a vez do repouso)
+  const sujoRef = useRef(true);
 
   useEffect(() => {
     targetColorRef.current.set(color);
+    sujoRef.current = true;
   }, [color]);
 
   // Troca o número sem recriar a cena
@@ -333,6 +398,7 @@ export default function HoloDie({
     if (!texture) return;
     drawLabel(texture.image as HTMLCanvasElement, labelText, labelFontFamily);
     texture.needsUpdate = true;
+    sujoRef.current = true;
   }, [labelText, labelFontFamily]);
 
   useEffect(() => {
@@ -343,13 +409,12 @@ export default function HoloDie({
     const container = containerRef.current;
     if (!container) return;
 
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setClearColor(0x000000, 0);
-    container.appendChild(renderer.domElement);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    renderer.domElement.style.display = 'block';
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.display = 'block';
+    container.appendChild(canvas);
 
     const scene = new THREE.Scene();
     // Vista 3/4 para a geometria do dado ficar evidente
@@ -414,7 +479,8 @@ export default function HoloDie({
         uniforms,
         vertexShader: SURFACE_VERTEX,
         fragmentShader: DEPTH_ONLY_FRAGMENT,
-        colorWrite: false,
+        // no dado sólido, o corpo escuro tampa a ilustração de trás
+        colorWrite: solido,
         polygonOffset: true,
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
@@ -431,7 +497,7 @@ export default function HoloDie({
     scene.add(tilt);
 
     // Número em billboard no centro do sólido: sempre de frente e em pé
-    const labelTexture = createLabelTexture(() => labelTextRef.current, labelFontFamily);
+    const labelTexture = createLabelTexture(() => labelTextRef.current, labelFontFamily, () => { sujoRef.current = true; });
     labelTextureRef.current = labelTexture;
     const labelGeometry = new THREE.PlaneGeometry(LABEL_SIZE, LABEL_SIZE);
     const label = new THREE.Mesh(
@@ -452,13 +518,22 @@ export default function HoloDie({
     const resize = () => {
       const { clientWidth, clientHeight } = container;
       if (!clientWidth || !clientHeight) return;
-      renderer.setSize(clientWidth, clientHeight, false);
+      const densidade = Math.min(window.devicePixelRatio, 2);
+      canvas.width = Math.round(clientWidth * densidade);
+      canvas.height = Math.round(clientHeight * densidade);
       camera.aspect = clientWidth / clientHeight;
       camera.updateProjectionMatrix();
+      sujoRef.current = true;
     };
     resize();
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
+    // fora da tela não desenha
+    let visivel = true;
+    const naTela = new IntersectionObserver((entradas) => {
+      visivel = entradas[entradas.length - 1].isIntersecting;
+    });
+    naTela.observe(container);
 
     // Rotação feita pelo usuário (arrastando), composta com o giro automático
     const userRotation = new THREE.Quaternion();
@@ -471,7 +546,9 @@ export default function HoloDie({
     let rollTime = 0;
     const dragStep = new THREE.Quaternion();
     const dragVelocity = { x: 0, y: 0 };
-    let spinAngle = 0;
+    // sobre a carta, cada dado começa num ângulo um pouco diferente
+    let spinAngle = calmo ? 0.25 + Math.random() * 0.5 : 0;
+    const imovel = calmo && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let isDragging = false;
     let isResetting = false;
     let lastPointer = { x: 0, y: 0 };
@@ -489,8 +566,8 @@ export default function HoloDie({
       lastPointer = { x: e.clientX, y: e.clientY };
       dragVelocity.x = 0;
       dragVelocity.y = 0;
-      renderer.domElement.setPointerCapture(e.pointerId);
-      renderer.domElement.style.cursor = 'grabbing';
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
     };
     const onPointerMove = (e: PointerEvent) => {
       if (!isDragging) return;
@@ -503,10 +580,10 @@ export default function HoloDie({
     };
     const onPointerUp = (e: PointerEvent) => {
       isDragging = false;
-      if (renderer.domElement.hasPointerCapture(e.pointerId)) {
-        renderer.domElement.releasePointerCapture(e.pointerId);
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
       }
-      renderer.domElement.style.cursor = 'grab';
+      canvas.style.cursor = 'grab';
     };
     const onDoubleClick = () => {
       isResetting = true;
@@ -515,7 +592,6 @@ export default function HoloDie({
     };
 
     if (interactive) {
-      const canvas = renderer.domElement;
       canvas.style.cursor = 'grab';
       canvas.style.touchAction = 'none';
       canvas.addEventListener('pointerdown', onPointerDown);
@@ -530,26 +606,35 @@ export default function HoloDie({
     let glitchStrength = 0;
     let nextGlitchAt = 3 + Math.random() * 5;
 
-    const clock = new THREE.Clock();
-    let frameId = 0;
-    const animate = () => {
-      frameId = requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.1);
-      const t = clock.elapsedTime;
+    let t = 0;
+    // cada dado tem a sua vez, para não caírem todos no mesmo quadro
+    let ultimo = performance.now() - Math.random() * CALMO_MS;
+    const animate = (agora: number) => {
+      if (!visivel || !canvas.width) return;
+      const emMovimento = rollingRef.current || wasRolling || isDragging || isResetting
+        || Math.abs(dragVelocity.x) > 0.01 || Math.abs(dragVelocity.y) > 0.01;
+      if (!emMovimento && !sujoRef.current) {
+        if (imovel || agora < pausadoAte || agora - ultimo < (calmo ? CALMO_MS : REPOUSO_MS) - 2) return;
+      }
+      sujoRef.current = false;
+      const dt = Math.min(Math.max(agora - ultimo, 0) / 1000, 0.1);
+      ultimo = agora;
+      t += dt;
 
       if (t >= nextGlitchAt) {
         glitchStrength = 0.4 + Math.random() * 0.6;
         glitchUntil = t + 0.08 + Math.random() * 0.18;
         nextGlitchAt = t + 6 + Math.random() * 8;
       }
-      const glitching = t < glitchUntil;
+      const glitching = !calmo && t < glitchUntil;
 
       uniforms.uTime.value = t;
-      colorRef.current.lerp(targetColorRef.current, Math.min(1, dt * 0.9));
+      if (calmo) colorRef.current.copy(targetColorRef.current);
+      else colorRef.current.lerp(targetColorRef.current, Math.min(1, dt * 0.9));
       uniforms.uGlitch.value = glitching ? glitchStrength : 0;
       uniforms.uFlicker.value = glitching
         ? 0.5 + Math.random() * 0.5
-        : 0.92 + Math.sin(t * 37) * 0.04 + (Math.random() < 0.02 ? -0.3 : 0);
+        : calmo ? 1 : 0.92 + Math.sin(t * 37) * 0.04 + (Math.random() < 0.02 ? -0.3 : 0);
 
       // Inércia depois de soltar e retorno suave após o duplo clique
       if (!isDragging && (Math.abs(dragVelocity.x) > 0.01 || Math.abs(dragVelocity.y) > 0.01)) {
@@ -589,7 +674,7 @@ export default function HoloDie({
       if (!isDragging) spinAngle += dt * (config.spin ?? 0.3);
       spinRotation.setFromAxisAngle(axisY, spinAngle);
       die.quaternion.copy(userRotation).multiply(spinRotation);
-      die.position.y = Math.sin(t * 1.6) * 0.05;
+      die.position.y = calmo ? 0 : Math.sin(t * 1.6) * 0.05;
       die.position.x = glitching ? (Math.random() - 0.5) * 0.08 * glitchStrength : 0;
 
       // O número acompanha só a posição do dado (não a rotação) e encara a câmera
@@ -597,14 +682,14 @@ export default function HoloDie({
       tilt.localToWorld(label.position.set(die.position.x, die.position.y + config.labelHeight, 0));
       label.quaternion.copy(camera.quaternion);
 
-      renderer.render(scene, camera);
+      desenharEm(ctx, scene, camera);
     };
-    animate();
+    const sairDoRelogio = entrarNoRelogio(animate);
 
     return () => {
-      cancelAnimationFrame(frameId);
+      sairDoRelogio();
       resizeObserver.disconnect();
-      const canvas = renderer.domElement;
+      naTela.disconnect();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
@@ -621,8 +706,7 @@ export default function HoloDie({
         }
       });
       (label.material as THREE.Material).dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
+      canvas.remove();
     };
   }, [sides, interactive, labelFontFamily]);
 
@@ -632,5 +716,5 @@ export default function HoloDie({
       className={`${interactive ? 'pointer-events-auto' : 'pointer-events-none'} ${className}`}
       aria-label={`d${sides}`}
     />
-  );;
+  );
 }

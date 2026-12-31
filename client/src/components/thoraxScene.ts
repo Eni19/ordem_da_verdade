@@ -709,9 +709,20 @@ export function createThoraxScene(host: HTMLElement, opts: { onShown?: () => voi
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    if (!visible) {
+      last = now;
+      return;
+    }
+    // em calma (dados só orbitando), 30 quadros por segundo bastam; escolha, efeito, menu, mouse e
+    // dado chegando ou saindo usam a taxa cheia
+    const calmo =
+      shown && form >= 1 && !fx && !selecting && !hovered && flash < 0.02 && shake < 0.02 && tension < 0.02 && zoom < 0.002 &&
+      Math.abs(menuT - (menuOpen ? 1 : 0)) < 0.01 &&
+      Math.abs(tilt.tx - tilt.x) < 0.004 && Math.abs(tilt.ty - tilt.y) < 0.004 &&
+      dice.every((d) => d.state === 'idle' && d.absorb === 0 && d.sel < 0.02);
+    if (calmo && now - last < 1000 / 30 - 2) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (!visible) return;
     time += dt;
     const ease = (rate: number) => 1 - Math.exp(-rate * dt);
     grade += (gradeTarget - grade) * ease(2);

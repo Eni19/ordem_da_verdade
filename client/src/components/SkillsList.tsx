@@ -9,6 +9,7 @@ import TextoPoder from '@/components/TextoPoder';
 import VocacaoPatamares from '@/components/VocacaoPatamares';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
 import FrenteCarta from '@/components/FrenteCarta';
+import { pausarDados } from '@/components/HoloDie';
 import TextoHabilidade, { NiveisHabilidade } from '@/components/TextoHabilidade';
 import {
   AlertDialog,
@@ -85,6 +86,7 @@ function DraggableSkillCard({
     resetTilt();
     // durante o giro, o mouse não mexe na carta (o giro fica inteiro e suave)
     flipUntil.current = performance.now() + 650;
+    pausarDados(650);
     setFlipped((f) => !f);
     setTurning(true);
     window.clearTimeout(turnTimer.current);
