@@ -10,6 +10,7 @@ import VocacaoPatamares from '@/components/VocacaoPatamares';
 import { cardArtDataUrl } from '@/components/skillCardCanvas';
 import FrenteCarta from '@/components/FrenteCarta';
 import { pausarDados } from '@/components/HoloDie';
+import CartaSangue, { type SangueNaFicha } from '@/components/CartaSangue';
 import TextoHabilidade, { NiveisHabilidade } from '@/components/TextoHabilidade';
 import {
   AlertDialog,
@@ -33,6 +34,8 @@ interface Skill {
 }
 
 interface SkillsListProps {
+  /** Estado dos poderes jogados na frente da carta. */
+  sangue: SangueNaFicha;
   vocacaoNaFicha: VocacaoNaFicha;
   onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skills: Skill[];
@@ -49,7 +52,9 @@ function DraggableSkillCard({
   onSetSkillRank,
   onDragDone,
   vocacaoNaFicha,
+  sangue,
 }: {
+  sangue: SangueNaFicha;
   vocacaoNaFicha: VocacaoNaFicha;
   onSetSkillRank: (id: string, rank: AbilityRank) => void;
   skill: Skill;
@@ -195,7 +200,11 @@ function DraggableSkillCard({
           style={{ '--card-accent': accent } as React.CSSProperties}
         >
           {/* Frente: a arte é a carta */}
-          <FrenteCarta card={{ ...card, name: skill.name || 'Habilidade' }} arte={art} oculta={flipped} />
+          {doNex?.poder.grupo === 'sangue' ? (
+            <CartaSangue poder={doNex.poder.id} sangue={sangue} card={card} arte={art} oculta={flipped} />
+          ) : (
+            <FrenteCarta card={{ ...card, name: skill.name || 'Habilidade' }} arte={art} oculta={flipped} />
+          )}
 
           {/* Verso: detalhes e edição */}
           <div className="skill-card-face is-back flex flex-col gap-1.5 p-2.5" aria-hidden={!flipped}>
@@ -279,7 +288,7 @@ function DraggableSkillCard({
   );
 }
 
-export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills, onSetSkillRank, vocacaoNaFicha }: SkillsListProps) {
+export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReorderSkills, onSetSkillRank, vocacaoNaFicha, sangue }: SkillsListProps) {
   const carouselRef = useRef<HTMLDivElement>(null);
   // ordem local durante o arraste (as cartas abrem espaço ao vivo); ao soltar, vai para a ficha
   const [order, setOrder] = useState<string[]>(() => skills.map((s) => s.id));
@@ -351,6 +360,7 @@ export default function SkillsList({ skills, onUpdateSkill, onDeleteSkill, onReo
                   onSetSkillRank={onSetSkillRank}
                   onDragDone={handleDragDone}
                   vocacaoNaFicha={vocacaoNaFicha}
+                  sangue={sangue}
                 />
               );
             })}

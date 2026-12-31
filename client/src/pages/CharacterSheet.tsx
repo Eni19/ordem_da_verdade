@@ -24,7 +24,9 @@ import { useLevelUp, type Etapa, type Secao } from '@/components/levelup/useLeve
 import { PERICIA_IDS, findPericiaDefinition } from '@/data/pericias';
 import { buildPericias, createDefaultPericias, getPericiaDie, isPericiaTrained, makePericiaEntry, matchPericiaName } from '@/utils/pericias';
 import SkillCardPicker from '@/components/SkillCardPicker';
-import type { DiceProfileTools } from '@/components/DiceRoller';
+import type { DiceProfileTools, TrocaDeDado } from '@/components/DiceRoller';
+import type { SangueNaFicha } from '@/components/CartaSangue';
+import type { TesteNaMesa } from '@/components/PecasPoder';
 import { PROFILES, RANK_LABELS, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
 import {
   PRONTIDAO_COST,
@@ -102,6 +104,10 @@ import {
   type Progressao,
 } from '@/utils/levelUp';
 import { aprenderPoder, createNex, normalizeNex, esquecerPoder, poderDaCarta, recuarNex, sincronizarBonusNex, subirNex, syncCartasNex, type NexState } from '@/utils/nex';
+import {
+  ARMA_DE_SANGUE_DANO, CUSTO_MOLDAR, createSangue, custoDaPresa, estaFervendo, moldar, normalizeSangue, secarSangue, temPoder,
+  type SangueState,
+} from '@/utils/sangue';
 import { NIVEL_MAX, NIVEL_MIN } from '@/data/patamares';
 import type { VocacaoId } from '@/data/vocacoes';
 import { CATEGORIA_INICIAL, type Preco } from '@/data/riqueza';
@@ -293,6 +299,8 @@ interface CharacterData {
   progressao: Progressao;
   /** Exposição paranormal, os poderes de cada marco e o que somou nos máximos (utils/nex). */
   nex: NexState;
+  /** Habilidades de Sangue em jogo: dados na mesa, arma moldada e presa (utils/sangue). */
+  sangue: SangueState;
   /** Id da vocação ('' = nenhuma); a carta dela fica em `skills` (utils/vocacoes). */
   vocation: VocacaoId | '';
   /** Atributo do Focado ou perícia do Perito. */
@@ -384,6 +392,7 @@ const createDefaultCharacter = (): CharacterData => ({
   nivel: NIVEL_MIN,
   progressao: createProgressao(),
   nex: createNex(),
+  sangue: createSangue(),
   vocation: '',
   vocacaoEscolha: '',
   ocupacao: '',
@@ -860,7 +869,7 @@ export default function CharacterSheet() {
       return cena === prev.cena ? prev : { ...prev, cena };
     });
 
-  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null }));
+  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null, sangue: secarSangue(prev.sangue) }));
 
   const handleNewScene = (tipo: CenaTipo) => {
     const { state, applied } = startNewScene(character.profile, character.skills);
@@ -871,6 +880,7 @@ export default function CharacterSheet() {
       cena: criarCena(tipo, Date.now(), prev.attributes['físico']),
       pavor: { ...prev.pavor, active: false, sceneUsed: false },
       sanityReserve: startSanityScene(prev.sanityReserve),
+      sangue: secarSangue(prev.sangue),
     }));
     toast.info(`Nova cena: ${cenaNome(tipo).toLowerCase()}`, { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
   };
@@ -1083,6 +1093,41 @@ export default function CharacterSheet() {
   };
 
   // Editáveis: dado de treino e, em Aptidão/Ofício, o campo. Nome e atributo-base vêm do catálogo
+  // ---------- Sangue ----------
+  const updateSangue = (update: (s: SangueState) => SangueState) =>
+    setCharacter((prev) => ({ ...prev, sangue: update(prev.sangue) }));
+  const fervendo = estaFervendo(character.nex, character.hp);
+  // o teste que está no painel de dados e ainda aceita troca (utils/sangue: Espreitar a presa)
+  const [testeNaMesa, setTesteNaMesa] = useState<TesteNaMesa | null>(null);
+  const [trocaDeDado, setTrocaDeDado] = useState<TrocaDeDado | null>(null);
+
+  const sangueNaFicha: SangueNaFicha = {
+    estado: character.sangue,
+    fervendo,
+    pv: character.hp,
+    pd: character.sanity.current,
+    teste: testeNaMesa,
+    onChange: updateSangue,
+    onMoldar: (forma) => {
+      if (spendPV(CUSTO_MOLDAR)) updateSangue((s) => moldar(s, forma));
+    },
+    onAtacar: () =>
+      handleRollWeaponTest({
+        ...createWeapon('sangue.arma'),
+        name: 'Arma de sangue',
+        damageBonus: ARMA_DE_SANGUE_DANO,
+        skill: character.sangue.pericia,
+      }),
+    onCurar: (pv) => updateVitality((s) => applyHealing(s, pv)),
+    onUsarPresa: (alvo, valor, faces) => {
+      const { presa } = character.sangue;
+      const custo = presa ? custoDaPresa(presa) : 0;
+      if (!presa || (custo && !spendPD(custo))) return;
+      updateSangue((s) => (s.presa ? { ...s, presa: { ...s.presa, usada: true } } : s));
+      setTrocaDeDado({ id: Date.now(), origem: 'presa', alvo, valor, faces });
+    },
+  };
+
   const handleSetPericiaTraining = (id: string, training: number) => {
     setCharacter((prev) => ({
       ...prev,
@@ -1116,9 +1161,13 @@ export default function CharacterSheet() {
       takePericiaSteps(pericia.training),
       passos,
     );
-    const { atributo: normalizedAttribute, pericia: trainingDie } = comPassoExtra
-      ? subirPasso(ajustados.atributo, ajustados.pericia)
-      : ajustados;
+    const comPasso = comPassoExtra ? subirPasso(ajustados.atributo, ajustados.pericia) : ajustados;
+    // Arma de sangue: a ferramenta moldada entra neste teste
+    const comFerramenta = character.sangue.ferramentaPronta && temPoder(character.nex, 'sangue.arma');
+    if (comFerramenta) updateSangue((s) => ({ ...s, ferramentaPronta: false }));
+    const { atributo: normalizedAttribute, pericia: trainingDie } = comFerramenta
+      ? subirPasso(comPasso.atributo, comPasso.pericia)
+      : comPasso;
 
     const trainingLabel = getTrainingLabelForDie(trainingDie);
 
@@ -1804,6 +1853,7 @@ export default function CharacterSheet() {
       nivel: normalizeNivel(data.nivel),
       progressao: normalizeProgressao(data.progressao, vocacaoSalva.vocation, normalizeNivel(data.nivel)),
       nex: normalizeNex(data.nex),
+      sangue: normalizeSangue(data.sangue),
       // fichas antigas: `vocation` era texto livre; o que não é nome de vocação vira ocupação
       ...vocacaoSalva,
       // fichas antigas: o dado de sanidade (d4–d20) vira o Grau de Insanidade
@@ -2023,6 +2073,7 @@ export default function CharacterSheet() {
               cenaAtual={character.cena?.tipo ?? null}
               onNovaCena={handleNewScene}
               onEncerrarCena={handleEndScene}
+              fervura={temPoder(character.nex, 'sangue.fervente') ? (fervendo ? 'fervendo' : 'repouso') : undefined}
             />
           </div>
           {/* Perfil: o cérebro acende com o recurso. No desktop ocupa a altura da
@@ -2130,6 +2181,7 @@ export default function CharacterSheet() {
               />
             ) : (
               <SkillsList
+                sangue={sangueNaFicha}
                 vocacaoNaFicha={{ patamar: patamarVisivel, escolha: visivel.vocacaoEscolha }}
                 skills={visivel.skills}
                 onUpdateSkill={handleUpdateSkill}
@@ -2161,6 +2213,9 @@ export default function CharacterSheet() {
             onEmbracePavor={handleEmbracePavor}
             canEmbracePavor={character.sanity.current >= PAVOR_EMBRACE_COST}
             profileTools={diceProfileTools}
+            fervendo={fervendo}
+            trocaDeDado={trocaDeDado}
+            onTesteNaMesa={setTesteNaMesa}
           />
           </div>
         </div>

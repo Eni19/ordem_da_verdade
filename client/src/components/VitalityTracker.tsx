@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { VitalityState } from '@/utils/vitality';
+import './poderes.css';
 
 export interface VitalityHandlers {
   onDamage: (amount: number) => void;
@@ -14,6 +15,8 @@ interface VitalityTrackerProps extends VitalityHandlers {
   vitality: VitalityState;
   aside?: ReactNode; // à direita dos quadrados de PV, acima da barra
   barra?: ReactNode; // troca a barra de PV (level up)
+  /** Sangue fervente: marca a metade da barra; fervendo, ela borbulha. */
+  fervura?: 'repouso' | 'fervendo';
   armadura?: ReactNode; // ao lado dos PV, fora do fluxo para não mudar o tamanho da caixa
 }
 
@@ -29,6 +32,7 @@ export default function VitalityTracker({
   aside,
   barra,
   armadura,
+  fervura,
 }: VitalityTrackerProps) {
   const { hp, injuryTestPending } = vitality;
 
@@ -108,7 +112,10 @@ export default function VitalityTracker({
       <div className="pt-4">
         {barra ?? (
           <div className="relative w-full bg-black border border-primary h-3">
-            <div className="bg-primary h-full transition-all duration-300" style={{ width: `${percent(hp.current)}%` }} />
+            <div className="relative overflow-hidden bg-primary h-full transition-all duration-300" style={{ width: `${percent(hp.current)}%` }}>
+              {fervura === 'fervendo' && <div className="pv-fervendo" />}
+            </div>
+            {fervura && <div className="pv-metade" title={fervura === 'fervendo' ? 'Sangue fervendo' : 'Abaixo desta marca, o sangue ferve'} />}
           </div>
         )}
       </div>

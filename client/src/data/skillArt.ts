@@ -31,4 +31,9 @@ export const SKILL_ART: Record<string, string> = {
   'vigilante.interrupcao-estrategica': '/skills/vigilante/vigilante7.webp',
   'vigilante.planejamento-defensivo': '/skills/vigilante/vigilante9.webp',
   'vigilante.varredura-ampla': '/skills/vigilante/vigilante10.webp',
+  // naipe de Copas = Sangue; os originais inteiros (.jpg) ficam na mesma pasta
+  'sangue.arma': '/skills/sangue/nove-de-copas.webp',
+  'sangue.fervente': '/skills/sangue/as-de-copas.webp',
+  'sangue.vivo': '/skills/sangue/dama-de-copas.webp',
+  'sangue.presa': '/skills/sangue/quatro-de-copas.webp',
 };

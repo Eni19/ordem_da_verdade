@@ -7,7 +7,11 @@ import { INSANITY_DIE_FONT } from '@/utils/dice';
 import { PROFILES, type AbilityRank } from '@/data/profiles';
 import { TEST_REELS, planReel, reelEnd, reelFace, reelPosition } from '@/utils/reelRoll';
 import type { ResultadoTeste } from '@/utils/cena';
+import { esperaFerver } from '@/utils/sangue';
+import type { DadoAlvo, TesteNaMesa } from '@/components/PecasPoder';
+import DadoCarta, { useRolagem } from '@/components/DadoCarta';
 import './rollReel.css';
+import './poderes.css';
 import { adjustDieResult, canProntidaoReroll, prontidaoAllowsMultiple, PRONTIDAO_COST } from '@/utils/profiles';
 
 interface DiceResult {
@@ -52,8 +56,6 @@ interface BonusDie {
   naRa?: boolean;
 }
 
-/** Dado do teste: atributo, perícia ou o id de um dado bônus. */
-type DadoAlvo = 'attribute' | 'training' | number;
 
 // Ferramentas do perfil psicológico usadas no resultado de um teste
 export interface DiceProfileTools {
@@ -83,7 +85,21 @@ export interface DiceProfileTools {
   };
 }
 
+/** Pedido de uma carta para trocar um dado do teste pelo dela (Espreitar a presa). */
+export interface TrocaDeDado {
+  id: number;
+  origem: 'presa';
+  alvo: DadoAlvo;
+  valor: number;
+  faces: number;
+}
+
 interface DiceRollerProps {
+  /** Sangue fervente: dado no valor máximo ferve, e o jogador rola de novo. */
+  fervendo?: boolean;
+  trocaDeDado?: TrocaDeDado | null;
+  /** O teste na tela que ainda aceita troca de dado; null enquanto rola e depois do dano. */
+  onTesteNaMesa?: (teste: TesteNaMesa | null) => void;
   /** Dados do teste parado na tela; avisa de novo se um deles mudar (rerrolagem, dado extra, Pavor abraçado). */
   onTestResult?: (resultado: ResultadoTeste) => void;
   profileTools?: DiceProfileTools;
@@ -118,6 +134,9 @@ export default function DiceRoller({
   onEmbracePavor,
   canEmbracePavor = false,
   profileTools,
+  fervendo = false,
+  trocaDeDado,
+  onTesteNaMesa,
   onTestResult,
 }: DiceRollerProps) {
   const executorTools = profileTools?.executor;
@@ -172,6 +191,17 @@ export default function DiceRoller({
   const [bonusDice, setBonusDice] = useState<BonusDie[]>([]);
   const bonusDiceRef = useRef<BonusDie[]>([]);
   bonusDiceRef.current = bonusDice;
+  // Sangue fervente: o que o jogador já rolou para cada dado que pode ferver (lista vazia = ainda nada).
+  // Só soma no total: RA, RB, explosivo e esconderijo olham para os dados originais.
+  const [fervura, setFervura] = useState<Record<string, number[]>>({});
+  const fervuraRef = useRef(fervura);
+  // Dados do explosivo que podem ferver (só com a fervura ativa), cada um com tudo o que já saiu
+  const [explosao, setExplosao] = useState<Array<{ faces: number; valores: number[] }>>([]);
+  const rolagemFervura = useRolagem();
+  const [fervendoAgora, setFervendoAgora] = useState<string | null>(null);
+  // Os dados que uma carta substituiu neste teste
+  const [trocas, setTrocas] = useState<Partial<Record<'attribute' | 'training', TrocaDeDado>>>({});
+  const trocasRef = useRef(trocas);
   const containerRef = useRef<HTMLDivElement>(null);
   const disasterLoopRef = useRef<anime.AnimeInstance | null>(null);
 
@@ -188,6 +218,7 @@ export default function DiceRoller({
     formula: `1d${attributeDie}`,
   });
 
+  const rollFace = (sides: number) => Math.floor(Math.random() * sides) + 1;
   const rollAttributeValue = (attributeDie: number) => Math.floor(Math.random() * attributeDie) + 1;
 
   // Pavor: um dado com valor menor que o do Dado de Pavor é anulado (vale 0)
@@ -198,6 +229,17 @@ export default function DiceRoller({
   // Valor somado pelo Dado de Pavor abraçado
   const embracedPavorBonus = () => (pavorEmbracedRef.current ? pavorValueRef.current ?? 0 : 0);
 
+  /** Faces do dado do teste, contando a troca por um dado de carta. */
+  const facesDe = (kind: 'attribute' | 'training') =>
+    trocasRef.current[kind]?.faces ?? (kind === 'attribute' ? rollRequest!.attributeValue : rollRequest!.trainingDie);
+
+  /** Zera a fervura de um dado; chame sempre que o valor dele mudar. */
+  const reiniciarFervura = (alvo: DadoAlvo) => {
+    const { [alvo]: _, ...resto } = fervuraRef.current;
+    fervuraRef.current = fervendo ? { ...resto, [alvo]: [] } : resto;
+    setFervura(fervuraRef.current);
+  };
+
   const buildSkillResult = (
     attributeRoll: number,
     trainingRoll: number,
@@ -207,14 +249,16 @@ export default function DiceRoller({
     const modifier = request.modifier || 0;
     const bonusSum = bonus.reduce((sum, die) => sum + (die.naRa ? 0 : effectiveValue(die.value)), 0);
     // Dados anulados pelo Pavor aparecem como 0
-    const rolls = [attributeRoll, trainingRoll, ...bonus.map((die) => die.value)].map((v) => effectiveValue(v));
+    const extras = Object.values(fervuraRef.current).flat().map((v) => effectiveValue(v));
+    const rolls = [...[attributeRoll, trainingRoll, ...bonus.map((die) => die.value)].map((v) => effectiveValue(v)), ...extras];
     if (modifier !== 0) rolls.push(modifier);
 
     const formulaParts = [
-      getAttributeRollConfig(request.attributeValue).formula,
-      `1d${request.trainingDie}`,
+      getAttributeRollConfig(facesDe('attribute')).formula,
+      `1d${facesDe('training')}`,
       ...bonus.map((die) => `+ 1d${die.sides}${die.naRa ? ' (RA)' : ''}`),
     ];
+    if (extras.length) formulaParts.push('+ fervura');
     if (modifier !== 0) {
       formulaParts.push(modifier > 0 ? `+ ${modifier}` : `- ${Math.abs(modifier)}`);
     }
@@ -228,7 +272,7 @@ export default function DiceRoller({
 
     return {
       formula: formulaParts.join(' ').replace('+ -', '- '),
-      total: effectiveValue(attributeRoll) + effectiveValue(trainingRoll) + bonusSum + embracedPavorBonus() + modifier,
+      total: effectiveValue(attributeRoll) + effectiveValue(trainingRoll) + bonusSum + extras.reduce((a, b) => a + b, 0) + embracedPavorBonus() + modifier,
       rolls,
       timestamp: new Date().toLocaleTimeString('pt-BR', {
         hour: '2-digit',
@@ -298,8 +342,8 @@ export default function DiceRoller({
 
     const annul = pavorEmbracedRef.current ? null : pavorValueRef.current;
     const dice: TestDie[] = [
-      { sides: getAttributeRollConfig(rollRequest.attributeValue).animationDie, value: effectiveValue(displayRolls[0], annul) },
-      { sides: rollRequest.trainingDie, value: effectiveValue(displayRolls[1], annul) },
+      { sides: facesDe('attribute'), value: effectiveValue(displayRolls[0], annul) },
+      { sides: facesDe('training'), value: effectiveValue(displayRolls[1], annul) },
       ...bonusDiceRef.current.filter((die) => !die.naRa).map((die) => ({ sides: die.sides, value: effectiveValue(die.value, annul) })),
     ];
     if (pavorEmbracedRef.current && pavorValueRef.current && rollRequest.pavorDie) {
@@ -312,7 +356,7 @@ export default function DiceRoller({
       explosive: info.explosive,
       burst,
       raBonus: bonusDiceRef.current.reduce((sum, die) => sum + (die.naRa ? effectiveValue(die.value, annul) : 0), 0),
-      rollDie: (sides) => Math.floor(Math.random() * sides) + 1,
+      rollDie: rollFace,
     });
 
     const label = burst ? 'RB' : 'RA';
@@ -328,6 +372,8 @@ export default function DiceRoller({
     setDisplayMessage(isCritical && info.trespassante ? 'Trespassante: ataque extra!' : null);
     setDisplayFlash(null);
     setDisplayRolls([result.base, ...result.explosionRolls]);
+    // o dado do explosivo também é seu: no máximo, ferve
+    setExplosao(fervendo ? result.explosionSides.map((faces, i) => ({ faces, valores: [result.explosionRolls[i]] })) : []);
     setHistory((prev) => [
       {
         formula: `${info.name}: ${formula}`,
@@ -356,13 +402,7 @@ export default function DiceRoller({
       if (elapsed < animationDuration) {
         setDisplayRolls((prev) => {
           const newRolls = [...prev];
-          const attributeConfig = getAttributeRollConfig(rollRequest.attributeValue);
-
-          if (diceToReRoll === 'attribute') {
-            newRolls[0] = Math.floor(Math.random() * attributeConfig.animationDie) + 1;
-          } else {
-            newRolls[1] = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
-          }
+          newRolls[diceToReRoll === 'attribute' ? 0 : 1] = Math.floor(Math.random() * facesDe(diceToReRoll)) + 1;
           return newRolls;
         });
         requestAnimationFrame(animateRoll);
@@ -370,14 +410,12 @@ export default function DiceRoller({
       }
 
       // Final roll
+      const sides = facesDe(diceToReRoll);
+      const novoValor = Math.floor(Math.random() * sides) + 1;
+      reiniciarFervura(diceToReRoll);
       setDisplayRolls((prev) => {
         const newRolls = [...prev];
-
-        if (diceToReRoll === 'attribute') {
-          newRolls[0] = rollAttributeValue(rollRequest.attributeValue);
-        } else {
-          newRolls[1] = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
-        }
+        newRolls[diceToReRoll === 'attribute' ? 0 : 1] = novoValor;
 
         // Se já estamos em animação de interferência crítica, não reiniciá-la
         if (criticalInterferencePhase !== 'none') {
@@ -404,6 +442,7 @@ export default function DiceRoller({
   const rollCustomDice = () => {
     if (isRolling) return;
 
+    setExplosao([]);
     setDisplayMode('custom');
     setCustomFormula(`${numDice}d${diceType}`);
     setDisplaySubtitle(null);
@@ -448,6 +487,7 @@ export default function DiceRoller({
   };
 
   const rollUnifiedDisplay = (formula: string, count: number, type: number, modifier = 0, subtitle?: string) => {
+    setExplosao([]);
     setDisplayMode('custom');
     setCustomFormula(formula);
     setDisplaySubtitle(subtitle ?? null);
@@ -526,6 +566,11 @@ export default function DiceRoller({
     pavorEmbracedRef.current = false;
     setBonusDice([]);
     bonusDiceRef.current = [];
+    fervuraRef.current = {};
+    setFervura({});
+    trocasRef.current = {};
+    setTrocas({});
+    setExplosao([]);
     setProntidao('off');
     setProntidaoUsed([]);
     setProntidaoHint(null);
@@ -641,6 +686,7 @@ export default function DiceRoller({
       }));
       setBonusDice(bonus);
       bonusDiceRef.current = bonus;
+      (['attribute', 'training', ...bonus.map((die) => die.id)] as DadoAlvo[]).forEach((alvo) => reiniciarFervura(alvo));
       setHistory((prev) => [buildSkillResult(baseAttributeRoll, baseTrainingRoll, bonus), ...prev.slice(0, 4)]);
       setIsRolling(false);
       setSettledRollId(rollRequest.id);
@@ -820,6 +866,7 @@ export default function DiceRoller({
   const TRAINING_COLOR = '#a855f7';
   const BONUS_COLOR = '#f59e0b';
   const PAVOR_COLOR = '#7f1d1d';
+  const TROCA = { presa: { nome: 'Presa', cor: '#ff1744' } };
   const annulPavor = pavorEmbraced ? null : pavorValue;
   const canClickPavor =
     !isRolling && isReRolling === null && pavorValue !== null && !pavorEmbraced && !pavorOvercome && !!onEmbracePavor;
@@ -842,9 +889,26 @@ export default function DiceRoller({
   const hasSkillResult = displayMode === 'skill' && displayRolls.length >= 2 && !!rollRequest;
   // Dados bônus mostrados: os do pedido enquanto rola; depois, os rolados (inclui os comprados com ímpeto)
   const shownBonusSides = isRolling ? rollRequest?.bonusDiceSides ?? [] : bonusDice.map((die) => die.sides);
+  // Dados que podem ferver, com tudo o que já saiu neles. Dado anulado pelo Pavor não ferve.
+  const podemFerver: Array<{ chave: string; alvo: DadoAlvo | null; faces: number; valores: number[] }> = isRolling
+    ? []
+    : hasSkillResult
+      ? [
+          { alvo: 'attribute' as DadoAlvo, faces: facesDe('attribute'), valor: displayRolls[0] },
+          { alvo: 'training' as DadoAlvo, faces: facesDe('training'), valor: displayRolls[1] },
+          ...bonusDice.filter((die) => !die.naRa).map((die) => ({ alvo: die.id as DadoAlvo, faces: die.sides, valor: die.value })),
+        ]
+          .filter(({ alvo }) => fervura[alvo])
+          .map(({ alvo, faces, valor }) => ({ chave: String(alvo), alvo, faces, valores: [valor, ...fervura[alvo]] }))
+      : explosao.map((d, i) => ({ chave: `explosao-${i}`, alvo: null, ...d }));
+  const fervidos = podemFerver.flatMap(({ chave, faces, valores }) => valores.slice(1).map((valor, i) => ({ id: `${chave}-${i}`, faces, valor })));
+  const aFerver = podemFerver.filter(({ faces, valores }) => esperaFerver(faces, valores) && !isAnnulled(faces, hasSkillResult ? annulPavor : null));
+  // A altura da caixa é fixa para a página não pular; com fervura ela cresce e mostra tudo
+  const comFervura = fervidos.length > 0 || aFerver.length > 0;
   const skillTotal = hasSkillResult
     ? effectiveValue(displayRolls[0], annulPavor) + effectiveValue(displayRolls[1], annulPavor)
       + bonusDice.reduce((sum, die) => sum + (die.naRa ? 0 : effectiveValue(die.value, annulPavor)), 0)
+      + fervidos.reduce((sum, die) => sum + effectiveValue(die.valor, annulPavor), 0)
       + (pavorEmbraced ? pavorValue ?? 0 : 0)
       + (rollRequest!.modifier || 0)
     : null;
@@ -861,8 +925,8 @@ export default function DiceRoller({
       id: rollRequest.id,
       arma: !!rollRequest.weaponName,
       dados: [
-        { valor: effectiveValue(displayRolls[0], annulPavor), faces: rollRequest.attributeValue },
-        { valor: effectiveValue(displayRolls[1], annulPavor), faces: rollRequest.trainingDie },
+        { valor: effectiveValue(displayRolls[0], annulPavor), faces: facesDe('attribute') },
+        { valor: effectiveValue(displayRolls[1], annulPavor), faces: facesDe('training') },
         ...bonusDice.filter((die) => !die.naRa).map((die) => ({ valor: effectiveValue(die.value, annulPavor), faces: die.sides })),
       ],
       ...(bonusRa ? { bonusRa } : {}),
@@ -871,7 +935,26 @@ export default function DiceRoller({
       critico: isCritical,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settledRollId, isBusy, displayRolls, bonusDice, pavorEmbraced, isCritical]);
+  }, [settledRollId, isBusy, displayRolls, bonusDice, pavorEmbraced, isCritical, fervura, trocas]);
+
+  // As cartas de poder precisam saber quais dados estão na mesa
+  const naMesa = hasSkillResult && !isBusy && settledRollId === rollRequest!.id;
+  useEffect(() => {
+    onTesteNaMesa?.(
+      naMesa
+        ? {
+            id: rollRequest!.id,
+            total: skillTotal!,
+            dados: [
+              { alvo: 'attribute', valor: displayRolls[0], faces: facesDe('attribute') },
+              { alvo: 'training', valor: displayRolls[1], faces: facesDe('training') },
+              ...bonusDice.map((die) => ({ alvo: die.id, valor: die.value, faces: die.sides })),
+            ],
+          }
+        : null,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [naMesa, displayRolls, bonusDice, trocas, skillTotal]);
 
   const status: { label: string; color: string } = isBusy
     ? { label: 'Rolando', color: '#fbbf24' }
@@ -974,7 +1057,52 @@ export default function DiceRoller({
     const bonus = bonusDiceRef.current.map((die) => (die.id === id ? { ...die, value } : die));
     setBonusDice(bonus);
     bonusDiceRef.current = bonus;
+    const die = bonus.find((d) => d.id === id);
+    if (die && !die.naRa) reiniciarFervura(id);
     rewriteCurrentResult(displayRolls[0], displayRolls[1], bonus);
+  };
+
+  // Uma carta trouxe um dado e o jogador escolheu qual dos seus ele substitui
+  const trocaFeita = useRef<number | null>(null);
+  useEffect(() => {
+    if (!trocaDeDado || trocaFeita.current === trocaDeDado.id || !naMesa) return;
+    trocaFeita.current = trocaDeDado.id;
+    const { alvo, faces, valor } = trocaDeDado;
+    if (typeof alvo === 'number') {
+      bonusDiceRef.current = bonusDiceRef.current.map((die) => (die.id === alvo ? { ...die, sides: faces } : die));
+      trocarBonus(alvo, valor);
+      return;
+    }
+    trocasRef.current = { ...trocasRef.current, [alvo]: trocaDeDado };
+    setTrocas(trocasRef.current);
+    reiniciarFervura(alvo);
+    const rolls = [...displayRolls];
+    rolls[alvo === 'attribute' ? 0 : 1] = valor;
+    setDisplayRolls(rolls);
+    rewriteCurrentResult(rolls[0], rolls[1], bonusDiceRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trocaDeDado]);
+
+  // Sangue fervente: o jogador rola de novo cada dado que ferveu
+  const rolarFervura = ({ chave, alvo, faces }: (typeof podemFerver)[number], i: number) => {
+    if (isBusy || fervendoAgora) return;
+    setFervendoAgora(chave);
+    const teste = lastProcessedRollIdRef.current;
+    const antes = alvo !== null ? fervuraRef.current[alvo] : null;
+    rolagemFervura.rolar([faces], ([valor]) => {
+      setFervendoAgora(null);
+      if (teste !== lastProcessedRollIdRef.current) return; // outro teste começou no meio
+      if (alvo !== null) {
+        if (!antes || fervuraRef.current[alvo] !== antes) return; // o dado mudou no meio
+        fervuraRef.current = { ...fervuraRef.current, [alvo]: [...antes, valor] };
+        setFervura(fervuraRef.current);
+        rewriteCurrentResult(displayRolls[0], displayRolls[1], bonusDiceRef.current);
+        return;
+      }
+      setExplosao((atual) => atual.map((d, j) => (j === i ? { ...d, valores: [...d.valores, valor] } : d)));
+      setDisplayRolls((atual) => [...atual, valor]);
+      setHistory((atual) => atual.map((h, j) => (j === 0 ? { ...h, formula: h.formula.endsWith('fervura') ? h.formula : `${h.formula} + fervura`, total: h.total + valor, rolls: [...h.rolls, valor] } : h)));
+    });
   };
 
   // Analista: gasta 1 marcador para mudar o dado (entre 1 e o máximo do dado)
@@ -988,12 +1116,13 @@ export default function DiceRoller({
       return;
     }
     const index = kind === 'attribute' ? 0 : 1;
-    const sides = kind === 'attribute' ? getAttributeRollConfig(rollRequest.attributeValue).animationDie : rollRequest.trainingDie;
+    const sides = facesDe(kind);
     const current = displayRolls[index];
     const next = adjustDieResult(current, delta, sides);
     if (next === current || !analysisTools.onSpendMarker(rollRequest.id)) return;
     const rolls = [...displayRolls];
     rolls[index] = next;
+    reiniciarFervura(kind);
     setDisplayRolls(rolls);
     rewriteCurrentResult(rolls[0], rolls[1], bonusDiceRef.current);
   };
@@ -1004,6 +1133,7 @@ export default function DiceRoller({
     const bonus = [...bonusDiceRef.current, { id: Date.now(), sides, value: Math.floor(Math.random() * sides) + 1, naRa }];
     setBonusDice(bonus);
     bonusDiceRef.current = bonus;
+    if (!naRa) reiniciarFervura(bonus[bonus.length - 1].id);
     rewriteCurrentResult(displayRolls[0], displayRolls[1], bonus);
   };
 
@@ -1144,7 +1274,7 @@ export default function DiceRoller({
     <div className="space-y-4" ref={containerRef}>
       {/* ================= DISPLAY DE TESTES ================= */}
       <div
-        className="display-panel relative overflow-hidden border-2 bg-black p-4 h-[27rem] flex flex-col transition-colors duration-700"
+        className={`display-panel relative overflow-hidden border-2 bg-black p-4 ${comFervura ? 'min-h-[27rem]' : 'h-[27rem]'} flex flex-col transition-colors duration-700`}
         style={{ borderColor: panelBorder }}
       >
         {/* rolagem: clarão quando o resultado bate */}
@@ -1210,19 +1340,19 @@ export default function DiceRoller({
               >
                 {dieCard(
                   'attribute',
-                  rollRequest ? getAttributeRollConfig(rollRequest.attributeValue).animationDie : 6,
+                  rollRequest ? facesDe('attribute') : 6,
                   displayRolls[0],
-                  ATTRIBUTE_COLOR,
-                  'Atributo',
+                  trocas.attribute ? TROCA[trocas.attribute.origem].cor : ATTRIBUTE_COLOR,
+                  trocas.attribute ? TROCA[trocas.attribute.origem].nome : 'Atributo',
                   rollRequest?.attributeLabel || '—',
                 )}
                 <span className="font-display text-2xl text-white/30 -mt-8" data-reel-role="dim">+</span>
                 {dieCard(
                   'training',
-                  rollRequest?.trainingDie ?? 6,
+                  rollRequest ? facesDe('training') : 6,
                   displayRolls[1],
-                  TRAINING_COLOR,
-                  'Perícia',
+                  trocas.training ? TROCA[trocas.training.origem].cor : TRAINING_COLOR,
+                  trocas.training ? TROCA[trocas.training.origem].nome : 'Perícia',
                   rollRequest?.trainingLabel || '—',
                 )}
               </div>
@@ -1355,6 +1485,37 @@ export default function DiceRoller({
             </div>
           )}
 
+          {/* Sangue fervente: cada dado no máximo volta para a mão do jogador, um por um */}
+          {comFervura && (
+            <div className="mb-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5">
+              {fervidos.map((die) => (
+                <span key={die.id} className="fervura-saiu" style={{ opacity: hasSkillResult && isAnnulled(die.valor, annulPavor) ? 0.3 : 1 }}>
+                  <DadoCarta faces={die.faces} valor={die.valor} />
+                </span>
+              ))}
+              {aFerver.map((die) => {
+                const girando = fervendoAgora === die.chave;
+                return (
+                  <button
+                    key={`${die.chave}-${die.valores.length}`}
+                    type="button"
+                    className="fervura-dado"
+                    disabled={isBusy || !!fervendoAgora}
+                    onClick={() => rolarFervura(die, podemFerver.indexOf(die))}
+                    aria-label={`O d${die.faces} ferveu: rolar de novo`}
+                  >
+                    <DadoCarta faces={die.faces} valor={girando ? rolagemFervura.mostrados?.[0] ?? '?' : '?'} rolando={girando} />
+                  </button>
+                );
+              })}
+              {aFerver.length > 0 && (
+                <span className="basis-full text-center font-display text-lg leading-none text-[#f0b283]">
+                  Ferveu! Toque para rolar
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Total */}
           <div className="relative flex flex-col items-center justify-center border-y border-primary/30 py-2 mb-3">
             <div className="text-[9px] font-mono uppercase tracking-[0.35em] text-white/40">Total</div>
@@ -1380,7 +1541,7 @@ export default function DiceRoller({
             </div>
             {!isBusy && shownTotal !== null && displayMode === 'skill' && (
               <div className="text-[10px] font-mono text-white/50 mt-1">
-                {[displayRolls[0], displayRolls[1], ...bonusDice.filter((die) => !die.naRa).map((die) => die.value)].map((v, i) => (
+                {[displayRolls[0], displayRolls[1], ...bonusDice.filter((die) => !die.naRa).map((die) => die.value), ...fervidos.map((die) => die.valor)].map((v, i) => (
                   <span key={i}>
                     {i > 0 && ' + '}
                     {isAnnulled(v, annulPavor) ? <s className="text-red-500/80">{v}</s> : v}

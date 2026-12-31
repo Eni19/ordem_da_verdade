@@ -26,6 +26,8 @@ interface VitalStatsProps {
   cenaAtual: CenaTipo | null;
   onNovaCena: (tipo: CenaTipo) => void;
   onEncerrarCena: () => void;
+  /** Sangue fervente na barra de PV; ausente = o personagem não tem o poder. */
+  fervura?: 'repouso' | 'fervendo';
 }
 
 export default function VitalStats({
@@ -40,6 +42,7 @@ export default function VitalStats({
   cenaAtual,
   onNovaCena,
   onEncerrarCena,
+  fervura,
 }: VitalStatsProps) {
   // no level up os números contam até o novo valor
   const contando = !!nivel;
@@ -88,6 +91,7 @@ export default function VitalStats({
       <VitalityTracker
         vitality={vitality}
         {...vitalityHandlers}
+        fervura={fervura}
         armadura={armor.max > 0 ? <ArmorPoints {...armor} onSpend={onSpendArmor} /> : undefined}
         aside={contando ? undefined : <SceneButton atual={cenaAtual} onAbrir={() => setEscolhendoCena(true)} />}
         barra={
