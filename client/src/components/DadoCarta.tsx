@@ -32,7 +32,7 @@ export function useRolagem() {
   const timer = useRef<number | undefined>(undefined);
   const ocupado = useRef(false);
   useEffect(() => () => window.clearInterval(timer.current), []);
-  const rolar = useCallback((faces: number[], aoParar: (valores: number[]) => void) => {
+  const rolar = useCallback((faces: number[], aoParar: (valores: number[]) => void, { duracao = DURACAO_MS, passo = PASSO_MS } = {}) => {
     if (ocupado.current) return;
     ocupado.current = true;
     const valores = faces.map(rollDie);
@@ -40,7 +40,7 @@ export function useRolagem() {
     if (!reduzido) {
       const inicio = performance.now();
       const quadro = () => {
-        const parados = Math.max(0, Math.floor((performance.now() - inicio - DURACAO_MS) / PASSO_MS) + 1);
+        const parados = Math.max(0, Math.floor((performance.now() - inicio - duracao) / passo) + 1);
         setEstado({ mostrados: valores.map((v, i) => (i < parados ? v : rollDie(faces[i]))), parados });
       };
       quadro();
@@ -52,7 +52,7 @@ export function useRolagem() {
       setEstado(null);
       navigator.vibrate?.(18);
       aoParar(valores);
-    }, reduzido ? 0 : DURACAO_MS + (faces.length - 1) * PASSO_MS);
+    }, reduzido ? 0 : duracao + (faces.length - 1) * passo);
   }, []);
   return { mostrados: estado?.mostrados ?? null, parados: estado?.parados ?? 0, rolar };
 }

@@ -5,9 +5,10 @@
 ## Na ficha hoje
 
 - Os 16 poderes estão em `client/src/data/elementos/`, um arquivo por elemento, com o texto abaixo. "Aprender ritual" (`geral.ts`) veio da engenharia reversa e continua; Resistência elemental saiu, por enquanto, a pedido do autor.
-- A escolha é feita em cada marco do NEX, na cena de cartas (`components/nex/RitualPoderes.tsx`), e o poder vira uma carta na área de habilidades. A mecânica entra um elemento por vez: **Sangue e Morte estão prontos, sem a Afinidade**; Conhecimento e Energia são só texto.
+- A escolha é feita em cada marco do NEX, na cena de cartas (`components/nex/RitualPoderes.tsx`), e o poder vira uma carta na área de habilidades. A mecânica entra um elemento por vez: **Sangue, Morte e Conhecimento estão prontos, sem a Afinidade**; Energia é só texto.
 - **Sangue** (`utils/sangue.ts`): cada poder é jogado na frente da própria carta (`CartaSangue`); a fervura é rolada pelo jogador no resultado do teste (`DiceRoller`). Detalhes em `CONTEXT.md`, decisões em `PROJECT.md`.
 - **Morte** (`utils/morte.ts`): também na frente da carta (`CartaMorte`); o jogador avisa quando a rodada passa.
+- **Conhecimento** (`utils/conhecimento.ts`): na frente da carta (`CartaConhecimento`); a Visão do oculto abre uma tela escura para jogar de olhos fechados (`NoEscuro`).
 - A afinidade aparece no texto, mas a ficha ainda não sabe qual é a do personagem.
 - "Eu já vivi isso" não está na ficha: espera os perfis de afinidade.
 
@@ -54,7 +55,7 @@ Em um teste contra a presa, role esse dado junto e, se quiser, use o resultado d
 
 **Precognição.** No início da rodada, gaste 1 PD, escolha um atributo e role o dado dele antes de decidir o que fazer. Seu próximo teste com esse atributo na rodada usa aquele valor. Você não é obrigado a fazer um teste que use o atributo. *Afinidade:* escolha dois atributos.
 
-**Visão do oculto.** O jogador fecha os olhos de verdade. Enquanto estiverem fechados, o personagem enxerga no escuro e tem +1d8 em Percepção, e outra pessoa lê os dados para ele. *Afinidade:* +1d12, e vê através de paredes.
+**Visão do oculto.** O jogador fecha os olhos de verdade. Enquanto estiverem fechados, o personagem enxerga no escuro e tem +1d8 em Percepção, e outra pessoa lê os dados para ele. Também vê a aura paranormal das coisas e sente quando há algo paranormal por perto. *Afinidade:* +1d12, e vê através de paredes.
 
 **Sensitivo.** Em um teste contra alguém que você vê, você pode gastar 2 PD e rolar a sua Emoção com a Emoção da pessoa, no lugar de atributo e perícia. *Afinidade:* o dado de Emoção dela sobe um passo para você.
 

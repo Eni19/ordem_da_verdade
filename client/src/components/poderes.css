@@ -1,8 +1,9 @@
-/* Poderes jogados na frente da carta (CartaSangue, CartaMorte), fervura no teste (DiceRoller) e na barra de PV. */
+/* Poderes jogados na frente da carta (CartaSangue, CartaMorte, CartaConhecimento), fervura no teste (DiceRoller) e na barra de PV. */
 
 /* cores por elemento; sem elemento, valem as de Sangue */
 :root { --pod-borda: #f0b283; --pod-texto: #ffd9bd; --pod-ativo: #a92a1c; --pod-brilho: #ff5a3c; --pod-nome: #ffb59e; }
 [data-elemento='morte'] { --pod-borda: #b9cbd1; --pod-texto: #e3edf0; --pod-ativo: #4a5d65; --pod-brilho: #cfe6ec; --pod-nome: #c3d8de; }
+[data-elemento='conhecimento'] { --pod-borda: #ecc873; --pod-texto: #fff0c9; --pod-ativo: #7a5410; --pod-brilho: #ffc83d; --pod-nome: #ffe08a; }
 
 /* ---------- carta ---------- */
 .carta-arte { position: absolute; inset: 0; background-size: cover; background-position: center 30%; transition: filter 0.7s ease-out; }
@@ -167,10 +168,10 @@
   75% { opacity: 1; }
   100% { transform: translate(var(--dx), var(--dy)) rotate(-200deg) scale(0.12); opacity: 0; }
 }
-/* a espiral de Morte (EspiralMorte) cobre a ilustração, por baixo dos textos */
+/* o efeito do elemento (EspiralMorte, EscritaConhecimento, BocaSangue) cobre a ilustração, por baixo dos textos */
 .carta-tinta { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
-/* Morte não quica: os dados surgem do escuro e mudam de número como um ponteiro emperrado */
-[data-elemento='morte'] .carta-dado { animation: dado-surge 0.7s steps(7) backwards; }
+/* Morte e Conhecimento não quicam: os dados surgem do escuro. Os de Morte mudam de número como um ponteiro emperrado */
+:is([data-elemento='morte'], [data-elemento='conhecimento']) .carta-dado { animation: dado-surge 0.7s steps(7) backwards; }
 [data-elemento='morte'] .carta-dado[data-fase='armado'] { animation: dado-arma 0.22s steps(3) both; }
 [data-elemento='morte'] .carta-dado[data-fase='bateu'] { animation: dado-bate 0.16s steps(2) both; }
 @keyframes dado-surge { from { opacity: 0; filter: brightness(0); } 40% { opacity: 1; filter: brightness(0); } }
@@ -211,6 +212,75 @@
 .carta-troca:hover:not(:disabled) { scale: 1.15; }
 .carta-troca:disabled { opacity: 0.4; }
 
+/* ---------- Conhecimento ---------- */
+.carta-opcao:disabled { opacity: 0.4; }
+.carta-atributo { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 2.6rem; font-size: 1.05rem; }
+.carta-atributo small { font-family: 'Roboto Mono', monospace; font-size: 0.7rem; }
+/* dois dados frente a frente */
+.carta-dado.de-par { top: 11%; width: 5rem; height: 5rem; pointer-events: none; }
+.carta-dado.de-par[data-lado='voce'] { left: 9%; }
+.carta-dado.de-par[data-lado='pessoa'] { right: 9%; }
+.carta-dado.de-par > span:last-child { position: absolute; top: 96%; left: 50%; translate: -50%; padding: 0.1rem 0.35rem 0; border-radius: 4px; background: rgb(8 4 9 / 0.8); color: var(--pod-texto); font-family: 'Bebas Neue', sans-serif; font-size: 0.9rem; line-height: 1.1; white-space: nowrap; }
+/* os quatro d6 da pergunta */
+.carta-dado.de-fila { top: 15%; left: calc(4% + var(--i) * 23.2%); width: 3.5rem; height: 3.5rem; transition: left 0.42s cubic-bezier(0.6, 0, 0.9, 0.5), top 0.42s cubic-bezier(0.6, 0, 0.9, 0.5), scale 0.42s cubic-bezier(0.6, 0, 0.9, 0.5); }
+.carta-dado.de-fila[data-par][data-revelado] { top: calc(33% - 1.75rem); left: calc(50% - 1.75rem); scale: 0.1; }
+.carta-dado.de-fila[data-apagado] .dado-carta { opacity: 0; }
+.carta-dado .dado-carta { transition: scale 0.15s, opacity 0.5s; }
+.carta-dado[data-apagado] .dado-carta { opacity: 0.55; }
+/* o dado trava no número; se fez par, acende */
+[data-elemento='conhecimento'] .carta-dado[data-fase='travou'] { animation: dado-trava 0.2s steps(3) both; }
+@keyframes dado-trava { from { transform: scale(1.3) rotate(8deg); } }
+.carta-dado[data-par] .dado-carta::before { content: ''; position: absolute; inset: -14%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pod-brilho) 80%, transparent) 30%, transparent 68%); }
+/* Expansão de conhecimento: a resposta se escreve dentro da pupila (OlhoResponde) */
+.olho-resposta { position: absolute; inset: 0; pointer-events: none; font-family: 'Bebas Neue', sans-serif; text-align: center; }
+.olho-resposta p { position: absolute; left: 14%; right: 14%; top: 32%; translate: 0 -50%; }
+.olho-resposta small { display: block; margin-bottom: 0.15rem; font-size: 1.1rem; line-height: 1; color: #ffd873; animation: cura-surge 0.5s steps(5) backwards; }
+.olho-resposta strong { display: block; font-weight: 400; font-size: 3.2rem; line-height: 0.88; color: #fff; text-wrap: balance; }
+.olho-resposta [data-longo] strong { font-size: 2.5rem; }
+.olho-resposta strong > span { display: inline-block; margin: 0 0.1em; }
+.olho-resposta[data-ira] p { top: 28%; }
+/* dois pares: cada resposta numa metade da pupila partida */
+.olho-resposta[data-quantas='2'] p { left: 8%; right: 8%; top: 15.5%; }
+.olho-resposta[data-quantas='2'] p + p { top: 45.5%; }
+.olho-resposta[data-quantas='2'] strong { font-size: 1.8rem; }
+.olho-resposta[data-quantas='2'] small { margin: 0; font-size: 0.95rem; }
+.olho-resposta[data-quantas='0'] p { top: 49%; }
+.olho-resposta[data-quantas='0'] strong { font-size: 3rem; }
+/* cada letra chega como um sinal dos anéis */
+.olho-resposta i { position: relative; font-style: normal; }
+.olho-resposta i[data-vazio] { color: transparent; }
+.olho-resposta i[data-sinal]::before { content: ''; position: absolute; left: 50%; top: 50%; width: 0.62em; height: 0.62em; translate: -50% -58%; background: var(--sinais) calc(var(--x) * 100% / 7) calc(var(--y) * 100% / 7) / 800%; }
+.carta-cobranca { margin-bottom: 0.3rem; font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; line-height: 1; white-space: nowrap; color: #ff8a73; animation: cura-surge 0.6s 2.6s steps(5) backwards; }
+
+/* de olhos fechados: a tela inteira escurece e vira um botão só */
+.no-escuro { position: fixed; inset: 0; z-index: 200; overflow: hidden; background: #000; color: #fff0c9; }
+/* no escuro sobram os olhos da criatura do Sete de Ouros */
+.no-escuro-olhos {
+  position: absolute; left: 50%; top: -4vh; width: 82vh; aspect-ratio: 457 / 640; translate: -28.5%;
+  background: url('/skills/conhecimento/sete-de-ouros.webp') center / cover;
+  -webkit-mask: radial-gradient(circle at 17.3% 16.2%, #000 1.5%, rgb(0 0 0 / 0.35) 5%, transparent 9%), radial-gradient(circle at 38.3% 14.8%, #000 1.5%, rgb(0 0 0 / 0.35) 5%, transparent 9%);
+  mask: radial-gradient(circle at 17.3% 16.2%, #000 1.5%, rgb(0 0 0 / 0.35) 5%, transparent 9%), radial-gradient(circle at 38.3% 14.8%, #000 1.5%, rgb(0 0 0 / 0.35) 5%, transparent 9%);
+  animation: olhos-surgem 1.6s 0.75s steps(12) backwards;
+}
+@keyframes olhos-surgem { from { opacity: 0; } }
+.no-escuro-toque { position: absolute; inset: 0 0 5rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.75rem; padding: 1rem; font-family: 'Bebas Neue', sans-serif; outline: none; }
+.no-escuro-titulo { font-size: 1.8rem; line-height: 1; color: var(--ouro, #f5c542); }
+.no-escuro-total { min-height: 1em; font-size: min(38vh, 58vw); line-height: 0.85; color: #fff; }
+.no-escuro-aviso { font-size: 2.6rem; line-height: 1; color: #ff5a3c; }
+.no-escuro-dados { display: flex; gap: 0.75rem; }
+.no-escuro-dados > span { position: relative; width: 5rem; height: 5rem; }
+.no-escuro-dica { font-family: 'Roboto Mono', monospace; font-size: 0.85rem; text-align: center; color: rgb(255 240 201 / 0.75); }
+.no-escuro-pe { position: absolute; inset: auto 0 0; height: 5rem; display: flex; align-items: center; justify-content: center; gap: 0.75rem; }
+.no-escuro-pe button { min-height: 2.75rem; padding: 0.2rem 1rem 0; border: 1.5px solid #ecc873; border-radius: 6px; font-family: 'Bebas Neue', sans-serif; font-size: 1.2rem; line-height: 1; }
+.no-escuro-pe button:is(:hover, :focus-visible) { background: #ecc873; color: #1a0f00; }
+/* as pálpebras se fecham sobre a ficha: a tela preta só aparece por trás delas */
+.no-escuro { animation: escuro-chega 0.7s steps(1) backwards; }
+@keyframes escuro-chega { from { background: transparent; } }
+.no-escuro > :is(.no-escuro-toque, .no-escuro-pe) { animation: olhos-surgem 0.4s 0.9s backwards; }
+.no-escuro-palpebra { position: absolute; inset: -20% -30% 50%; background: #000; border-radius: 0 0 50% 50% / 0 0 22% 22%; pointer-events: none; animation: palpebra-fecha 1.1s cubic-bezier(0.6, 0, 0.3, 1) both; }
+.no-escuro-palpebra.is-baixo { inset: 50% -30% -20%; border-radius: 50% 50% 0 0 / 22% 22% 0 0; --de: 100%; }
+@keyframes palpebra-fecha { from { transform: translateY(var(--de, -100%)); } 60% { transform: none; opacity: 1; } to { transform: none; opacity: 0; } }
+
 /* ---------- fervura no teste ---------- */
 .fervura-dado { width: 4rem; height: 4rem; }
 .fervura-dado:disabled .dado-entalhado:not([data-rolando]) { animation: none; }
@@ -235,7 +305,8 @@
   .dado-carta::before, .carta-pulso, .carta-cura b { animation: none !important; }
   .carta-pulso { display: none; }
   .carta-dado[data-fase='absorvido'] { opacity: 0; }
-  .carta-dado, .carta-dado[data-quente] .dado-entalhado, .fervura-dado .dado-entalhado, .fervura-saiu, .pv-fervendo { animation: none !important; }
+  .carta-dado, .carta-dado[data-quente] .dado-entalhado, .fervura-dado .dado-entalhado, .fervura-saiu, .pv-fervendo, .olho-resposta small, .carta-cobranca, .no-escuro, .no-escuro > * { animation: none !important; }
+  .no-escuro-palpebra { display: none; }
   .carta-dado[data-quente] .dado-entalhado, .fervura-dado .dado-entalhado { filter: drop-shadow(0 0 7px #ff7a3c); }
   .carta-arte { transition: none; }
 }

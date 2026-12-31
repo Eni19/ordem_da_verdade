@@ -1,3 +1,4 @@
+import type { Visto } from '@/utils/conhecimento';
 import { useState, useEffect, useRef } from 'react';
 import anime from 'animejs';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -45,6 +46,8 @@ interface PericiasProps {
   cena: Cena | null;
   /** Dados dos atributos com os aumentos da cena (o do Físico dá o fôlego da perseguição). */
   atributos: Record<AttributeKey, number>;
+  /** Precognição: o dado de atributo já visto, que o próximo teste com ele usa. */
+  visto?: Visto | null;
   ultimoTeste: ResultadoTeste | null;
   onCenaChange: (update: (cena: Cena) => Cena) => void;
   /** Rola a perícia com o atributo-base e devolve o id do teste. */
@@ -183,6 +186,7 @@ function PericiaNivelRow({
 function PericiaRow({
   pericia,
   atributos,
+  visto,
   dadoMax,
   perito,
   pendingRoll,
@@ -198,6 +202,7 @@ function PericiaRow({
 }: {
   pericia: Pericia;
   atributos: Record<AttributeKey, number>;
+  visto?: Visto | null;
   dadoMax: number;
   /** Esta é a perícia do Perito: o dado vem da vocação e não se escolhe aqui. */
   perito: PeritoEfeito | null;
@@ -405,7 +410,7 @@ function PericiaRow({
                 >
                   {option.label}{' '}
                   <span className="font-mono text-xs normal-case">
-                    d{aplicarPassos(atributos[option.value], pericia.training, pendingRoll.passos).atributo}
+                    {visto?.atributo === option.value ? `= ${visto.valor}` : `d${aplicarPassos(atributos[option.value], pericia.training, pendingRoll.passos).atributo}`}
                   </span>
                 </button>
               );
@@ -429,6 +434,7 @@ export default function Pericias({
   onRelacoesChange,
   cena,
   atributos,
+  visto,
   ultimoTeste,
   onCenaChange,
   onRolarTeste,
@@ -622,6 +628,7 @@ export default function Pericias({
                     key={pericia.id}
                     pericia={pericia}
                     atributos={atributos}
+                    visto={visto}
                     dadoMax={dadoMax}
                     perito={perito?.periciaId === pericia.id ? perito : null}
                     pendingRoll={pendingRoll}

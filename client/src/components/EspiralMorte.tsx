@@ -1,52 +1,17 @@
 // Espiral de Morte: piche que se enrola sobre a ilustração e a torce junto.
-// O desenho é um shader aplicado à própria arte, feito no renderizador compartilhado dos dados. Só
-// gasta enquanto se move: em repouso fica o último quadro, e sem tinta a arte original aparece.
 
-import { useEffect, useRef } from 'react';
-import * as THREE from 'three';
-import { desenharEm } from '@/components/HoloDie';
-
-const VERTEX = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
+import EfeitoDaArte, { faixa, mistura, suave, type Efeito, type EfeitoProps, type Quadro } from '@/components/EfeitoDaArte';
 
 const FRAGMENT = /* glsl */ `
-  uniform sampler2D uArte;
-  uniform float uArteAspecto;
-  uniform float uAspecto;
-  uniform vec2 uCentro;
   uniform float uTinta;     // quanto da espiral já se enrolou (0..1)
   uniform float uGiro;      // torção da ilustração
   uniform float uPuxa;      // a ilustração é sugada para o centro
   uniform float uSombra;    // escuridão que fecha pelas bordas
   uniform float uPalpebra;  // 0 aberta, 1 fechada
-  uniform float uSemente;   // muda poucas vezes por segundo: o traço ferve
-  varying vec2 vUv;
 
   const float VOLTAS = 7.5;
   const float RAIO = 0.016;
   const float ABRE = 1.62;
-
-  float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
-  float ruido(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-  }
-
-  // fora da ilustração, ela se espelha; a margem fica de fora porque a borda das artes é colorida
-  vec2 dentro(vec2 uv) {
-    vec2 e = 1.0 - abs(1.0 - mod(uv, 2.0));
-    return clamp(e, 0.012, 0.988);
-  }
 
   // x: dentro da tinta (>0); y: posição na largura do traço (-1..1); z: volta
   vec3 traco(vec2 p) {
@@ -82,12 +47,9 @@ const FRAGMENT = /* glsl */ `
     float c = cos(ang), s = sin(ang);
     vec2 q = mat2(c, s, -s, c) * p;
     q *= 1.0 + uPuxa * forca * 2.2;
-    vec2 uvArte = vec2(q.x / uAspecto + uCentro.x, q.y + uCentro.y);
-    // mesmo corte do background-size: cover
-    uvArte.x = (uvArte.x - 0.5) * min(1.0, uAspecto / uArteAspecto) + 0.5;
     // as cores se separam onde o tempo rasga, como nas bordas da própria arte
     vec2 racha = normalize(p + 0.0001) * 0.012 * forca * min(1.0, abs(uGiro));
-    vec3 cor = vec3(texture2D(uArte, dentro(uvArte + racha)).r, texture2D(uArte, dentro(uvArte)).g, texture2D(uArte, dentro(uvArte - racha)).b);
+    vec3 cor = arteEm(q, racha);
 
     vec3 t = traco(p);
     float tinta = smoothstep(0.0, 0.035, t.x);
@@ -123,21 +85,9 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-interface Quadro {
-  tinta: number;
-  giro: number;
-  puxa: number;
-  sombra: number;
-  palpebra: number;
-}
-
-const faixa = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)));
-const suave = (x: number) => x * x * (3 - 2 * x);
-const mistura = (a: number, b: number, x: number) => a + (b - a) * x;
-
-export const ESPIRAL_CHOQUE_MS = 2000;
+const CHOQUE_MS = 2000;
 /** Quando as pálpebras se abrem, no piscar. */
-export const ESPIRAL_PISCOU_MS = 1250;
+const PISCOU_MS = 1250;
 const PASSO_MS = 620;
 
 /** O golpe inteiro: arma devagar, dispara, segura no escuro e larga a tinta que fica. */
@@ -151,7 +101,7 @@ function choque(ms: number, de: number, para: number, piscar: boolean): Quadro {
     giro: (-0.5 * Math.sin(Math.PI * faixa(t, 0, 0.35)) + 5.2 * Math.pow(faixa(t, 0.2, 1.05), 2.4)) * (1 - solta),
     puxa: Math.pow(faixa(t, 0.45, 1.05), 3) * (1 - solta),
     sombra: 0.85 * suave(faixa(t, 0.1, 0.9)) * (1 - solta),
-    palpebra: piscar ? Math.pow(faixa(t, 0.88, 0.99), 2) * (1 - suave(faixa(t, ESPIRAL_PISCOU_MS / 1000 - 0.05, 1.6))) : 0,
+    palpebra: piscar ? Math.pow(faixa(t, 0.88, 0.99), 2) * (1 - suave(faixa(t, PISCOU_MS / 1000 - 0.05, 1.6))) : 0,
   };
 }
 
@@ -168,141 +118,18 @@ function passo(ms: number, de: number, para: number): Quadro {
   };
 }
 
-const texturas = new Map<string, Promise<THREE.Texture>>();
-const carregar = (url: string) => {
-  let textura = texturas.get(url);
-  if (!textura) {
-    textura = new THREE.TextureLoader().loadAsync(url);
-    texturas.set(url, textura);
-    textura.catch(() => texturas.delete(url));
-  }
-  return textura;
-};
+const criarEfeito = (piscar: boolean): Efeito => ({
+  fragment: FRAGMENT,
+  repouso: (tinta) => ({ tinta, giro: 0, puxa: 0, sombra: 0, palpebra: 0 }),
+  choque: (ms, de, para) => choque(ms, de, para, piscar),
+  choqueMs: CHOQUE_MS,
+  passo,
+  passoMs: PASSO_MS,
+});
+const EFEITO = criarEfeito(false);
+/** A carta fecha no preto no meio do golpe: o piscar de olhos do Surto temporal. */
+const EFEITO_PISCANDO = criarEfeito(true);
 
-export default function EspiralMorte({ arte, tinta, golpe, piscar = false, centro = [0.5, 0.3] }: {
-  arte: string;
-  /** Quanto da espiral fica na carta em repouso (0 = nada). */
-  tinta: number;
-  /** Quando este número sobe, a animação inteira acontece. */
-  golpe: number;
-  piscar?: boolean;
-  /** Centro da espiral, em fração da carta a partir do alto à esquerda. */
-  centro?: [number, number];
-}) {
-  const telaRef = useRef<HTMLCanvasElement>(null);
-  const tocar = useRef<((para: number, comGolpe: boolean) => void) | null>(null);
-  const anterior = useRef({ tinta, golpe });
-  const alvo = useRef(tinta);
-  alvo.current = tinta;
-  const [cx, cy] = centro;
-
-  useEffect(() => {
-    const tela = telaRef.current!;
-    const ctx = tela.getContext('2d')!;
-    const uniforms = {
-      uArte: { value: null as THREE.Texture | null },
-      uArteAspecto: { value: 1 },
-      uAspecto: { value: 1 },
-      uCentro: { value: new THREE.Vector2(cx, 1 - cy) },
-      uTinta: { value: 0 },
-      uGiro: { value: 0 },
-      uPuxa: { value: 0 },
-      uSombra: { value: 0 },
-      uPalpebra: { value: 0 },
-      uSemente: { value: 1 },
-    };
-    const geometria = new THREE.PlaneGeometry(2, 2);
-    const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthTest: false, depthWrite: false });
-    const cena = new THREE.Scene();
-    const plano = new THREE.Mesh(geometria, material);
-    plano.frustumCulled = false;
-    cena.add(plano);
-    const camera = new THREE.Camera();
-
-    let vivo = true;
-    let pronta = false;
-    let quadro = 0;
-    let agoraTinta = alvo.current;
-
-    const desenhar = (q: Quadro, semente: number) => {
-      agoraTinta = q.tinta;
-      const mexe = q.giro !== 0 || q.sombra > 0.001 || q.palpebra > 0;
-      const aVista = q.tinta > 0.001 || mexe;
-      tela.style.visibility = aVista ? 'visible' : 'hidden';
-      if (!aVista || !pronta) return;
-      const densidade = Math.min(window.devicePixelRatio, 2);
-      const w = Math.round(tela.clientWidth * densidade);
-      const h = Math.round(tela.clientHeight * densidade);
-      if (!w || !h) return;
-      if (tela.width !== w || tela.height !== h) {
-        tela.width = w;
-        tela.height = h;
-      }
-      uniforms.uAspecto.value = w / h;
-      uniforms.uTinta.value = q.tinta;
-      uniforms.uGiro.value = q.giro;
-      uniforms.uPuxa.value = q.puxa;
-      uniforms.uSombra.value = Math.max(0, q.sombra);
-      uniforms.uPalpebra.value = q.palpebra;
-      uniforms.uSemente.value = semente;
-      desenharEm(ctx, cena, camera);
-    };
-    const repouso = () => desenhar({ tinta: alvo.current, giro: 0, puxa: 0, sombra: 0, palpebra: 0 }, 1);
-
-    carregar(arte).then((textura) => {
-      if (!vivo) return;
-      const img = textura.image as { width: number; height: number };
-      uniforms.uArte.value = textura;
-      uniforms.uArteAspecto.value = img.width / img.height;
-      pronta = true;
-      if (!quadro) repouso();
-    }).catch(() => {});
-
-    tocar.current = (para, comGolpe) => {
-      cancelAnimationFrame(quadro);
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        quadro = 0;
-        repouso();
-        return;
-      }
-      const de = agoraTinta;
-      const inicio = performance.now();
-      const duracao = comGolpe ? ESPIRAL_CHOQUE_MS : PASSO_MS;
-      const animar = (agora: number) => {
-        const ms = Math.max(0, agora - inicio);
-        if (ms >= duracao) {
-          quadro = 0;
-          repouso();
-          return;
-        }
-        // o traço ferve a 9 desenhos por segundo, como animação feita à mão
-        desenhar(comGolpe ? choque(ms, de, para, piscar) : passo(ms, de, para), 1 + Math.floor(ms / 110) * 1.7);
-        quadro = requestAnimationFrame(animar);
-      };
-      quadro = requestAnimationFrame(animar);
-    };
-
-    const observador = new ResizeObserver(() => {
-      if (!quadro) repouso();
-    });
-    observador.observe(tela);
-
-    return () => {
-      vivo = false;
-      tocar.current = null;
-      cancelAnimationFrame(quadro);
-      observador.disconnect();
-      geometria.dispose();
-      material.dispose();
-    };
-  }, [arte, cx, cy, piscar]);
-
-  useEffect(() => {
-    const antes = anterior.current;
-    if (antes.tinta === tinta && antes.golpe === golpe) return;
-    anterior.current = { tinta, golpe };
-    tocar.current?.(tinta, golpe > antes.golpe);
-  }, [tinta, golpe]);
-
-  return <canvas ref={telaRef} className="carta-tinta" aria-hidden />;
+export default function EspiralMorte({ piscar = false, ...props }: EfeitoProps & { piscar?: boolean }) {
+  return <EfeitoDaArte {...props} efeito={piscar ? EFEITO_PISCANDO : EFEITO} />;
 }

@@ -27,6 +27,8 @@ import SkillCardPicker from '@/components/SkillCardPicker';
 import type { DiceProfileTools, TrocaDeDado } from '@/components/DiceRoller';
 import type { SangueNaFicha } from '@/components/CartaSangue';
 import type { MorteNaFicha } from '@/components/CartaMorte';
+import type { ConhecimentoNaFicha } from '@/components/CartaConhecimento';
+import NoEscuro from '@/components/NoEscuro';
 import type { TesteNaMesa } from '@/components/PecasPoder';
 import { PROFILES, RANK_LABELS, findProfileAbility, type AbilityRank, type ProfileAbility, type ProfileId } from '@/data/profiles';
 import {
@@ -109,7 +111,11 @@ import {
   ARMA_DE_SANGUE_DANO, CUSTO_MOLDAR, createSangue, custoDaPresa, estaFervendo, moldar, normalizeSangue, secarSangue, temPoder,
   type SangueState,
 } from '@/utils/sangue';
-import { DADO_DO_SURTO, createMorte, fimDeCenaMorte, normalizeMorte, passarRodadaMorte, surtar, type MorteState, usarGuardado } from '@/utils/morte';
+import { DADO_DO_SURTO, createMorte, fimDeCenaMorte, normalizeMorte, passarRodadaMorte, surtar, usarGuardado, type MorteState } from '@/utils/morte';
+import {
+  CUSTO_SENSITIVO, DADO_DA_VISAO, createConhecimento, dadoDeAtributo, fimDeCenaConhecimento, normalizeConhecimento, passarRodadaConhecimento,
+  type ConhecimentoState,
+} from '@/utils/conhecimento';
 import { NIVEL_MAX, NIVEL_MIN } from '@/data/patamares';
 import type { VocacaoId } from '@/data/vocacoes';
 import { CATEGORIA_INICIAL, type Preco } from '@/data/riqueza';
@@ -305,6 +311,8 @@ interface CharacterData {
   sangue: SangueState;
   /** Habilidades de Morte em jogo: o que foi adiado, o dado guardado e o surto (utils/morte). */
   morte: MorteState;
+  /** Habilidades de Conhecimento em jogo: o dado previsto, os olhos fechados e a pergunta (utils/conhecimento). */
+  conhecimento: ConhecimentoState;
   /** Id da vocação ('' = nenhuma); a carta dela fica em `skills` (utils/vocacoes). */
   vocation: VocacaoId | '';
   /** Atributo do Focado ou perícia do Perito. */
@@ -350,6 +358,8 @@ interface SkillRollRequest {
   trainingLabel: string;
   attributeValue: number;
   trainingDie: number;
+  previsto?: number;
+  segundoDado?: string;
   weaponName?: string;
   criticalThreshold?: number;
   weaponAttack?: WeaponAttackInfo;
@@ -398,6 +408,7 @@ const createDefaultCharacter = (): CharacterData => ({
   nex: createNex(),
   sangue: createSangue(),
   morte: createMorte(),
+  conhecimento: createConhecimento(),
   vocation: '',
   vocacaoEscolha: '',
   ocupacao: '',
@@ -828,16 +839,21 @@ export default function CharacterSheet() {
       sanity: { ...prev.sanity, current: Math.max(prev.sanity.current, Math.min(prev.sanity.max, prev.sanity.current + amount)) },
     }));
 
-  /** A rodada virou: os usos do perfil voltam e os poderes de Morte andam. O jogador avisa. */
+  /** A rodada virou: os usos do perfil voltam e os poderes de Morte e Conhecimento andam. O jogador avisa. */
   const passarRodada = () => {
     const { usedRound } = character.profile;
-    const antes = character.morte;
-    setCharacter((prev) => ({ ...prev, profile: startNewRound(prev.profile), morte: passarRodadaMorte(prev.morte) }));
+    const { morte, conhecimento } = character;
+    setCharacter((prev) => ({
+      ...prev,
+      profile: startNewRound(prev.profile),
+      morte: passarRodadaMorte(prev.morte),
+      conhecimento: passarRodadaConhecimento(prev.conhecimento),
+    }));
     toast('Rodada passada', {
       id: 'rodada', // um aviso só: vários empilhados cobriam as cartas
       action: {
         label: 'Desfazer',
-        onClick: () => setCharacter((prev) => ({ ...prev, profile: { ...prev.profile, usedRound }, morte: antes })),
+        onClick: () => setCharacter((prev) => ({ ...prev, profile: { ...prev.profile, usedRound }, morte, conhecimento })),
       },
     });
   };
@@ -888,7 +904,7 @@ export default function CharacterSheet() {
       return cena === prev.cena ? prev : { ...prev, cena };
     });
 
-  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null, sangue: secarSangue(prev.sangue), morte: fimDeCenaMorte(prev.morte) }));
+  const handleEndScene = () => setCharacter((prev) => ({ ...prev, cena: null, sangue: secarSangue(prev.sangue), morte: fimDeCenaMorte(prev.morte), conhecimento: fimDeCenaConhecimento(prev.conhecimento) }));
 
   const handleNewScene = (tipo: CenaTipo) => {
     const { state, applied } = startNewScene(character.profile, character.skills);
@@ -901,6 +917,7 @@ export default function CharacterSheet() {
       sanityReserve: startSanityScene(prev.sanityReserve),
       sangue: secarSangue(prev.sangue),
       morte: fimDeCenaMorte(prev.morte),
+      conhecimento: fimDeCenaConhecimento(prev.conhecimento),
     }));
     toast.info(`Nova cena: ${cenaNome(tipo).toLowerCase()}`, { description: applied.length ? applied.join(' · ') : 'Ímpeto, marcadores e aumentos da cena anterior foram zerados.' });
   };
@@ -1180,6 +1197,51 @@ export default function CharacterSheet() {
     },
   };
 
+  // ---------- Conhecimento ----------
+  const updateConhecimento = (update: (c: ConhecimentoState) => ConhecimentoState) =>
+    setCharacter((prev) => ({ ...prev, conhecimento: update(prev.conhecimento) }));
+  /** Tela para jogar de olhos fechados (Visão do oculto). */
+  const [noEscuro, setNoEscuro] = useState(false);
+  const deOlhosFechados = character.conhecimento.olhosFechados && temPoder(character.nex, 'conhecimento.visao');
+  /** Precognição: o teste usa o dado já visto, que se gasta. */
+  const visto = temPoder(character.nex, 'conhecimento.precognicao') ? character.conhecimento.visto : null;
+  const comPrevisao = (atributo: AttributeKey, faces: number) => {
+    const dado = dadoDeAtributo({ ...character.conhecimento, visto }, atributo, faces);
+    if (dado.previsto !== undefined) updateConhecimento((c) => ({ ...c, visto: null }));
+    return dado;
+  };
+
+  const conhecimentoNaFicha: ConhecimentoNaFicha = {
+    estado: character.conhecimento,
+    pd: character.sanity.current,
+    atributos: {
+      físico: getEffectiveAttributeValue('físico'),
+      mental: getEffectiveAttributeValue('mental'),
+      emoção: getEffectiveAttributeValue('emoção'),
+    },
+    teste: testeNaMesa,
+    onChange: updateConhecimento,
+    onPassarRodada: passarRodada,
+    onGastar: spendPD,
+    onSensitivo: (facesDaPessoa) => {
+      if (!spendPD(CUSTO_SENSITIVO)) return null;
+      const id = Date.now();
+      setPendingRoll({
+        id,
+        periciaName: 'Sensitivo',
+        attributeLabel: ATTRIBUTE_LABELS['emoção'],
+        trainingLabel: `Emoção (1d${facesDaPessoa})`,
+        segundoDado: 'A pessoa',
+        ...comPrevisao('emoção', getEffectiveAttributeValue('emoção')),
+        trainingDie: facesDaPessoa,
+        pavorDie,
+        bonusDiceSides: takePendingBonusDice(),
+      });
+      return id;
+    },
+    onNoEscuro: () => setNoEscuro(true),
+  };
+
   const handleSetPericiaTraining = (id: string, training: number) => {
     setCharacter((prev) => ({
       ...prev,
@@ -1228,11 +1290,15 @@ export default function CharacterSheet() {
       periciaName: pericia.name || 'Pericia sem nome',
       attributeLabel: `${ATTRIBUTE_LABELS[selectedAttributeKey]}`,
       trainingLabel,
-      attributeValue: normalizedAttribute,
+      ...comPrevisao(selectedAttributeKey, normalizedAttribute),
       trainingDie,
       modifier: bonusPerito(id),
       pavorDie,
-      bonusDiceSides: [...bonusDiceSides, ...takePendingBonusDice()],
+      bonusDiceSides: [
+        ...bonusDiceSides,
+        ...(id === 'percepcao' && deOlhosFechados ? [DADO_DA_VISAO] : []),
+        ...takePendingBonusDice(),
+      ],
     });
     return rollId;
   };
@@ -1256,7 +1322,7 @@ export default function CharacterSheet() {
       periciaName: weapon.name || 'Arma sem nome',
       attributeLabel: `${ATTRIBUTE_LABELS[attributeKey] || weapon.attribute}`,
       trainingLabel: `${weapon.skill} (1d${skillTrainingDie})`,
-      attributeValue: normalizedAttribute,
+      ...comPrevisao(attributeKey, normalizedAttribute),
       trainingDie: skillTrainingDie,
       weaponName: weapon.name || 'Arma sem nome',
       // Ameaçadora: crítico também no 19 do presságio; Certeira/Precisa: +1/+2 no ataque
@@ -1907,6 +1973,7 @@ export default function CharacterSheet() {
       nex: normalizeNex(data.nex),
       sangue: normalizeSangue(data.sangue),
       morte: normalizeMorte(data.morte),
+      conhecimento: normalizeConhecimento(data.conhecimento),
       // fichas antigas: `vocation` era texto livre; o que não é nome de vocação vira ocupação
       ...vocacaoSalva,
       // fichas antigas: o dado de sanidade (d4–d20) vira o Grau de Insanidade
@@ -2193,6 +2260,7 @@ export default function CharacterSheet() {
                 mental: getEffectiveAttributeValue('mental'),
                 emoção: getEffectiveAttributeValue('emoção'),
               }}
+              visto={visto}
               ultimoTeste={ultimoTeste}
               onCenaChange={updateCena}
               onRolarTeste={(id, opcoes) =>
@@ -2237,6 +2305,7 @@ export default function CharacterSheet() {
               <SkillsList
                 sangue={sangueNaFicha}
                 morte={morteNaFicha}
+                conhecimento={conhecimentoNaFicha}
                 vocacaoNaFicha={{ patamar: patamarVisivel, escolha: visivel.vocacaoEscolha }}
                 skills={visivel.skills}
                 onUpdateSkill={handleUpdateSkill}
@@ -2275,6 +2344,19 @@ export default function CharacterSheet() {
           </div>
         </div>
       </div>
+
+      {noEscuro && deOlhosFechados && (
+        <NoEscuro
+          faces={[visto?.atributo === 'mental' ? visto.faces : getEffectiveAttributeValue('mental'), getPericiaDie(pericias, 'percepcao'), DADO_DA_VISAO]}
+          teste={testeNaMesa}
+          onRolar={() => handleRollPericia('percepcao', 'mental')}
+          onVerFicha={() => setNoEscuro(false)}
+          onAbrirOlhos={() => {
+            setNoEscuro(false);
+            updateConhecimento((c) => ({ ...c, olhosFechados: false }));
+          }}
+        />
+      )}
 
       {levelUp.ativo && (
         <>

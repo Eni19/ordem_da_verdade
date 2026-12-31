@@ -1,4 +1,4 @@
-// Peças comuns às cartas de poder jogáveis (CartaSangue, CartaMorte).
+// Peças comuns às cartas de poder jogáveis (CartaSangue, CartaMorte, CartaConhecimento).
 
 import { useEffect, useRef, useState } from 'react';
 import DadoCarta from '@/components/DadoCarta';
@@ -9,6 +9,8 @@ export type DadoAlvo = 'attribute' | 'training' | number;
 export interface TesteNaMesa {
   id: number;
   total: number;
+  /** "Crítico!" ou "Desastre!". */
+  aviso?: string;
   dados: Array<{ alvo: DadoAlvo; valor: number; faces: number }>;
 }
 

@@ -9,6 +9,7 @@ import { TEST_REELS, planReel, reelEnd, reelFace, reelPosition } from '@/utils/r
 import type { ResultadoTeste } from '@/utils/cena';
 import { esperaFerver } from '@/utils/sangue';
 import type { DadoAlvo, TesteNaMesa } from '@/components/PecasPoder';
+import { COR_CONHECIMENTO } from '@/components/CartaConhecimento';
 import { COR_MORTE } from '@/components/CartaMorte';
 import DadoCarta, { useRolagem } from '@/components/DadoCarta';
 import './rollReel.css';
@@ -29,6 +30,10 @@ interface SkillRollRequest {
   trainingLabel: string;
   attributeValue: number;
   trainingDie: number;
+  /** Precognição: o valor do dado de atributo, já visto antes do teste. */
+  previsto?: number;
+  /** O que o segundo dado é, quando não é a perícia (Sensitivo). */
+  segundoDado?: string;
   modifier?: number;
   weaponName?: string;
   criticalThreshold?: number;
@@ -89,7 +94,8 @@ export interface DiceProfileTools {
 /** Pedido de uma carta para trocar um dado do teste pelo dela (Espreitar a presa, Potencial aprimorado). */
 export interface TrocaDeDado {
   id: number;
-  origem: 'presa' | 'guardado';
+  /** `previsto` não vem de uma troca: é o dado de Precognição, que já entra no teste. */
+  origem: 'presa' | 'guardado' | 'previsto';
   alvo: DadoAlvo;
   valor: number;
   faces: number;
@@ -569,8 +575,11 @@ export default function DiceRoller({
     bonusDiceRef.current = [];
     fervuraRef.current = {};
     setFervura({});
-    trocasRef.current = {};
-    setTrocas({});
+    const { previsto } = rollRequest;
+    trocasRef.current = previsto === undefined
+      ? {}
+      : { attribute: { id: rollRequest.id, origem: 'previsto', alvo: 'attribute', valor: previsto, faces: rollRequest.attributeValue } };
+    setTrocas(trocasRef.current);
     setExplosao([]);
     setProntidao('off');
     setProntidaoUsed([]);
@@ -584,7 +593,7 @@ export default function DiceRoller({
     // instante de silêncio e o resultado bate (clarão). No celular cada dado que trava
     // vibra. O resultado sai já no começo; a animação só decide quando mostrar.
     // Com movimento reduzido fica curta como antes.
-    const baseAttributeRoll = rollAttributeValue(rollRequest.attributeValue);
+    const baseAttributeRoll = previsto ?? rollAttributeValue(rollRequest.attributeValue);
     const baseTrainingRoll = Math.floor(Math.random() * rollRequest.trainingDie) + 1;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const plans = [
@@ -595,15 +604,20 @@ export default function DiceRoller({
     const lastStart = TEST_REELS.last.stopAt * 1000;
     const lastEnd = reelEnd(TEST_REELS.last) * 1000;
     const finishAt = reduced ? 650 : lastEnd + TEST_REELS.silence * 1000;
-    let firstLocked = false;
+    // o dado previsto já está na mesa: só o outro rola
+    let firstLocked = previsto !== undefined && !reduced;
     let lastLocked = false;
     const buzz = (pattern: number | number[]) => {
       if (!reduced) navigator.vibrate?.(pattern);
     };
     const startTime = performance.now();
-    setLockedAttribute(false);
+    setLockedAttribute(previsto !== undefined);
     setLockedTraining(false);
     const shown = plans.map((plan) => reelFace(plan.offset, plan.sides));
+    if (previsto !== undefined) {
+      shown[0] = previsto;
+      setDisplayRolls([...shown]);
+    }
 
     const animateRoll = () => {
       const elapsed = performance.now() - startTime;
@@ -611,11 +625,12 @@ export default function DiceRoller({
 
       if (elapsed < finishAt) {
         if (reduced) {
-          setDisplayRolls(diceSides.map((sides) => Math.floor(Math.random() * sides) + 1));
+          setDisplayRolls(diceSides.map((sides, d) => (d === 0 && previsto) || Math.floor(Math.random() * sides) + 1));
         } else {
           // número de cada dado segue o rolo; o travado mostra o valor sorteado
           let changed = false;
           plans.forEach((plan, d) => {
+            if (d === 0 && previsto !== undefined) return;
             const { pos, done } = reelPosition(plan, elapsed / 1000);
             const face = done ? plan.value : reelFace(pos, plan.sides);
             if (face !== shown[d]) {
@@ -867,7 +882,7 @@ export default function DiceRoller({
   const TRAINING_COLOR = '#a855f7';
   const BONUS_COLOR = '#f59e0b';
   const PAVOR_COLOR = '#7f1d1d';
-  const TROCA = { presa: { nome: 'Presa', cor: '#ff1744' }, guardado: { nome: 'Guardado', cor: COR_MORTE } };
+  const TROCA = { presa: { nome: 'Presa', cor: '#ff1744' }, guardado: { nome: 'Guardado', cor: COR_MORTE }, previsto: { nome: 'Visto', cor: COR_CONHECIMENTO } };
   const annulPavor = pavorEmbraced ? null : pavorValue;
   const canClickPavor =
     !isRolling && isReRolling === null && pavorValue !== null && !pavorEmbraced && !pavorOvercome && !!onEmbracePavor;
@@ -946,6 +961,7 @@ export default function DiceRoller({
         ? {
             id: rollRequest!.id,
             total: skillTotal!,
+            aviso: displayMessage ?? undefined,
             dados: [
               { alvo: 'attribute', valor: displayRolls[0], faces: facesDe('attribute') },
               { alvo: 'training', valor: displayRolls[1], faces: facesDe('training') },
@@ -955,7 +971,7 @@ export default function DiceRoller({
         : null,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [naMesa, displayRolls, bonusDice, trocas, skillTotal]);
+  }, [naMesa, displayRolls, bonusDice, trocas, skillTotal, displayMessage]);
 
   const status: { label: string; color: string } = isBusy
     ? { label: 'Rolando', color: '#fbbf24' }
@@ -1355,7 +1371,7 @@ export default function DiceRoller({
                   rollRequest ? facesDe('training') : 6,
                   displayRolls[1],
                   trocas.training ? TROCA[trocas.training.origem].cor : TRAINING_COLOR,
-                  trocas.training ? TROCA[trocas.training.origem].nome : 'Perícia',
+                  trocas.training ? TROCA[trocas.training.origem].nome : rollRequest?.segundoDado ?? 'Perícia',
                   rollRequest?.trainingLabel || '—',
                 )}
               </div>

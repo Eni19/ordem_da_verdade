@@ -14,7 +14,7 @@ export const PODERES_CONHECIMENTO: PoderParanormal[] = [
     id: 'conhecimento.visao',
     grupo: 'conhecimento',
     nome: 'Visão do oculto',
-    texto: ['O jogador fecha os olhos de verdade. Enquanto estiverem fechados, o personagem enxerga no escuro e tem +1d8 em Percepção, e outra pessoa lê os dados para ele.'],
+    texto: ['O jogador fecha os olhos de verdade. Enquanto estiverem fechados, o personagem enxerga no escuro e tem +1d8 em Percepção, e outra pessoa lê os dados para ele. Também vê a aura paranormal das coisas e sente quando há algo paranormal por perto.'],
     afinidade: '+1d12, e vê através de paredes.',
   },
   {

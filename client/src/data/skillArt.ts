@@ -41,4 +41,9 @@ export const SKILL_ART: Record<string, string> = {
   'morte.potencial': '/skills/morte/as-de-espadas.webp',
   'morte.surto': '/skills/morte/valete-de-espadas.webp',
   'morte.dilatacao': '/skills/morte/dama-de-espadas.webp',
+  // naipe de Ouros = Conhecimento
+  'conhecimento.precognicao': '/skills/conhecimento/dama-de-ouros.webp',
+  'conhecimento.visao': '/skills/conhecimento/sete-de-ouros.webp',
+  'conhecimento.sensitivo': '/skills/conhecimento/valete-de-ouros.webp',
+  'conhecimento.expansao': '/skills/conhecimento/as-de-ouros.webp',
 };
