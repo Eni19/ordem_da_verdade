@@ -84,8 +84,10 @@ export default function CirculoNex({ nex, marcoAberto, onSubir, onRecuar, onAbri
     />
   ));
 
+  // três camadas: a arte e a luz têm filtros caros e só são redesenhadas quando elas mesmas mudam
   return (
-    <svg viewBox="0 0 1000 1034" className="nex-circulo absolute inset-0 w-full h-full">
+    <>
+    <svg viewBox="0 0 1000 1034" className="nex-camada absolute inset-0 w-full h-full" aria-hidden>
       <defs>
         {/* a própria arte recorta a luz: só os sigilos acendem */}
         <mask id="nex-tinta" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1034">
@@ -112,11 +114,16 @@ export default function CirculoNex({ nex, marcoAberto, onSubir, onRecuar, onAbri
       </defs>
 
       <image href="/rituais.png" width="1000" height="1034" mask="url(#nex-apagadas)" className="nex-arte" />
+    </svg>
 
+    <svg viewBox="0 0 1000 1034" className="nex-camada absolute inset-0 w-full h-full" aria-hidden>
       {/* só a tinta acende, com um brilho curto: o fundo da faixa continua preto */}
       <g filter="url(#nex-brilho)">
         <g mask="url(#nex-tinta)">{trechos}</g>
       </g>
+    </svg>
+
+    <svg viewBox="0 0 1000 1034" className="nex-circulo absolute inset-0 w-full h-full">
 
       {TRECHOS.map(({ marco, no }) => {
         const alcancado = marco <= nex.valor;
@@ -175,5 +182,6 @@ export default function CirculoNex({ nex, marcoAberto, onSubir, onRecuar, onAbri
         <path d="M 625 657 H 655 M 640 642 V 672" />
       </g>
     </svg>
+    </>
   );
 }

@@ -113,6 +113,22 @@ export default function RitualsPanel({
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // o círculo continua desenhado enquanto o painel desliza para fora
+  const [montado, setMontado] = useState(isOpen);
+  const [entrou, setEntrou] = useState(isOpen);
+  useEffect(() => {
+    if (!isOpen) {
+      setEntrou(false);
+      const t = window.setTimeout(() => setMontado(false), 500);
+      return () => window.clearTimeout(t);
+    }
+    setMontado(true);
+    // só desliza depois de o círculo ser desenhado uma vez: o engasgo fica antes do movimento
+    let quadro = requestAnimationFrame(() => {
+      quadro = requestAnimationFrame(() => setEntrou(true));
+    });
+    return () => cancelAnimationFrame(quadro);
+  }, [isOpen]);
 
   // ---------- NEX ----------
   const { nex } = fichaNex;
@@ -304,11 +320,7 @@ export default function RitualsPanel({
   const isSelectedRitualActive = selectedRitual && (activeConjuration?.ritualId === selectedRitual.id || suspendedConjurations?.[selectedRitual.id]);
 
   return (
-    <div
-      className={`fixed right-0 top-0 h-screen z-50 flex items-center transition-all duration-500 ease-in-out ${
-        isOpen ? 'w-[100vw] sm:w-[650px] md:w-[750px] bg-black/60 backdrop-blur-md border-l-2 border-purple-500' : 'w-0 pointer-events-none'
-      }`}
-    >
+    <>
       {showToggle && marcoDoRitual === null && (
         <button
           onClick={onToggle}
@@ -324,7 +336,13 @@ export default function RitualsPanel({
           </span>
         </button>
       )}
-
+    {/* o painel desliza inteiro: mudar a largura refazia o círculo a cada quadro. Sem desfoque no fundo:
+        com os dados girando atrás, ele era recalculado sem parar e custava um quarto dos quadros */}
+    <div
+      className={`fixed right-0 top-0 h-screen z-50 flex items-center w-[100vw] sm:w-[650px] md:w-[750px] bg-black/95 border-l-2 border-purple-500 transition-[translate,visibility] duration-500 ease-in-out ${
+        isOpen && entrou ? 'translate-x-0' : 'translate-x-full invisible pointer-events-none'
+      }`}
+    >
       {/* Exibição do último efeito conjurado */}
       {isOpen && !activeConjuration && lastConjuredEffect && (
         <div className="absolute top-6 left-1/2 -translate-x-1/2 bg-black/80 border border-purple-500/50 px-6 py-3 rounded flex items-center gap-4 shadow-[0_0_20px_rgba(168,85,247,0.4)] backdrop-blur-md z-[70] max-w-xl text-center">
@@ -364,7 +382,7 @@ export default function RitualsPanel({
         </div>
       )}
 
-      {isOpen && (
+      {montado && (
         <div style={{ aspectRatio: '1000 / 1034' }} className="relative w-[95vw] sm:w-[600px] md:w-[700px] max-w-[87vh] max-h-[90vh] mx-auto flex items-center justify-center">
           
           <div ref={wrapperRef} className="absolute inset-0 w-full h-full transition-opacity duration-500" style={{ opacity: circuloVisivel ? 1 : 0 }} inert={marcoDoRitual !== null}>
@@ -838,5 +856,6 @@ export default function RitualsPanel({
         </AlertDialogContent>
       </AlertDialog>
     </div>
+    </>
   );
 }
