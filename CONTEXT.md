@@ -104,6 +104,7 @@ Estado em `sangue` (vai para `extra`): `{ derramado, forma, ferramentaPronta, pe
 - **Sangue vivo**: o jogador põe o d4 na carta quando é ferido (até 3; o dano não põe sozinho) e absorve quando quiser. Tocar em um dado o tira.
 - **Espreitar a presa**: a carta mostra o nome da presa embaixo do título; d4 + um passo por pista marcada. Com um teste na tela (`TesteNaMesa`), tocar no dado rola e a carta oferece os dados do teste para trocar (`TrocaDeDado`). Uma rolagem por teste, antes do dano; só a troca gasta o uso (o primeiro da cena é grátis, depois 1 PD).
 - **Fim de cena ou cena nova** (`secarSangue`): somem os dados e o que foi moldado; a presa e as pistas ficam e o uso grátis volta.
+- **Animação** (`BocaSangue.tsx`): as veias tomam a ilustração, a carne se rasga e uma boca se abre e morde. Acontece ao moldar (Arma), ao começar a ferver (Fervente), ao absorver (Vivo: ela engole os dados, e o PV sobe na mordida) e ao escolher ou usar a presa (Espreitar). Em repouso ficam as veias, que crescem com os dados e as pistas; o ataque e a fervura dão só uma batida (`tranco`).
 
 ### Habilidades de Morte
 Estado em `morte` (vai para `extra`): `{ adiado, escapou, guardado, trocou, surto, dadoDoSurto, tentou }`. Lógica em `utils/morte.ts`, cartas em `components/CartaMorte.tsx`, no mesmo modelo das de Sangue (peças comuns em `PecasPoder.tsx`, estilo e cores por elemento em `poderes.css`). Sem Afinidade por enquanto.

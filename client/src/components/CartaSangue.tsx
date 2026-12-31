@@ -2,8 +2,10 @@
 // o poder dorme e acende quando ele está em uso; os dados da regra ficam pousados sobre ela.
 // Regra em utils/sangue; o texto completo continua no verso.
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import BocaSangue, { BOCA_ABRIU_MS, BOCA_MORDEU_MS } from '@/components/BocaSangue';
+import { useDepoisDoGolpe } from '@/components/EfeitoDaArte';
 import FrenteCarta from '@/components/FrenteCarta';
 import DadoCarta, { useRolagem } from '@/components/DadoCarta';
 import { Botao, DadosDoTeste, type DadoAlvo, type Frente, type TesteNaMesa } from '@/components/PecasPoder';
@@ -53,6 +55,12 @@ const FORMAS = [
 function Arma({ sangue, ...frente }: Props) {
   const { forma, ferramentaPronta, pericia } = sangue.estado;
   const [golpe, setGolpe] = useState(0);
+  // cada vez que o sangue é moldado
+  const [moldou, setMoldou] = useState(0);
+  const moldarEm = (nova: 'arma' | 'ferramenta') => {
+    setMoldou((n) => n + 1);
+    sangue.onMoldar(nova);
+  };
   const semPv = sangue.pv.current < CUSTO_MOLDAR;
 
   let acao: ReactNode;
@@ -98,8 +106,8 @@ function Arma({ sangue, ...frente }: Props) {
   } else {
     acao = (
       <div className="flex gap-1.5">
-        <Botao disabled={semPv} onClick={() => sangue.onMoldar('arma')}>Arma</Botao>
-        <Botao disabled={semPv} onClick={() => sangue.onMoldar('ferramenta')}>Ferramenta</Botao>
+        <Botao disabled={semPv} onClick={() => moldarEm('arma')}>Arma</Botao>
+        <Botao disabled={semPv} onClick={() => moldarEm('ferramenta')}>Ferramenta</Botao>
       </div>
     );
   }
@@ -108,6 +116,7 @@ function Arma({ sangue, ...frente }: Props) {
     <FrenteCarta
       {...frente}
       dormente={!forma}
+      tinta={<BocaSangue arte={frente.arte} tinta={forma ? 0.45 : 0} golpe={moldou} tranco={golpe} centro={[0.5, 0.36]} />}
       etiqueta={forma === 'arma' ? 'Arma moldada' : forma ? 'Ferramenta moldada' : semPv ? `Faltam PV (custa ${CUSTO_MOLDAR})` : `Moldar: ${CUSTO_MOLDAR} PV`}
       acao={acao}
     >
@@ -119,7 +128,7 @@ function Arma({ sangue, ...frente }: Props) {
               type="button"
               aria-pressed={forma === id}
               disabled={forma !== id && semPv}
-              onClick={() => forma !== id && sangue.onMoldar(id)}
+              onClick={() => forma !== id && moldarEm(id)}
               title={forma === id ? `${nome} em uso` : `Remoldar em ${nome.toLowerCase()}: gasta ${CUSTO_MOLDAR} PV`}
             >
               {nome}
@@ -142,11 +151,30 @@ function Arma({ sangue, ...frente }: Props) {
 
 // ---------- Sangue fervente ----------
 
+/** O coração bate enquanto o sangue ferve. */
+const BATIDA_MS = 2600;
+
 function Fervente({ sangue, ...frente }: Props) {
+  const { fervendo } = sangue;
+  // a boca se abre na hora em que o sangue começa a ferver, não ao abrir a ficha
+  const [ferveu, setFerveu] = useState(0);
+  const antes = useRef(fervendo);
+  useEffect(() => {
+    if (fervendo && !antes.current) setFerveu((n) => n + 1);
+    antes.current = fervendo;
+  }, [fervendo]);
+  const [batidas, setBatidas] = useState(0);
+  const batendo = fervendo && !frente.oculta;
+  useEffect(() => {
+    if (!batendo) return;
+    const t = window.setInterval(() => setBatidas((n) => n + 1), BATIDA_MS);
+    return () => window.clearInterval(t);
+  }, [batendo]);
   return (
     <FrenteCarta
       {...frente}
-      dormente={!sangue.fervendo}
+      dormente={!fervendo}
+      tinta={<BocaSangue arte={frente.arte} tinta={fervendo ? 0.6 : 0} golpe={ferveu} tranco={batidas} centro={[0.5, 0.42]} />}
       etiqueta={sangue.fervendo ? 'Fervendo' : 'Em repouso'}
       acao={
         <p className="font-mono text-[11px] leading-snug text-white/80">
@@ -159,7 +187,7 @@ function Fervente({ sangue, ...frente }: Props) {
 
 // ---------- Sangue vivo ----------
 
-// lugar de cada dado (em % da carta) e o caminho até o número, embaixo à esquerda
+// lugar de cada dado (em % da carta) e o caminho até a boca, no meio da ilustração
 const LUGARES = [
   { left: 4, top: 27, rotate: '-13deg' },
   { left: 34, top: 9, rotate: '9deg' },
@@ -168,14 +196,13 @@ const LUGARES = [
   left: `${left}%`,
   top: `${top}%`,
   '--giro': rotate,
-  '--dx': `${(6 - left) * 0.12}rem`,
-  '--dy': `${(74 - top) * 0.17}rem`,
+  '--dx': `${(34 - left) * 0.12}rem`,
+  '--dy': `${(24 - top) * 0.17}rem`,
 }) as CSSProperties);
 
-/** Tempo para ler os dados antes de o corpo absorver; o voo de cada um; o intervalo entre eles. */
-const LER_MS = 750;
+/** Os dados caem na boca aberta, um a um, e o último entra antes da mordida. */
 const VOO_MS = 420;
-const ENTRE_MS = 170;
+const ENTRE_MS = 110;
 
 function Vivo({ sangue, ...frente }: Props) {
   const { derramado } = sangue.estado;
@@ -186,6 +213,7 @@ function Vivo({ sangue, ...frente }: Props) {
   const [rolando, setRolando] = useState<number | 'todos' | null>(null);
   // quantos dados já entraram no corpo (null = ainda estão na carta)
   const [entraram, setEntraram] = useState<number | null>(null);
+  const [mordidas, setMordidas] = useState(0);
 
   const pendente = (valores: number[]) => ferve && esperaFerver(SANGUE_VIVO_FACES, valores);
   const somas = saiu?.map((v) => v.reduce((a, b) => a + b, 0)) ?? [];
@@ -193,17 +221,18 @@ function Vivo({ sangue, ...frente }: Props) {
   const terminou = rolando === null && !!saiu && !faltaFerver;
   const quantos = saiu?.length ?? 0;
 
-  // os dados ficam à vista, voam um a um para o número e a carta volta a ficar vazia
+  // a carne se abre, engole os dados um a um, morde, e a carta volta a ficar vazia
   useEffect(() => {
     if (!terminou) return;
-    const timers = [window.setTimeout(() => setEntraram(0), LER_MS)];
+    setMordidas((n) => n + 1);
+    const timers = [window.setTimeout(() => setEntraram(0), BOCA_ABRIU_MS)];
     for (let i = 1; i <= quantos; i++) {
-      timers.push(window.setTimeout(() => setEntraram(i), LER_MS + VOO_MS + (i - 1) * ENTRE_MS));
+      timers.push(window.setTimeout(() => setEntraram(i), i === quantos ? BOCA_MORDEU_MS : BOCA_ABRIU_MS + VOO_MS + (i - 1) * ENTRE_MS));
     }
     timers.push(window.setTimeout(() => {
       setSaiu(null);
       setEntraram(null);
-    }, LER_MS + VOO_MS + quantos * ENTRE_MS + 1700));
+    }, BOCA_MORDEU_MS + 2000));
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [terminou, quantos]);
 
@@ -234,6 +263,8 @@ function Vivo({ sangue, ...frente }: Props) {
     <FrenteCarta
       {...frente}
       dormente={total === 0}
+      // as veias avançam a cada dado na carta
+      tinta={<BocaSangue arte={frente.arte} tinta={total && entraram === null ? 0.2 + total * 0.13 : 0} golpe={mordidas} centro={[0.5, 0.35]} />}
       etiqueta={
         faltaFerver ? 'Ferveu: toque no dado' : saiu ? (cura ? 'Absorvido' : 'Absorvendo') : derramado ? `${derramado}d${SANGUE_VIVO_FACES} na carta` : 'Feriu? Ponha um d4'
       }
@@ -291,6 +322,12 @@ function PresaCarta({ sangue, ...frente }: Props) {
   const { mostrados, rolar } = useRolagem();
   const [nome, setNome] = useState('');
   const [largando, setLargando] = useState(false);
+  // a boca se abre ao escolher a presa e quando o dado dela morde o teste
+  const [mordidas, setMordidas] = useState(0);
+  const mordeu = useDepoisDoGolpe(mordidas, BOCA_MORDEU_MS + 200);
+  const boca = (
+    <BocaSangue arte={frente.arte} tinta={presa ? 0.25 + presa.pistas.length * 0.1 : 0} golpe={mordidas} centro={[0.5, 0.3]} />
+  );
   // o dado rolado e para qual teste: cada teste aceita uma rolagem só
   const [rolado, setRolado] = useState<{ teste: number; valor: number | null; faces: number; fim: boolean } | null>(null);
 
@@ -299,6 +336,7 @@ function PresaCarta({ sangue, ...frente }: Props) {
       <FrenteCarta
         {...frente}
         dormente
+        tinta={boca}
         etiqueta="Sem presa"
         acao={
           <form
@@ -307,6 +345,7 @@ function PresaCarta({ sangue, ...frente }: Props) {
               e.preventDefault();
               if (!nome.trim()) return;
               sangue.onChange((s) => ({ ...s, presa: escolherPresa(nome) }));
+              setMordidas((n) => n + 1);
               setNome('');
               setLargando(false);
               setRolado(null);
@@ -371,6 +410,7 @@ function PresaCarta({ sangue, ...frente }: Props) {
           rotulo={(d) => `Trocar o ${d.valor} do d${d.faces} pelo ${deste!.valor} da presa`}
           onEscolher={(d) => {
             sangue.onUsarPresa(d.alvo, deste!.valor!, deste!.faces);
+            setMordidas((n) => n + 1);
             setRolado({ ...deste!, fim: true });
           }}
         />
@@ -382,6 +422,7 @@ function PresaCarta({ sangue, ...frente }: Props) {
   return (
     <FrenteCarta
       {...frente}
+      tinta={boca}
       etiqueta={etiqueta}
       acao={
         <>
@@ -390,7 +431,7 @@ function PresaCarta({ sangue, ...frente }: Props) {
         </>
       }
     >
-      <button
+      {mordeu && <button
         type="button"
         className="carta-dado no-alto"
         data-fase={mostrados ? 'rolando' : deste ? 'assentou' : undefined}
@@ -401,7 +442,7 @@ function PresaCarta({ sangue, ...frente }: Props) {
         title={podeRolar ? 'O teste é contra a presa: role o dado dela' : 'Depois de um teste contra a presa, toque para rolar'}
       >
         <DadoCarta faces={deste && !deste.fim ? deste.faces : faces} valor={mostrados?.[0] ?? (escolhendo ? deste!.valor! : faces)} rolando={!!mostrados} />
-      </button>
+      </button>}
       {!largando && !escolhendo && (
         <button type="button" className="carta-fechar" onClick={() => setLargando(true)} aria-label="Trocar de presa" title="Trocar de presa">
           <X size={15} />
